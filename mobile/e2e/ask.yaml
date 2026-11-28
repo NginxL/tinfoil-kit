@@ -59,7 +59,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Get more"
+          visible: "Settings"
           timeout: 60000
 - tapOn: "Ask"
 - tapOn:

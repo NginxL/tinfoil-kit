@@ -65,7 +65,7 @@ export function Ask() {
       .catch((e: { code?: string }) =>
         setAIError(
           e.code === "ERR_NOT_ON_WIFI"
-            ? "Connect to Wi-Fi to get the phone's AI, or allow mobile data in Get more."
+            ? "Connect to Wi-Fi to get the phone's AI, or allow mobile data in Settings."
             : e.code === "ERR_OFFLINE"
               ? "Connect to the internet to get the phone's AI."
               : "The phone's AI didn't download. Try again later.",
@@ -137,10 +137,12 @@ export function Ask() {
             ? "Search: the best passages from your books in seconds, without the AI. It uses very little power.\n" +
               "Ask the AI: it reads your books and writes an answer, with sources. Slower, and it uses more power than Search."
             : "The best passages from your books in seconds, without the internet. It uses very little power." +
-              (ai === "off" ? " Turn on Apple Intelligence in Settings and the AI can answer from them too." : "") +
+              (ai === "off"
+                ? " Turn on Apple Intelligence in the iPhone's Settings and the AI can answer from them too."
+                : "") +
               (ai === "downloadable"
                 ? " Get the phone's own AI, Google's Gemini Nano, and it can answer from them too." +
-                  (cellular ? "" : " It downloads on Wi-Fi, unless you allow mobile data in Get more.")
+                  (cellular ? "" : " It downloads on Wi-Fi, unless you allow mobile data in Settings.")
                 : "") +
               (ai === "downloading" ? " The phone's AI can answer from them once it has downloaded." : "")}
         </Text>
@@ -153,7 +155,7 @@ export function Ask() {
       ) : null}
       {books.length === 0 ? (
         <Group>
-          <Row icon="book" title="No books yet" detail="Search reads the books on this phone. Get some in Get more." />
+          <Row icon="book" title="No books yet" detail="Search reads the books on this phone. Get some in Settings." />
         </Group>
       ) : null}
       {found && (found.answer || found.failed) ? (
@@ -204,7 +206,7 @@ export function Ask() {
       ) : null}
       {done && found.passages.length === 0 && !found.answer && !found.failed ? (
         <Group footer={`Done in ${found.seconds}s.`}>
-          <Row title="Nothing found" detail="Try other words, or get more books in Get more." />
+          <Row title="Nothing found" detail="Try other words, or get more books in Settings." />
         </Group>
       ) : null}
     </ScrollView>

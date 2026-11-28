@@ -104,7 +104,10 @@ test("a file that isn't one of the app's books, or came through damaged, stays o
   sends(named({ Name: "someone_elses_book" }));
   const other = await addFile("content://downloads/3", "someone_elses_book_2026-01.zim");
   expect(other).toEqual({ refused: "not-ours" });
-  expect(describe(other)).toEqual(["That book isn't one of Tinfoil Kit's", "Tinfoil Kit takes the books in Get more."]);
+  expect(describe(other)).toEqual([
+    "That book isn't one of Tinfoil Kit's",
+    "Tinfoil Kit takes the books listed in Settings.",
+  ]);
   for (const [code, refused] of [
     ["ERR_NOT_A_BOOK", "not-a-book"],
     ["ERR_DAMAGED", "damaged"],

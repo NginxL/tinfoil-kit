@@ -31,8 +31,8 @@ export class KitError extends Error {
 
 const PORT = 8000; // share_port's own
 
-export const FORGOTTEN = "The kit or phone this came from was forgotten. Find it again in Get more.";
-export const NEW_CODE = "The code for the kit or phone this comes from has changed. Type the new one in Get more.";
+export const FORGOTTEN = "The kit or phone this came from was forgotten. Find it again in Settings.";
+export const NEW_CODE = "The code for the kit or phone this comes from has changed. Type the new one in Settings.";
 
 const WAIT = 10_000; // for the kit to answer
 

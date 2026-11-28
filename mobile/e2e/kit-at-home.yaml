@@ -7,7 +7,7 @@ appId: com.tinfoilkit.app
     file: steps/open.yaml
     label: "Kit at home: a kit on the home network"
 - runFlow: steps/map.yaml
-- runFlow: steps/get-more.yaml
+- runFlow: steps/when-down.yaml
 - tapOn:
     id: "kit-at-home"
 - tapOn:
@@ -36,9 +36,9 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Get more"
+          visible: "Settings"
           timeout: 60000
-- runFlow: steps/get-more.yaml
+- runFlow: steps/when-down.yaml
 - tapOn:
     id: "kit-at-home"
 - tapOn:
@@ -76,7 +76,7 @@ appId: com.tinfoilkit.app
     timeout: 120000
 - takeScreenshot: library-copied
 # Forgotten: the kit's address and code go, and the books copied from it stay
-- tapOn: "Get more"
+- tapOn: "Settings"
 - tapOn:
     id: "kit-forget"
     label: "Forget the kit: it asks first, and the copied book stays"

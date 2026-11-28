@@ -116,7 +116,7 @@ test("where you are: asked for once, then the map goes there, or says you're out
   const settings = jest.spyOn(Linking, "openSettings").mockResolvedValue();
   await locate();
   expect(screen.queryByText("(you)")).toBeNull();
-  await user.press(screen.getByText("Location is off for Tinfoil Kit. Tap to turn it on in Settings."));
+  await user.press(screen.getByText("Location is off for Tinfoil Kit. Tap to turn it on in the phone's settings."));
   expect(settings).toHaveBeenCalled();
 
   mockGranted = true;

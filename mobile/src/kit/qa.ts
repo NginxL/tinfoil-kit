@@ -42,7 +42,7 @@ export function useFakes(): Fakes {
   }, faked);
 }
 
-// Seven taps in a row on This phone in Get more open the menu. A slow simulator taps about once a second, so each tap
+// Seven taps in a row on This phone in Settings open the menu. A slow simulator taps about once a second, so each tap
 // may come up to a second and a half after the last.
 export function tapper(open: () => void, taps = 7, within = 1500) {
   let count = 0;

@@ -20,7 +20,7 @@ export function Welcome() {
       </View>
       <Group
         label={`Try-it kit · ${size(bytesOf(starter))}`}
-        footer="It downloads over Wi-Fi. Choose more in Get more whenever you like."
+        footer="It downloads over Wi-Fi. Choose more in Settings whenever you like."
       >
         {starter.map((b) => (
           <Row key={b.id} icon="book" title={b.title} detail={b.why} />

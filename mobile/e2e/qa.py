@@ -564,7 +564,7 @@ def summary(out):
         "map a real piece of Protomaps' world map.",
         "",
         "To try a build, which uses the real internet: unzip the iPhone one and drag TinfoilKit.app onto a simulator "
-        "on a Mac; open the Android one on a phone to install it. In Get more, tap This phone seven times for the "
+        "on a Mac; open the Android one on a phone to install it. In Settings, tap This phone seven times for the "
         "testing menu.",
         "",
     ]

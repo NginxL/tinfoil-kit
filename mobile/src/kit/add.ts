@@ -50,7 +50,7 @@ export function describe(o: Outcome): [string, string] {
   if (o.refused === "not-a-book")
     return ["That file isn't a book", "Tinfoil Kit takes its books as ZIM files, like the ones another phone sends."];
   if (o.refused === "not-ours")
-    return ["That book isn't one of Tinfoil Kit's", "Tinfoil Kit takes the books in Get more."];
+    return ["That book isn't one of Tinfoil Kit's", "Tinfoil Kit takes the books listed in Settings."];
   if (o.refused === "damaged")
     return ["That book came through damaged", "It was cut short or changed on the way. Ask for it again."];
   if (o.refused === "space")

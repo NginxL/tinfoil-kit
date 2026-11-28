@@ -1,0 +1,8 @@
+# Settings, scrolled to what works when the internet is down: copy from a kit or phone, share this one's, add a file
+appId: com.tinfoilkit.app
+---
+- runFlow: settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "add-file"
+    timeout: 20000

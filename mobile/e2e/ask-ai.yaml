@@ -48,7 +48,7 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - assertVisible: "A pretend answer from the testing menu.*"
 # Ready, but every answer fails
-- tapOn: "Get more"
+- tapOn: "Settings"
 - scrollUntilVisible:
     element:
       id: "ai-failing"
@@ -70,7 +70,7 @@ appId: com.tinfoilkit.app
       text: "Best passages from your library"
 - takeScreenshot: ask-ai-failed
 # Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
-- tapOn: "Get more"
+- tapOn: "Settings"
 - runFlow:
     when:
       platform: iOS
@@ -114,7 +114,7 @@ appId: com.tinfoilkit.app
             id: "ask-ai"
           timeout: 20000
 # Downloading, then none
-- tapOn: "Get more"
+- tapOn: "Settings"
 - scrollUntilVisible:
     element:
       id: "ai-downloading"
@@ -128,7 +128,7 @@ appId: com.tinfoilkit.app
     direction: UP
 - assertNotVisible:
     id: "ask-ai"
-- tapOn: "Get more"
+- tapOn: "Settings"
 - scrollUntilVisible:
     element:
       id: "ai-none"

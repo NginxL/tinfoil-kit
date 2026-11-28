@@ -6,7 +6,7 @@ appId: com.tinfoilkit.app
     file: steps/open.yaml
     label: "Share with a phone, behind a code"
 - runFlow: steps/map.yaml
-- runFlow: steps/get-more.yaml
+- runFlow: steps/when-down.yaml
 - tapOn:
     id: "share-phone"
 - tapOn:
@@ -44,8 +44,9 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/back.yaml
     env:
-      TO: "Get more"
-- assertVisible: "Use mobile data"
+      TO: "Settings"
+- assertVisible:
+    id: "share-phone"
 - runScript:
     file: share-gone.js
     label: "Off the sharing screen: the other phone can't reach this one"

@@ -18,18 +18,18 @@ const byId = new Map(catalog.map((b) => [b.id, b]));
 
 const SEND = Platform.OS === "ios" ? "Send with AirDrop" : "Send with Quick Share";
 
-// The book's file, to another phone nearby, which adds it in Get more
+// The book's file, to another phone nearby, which adds it in Settings
 function send(title: string, file: string) {
   shareAsync(encodeURI(`file://${libraryPath()}/${file}`), {
     dialogTitle: `Send ${title}`,
     ...(Platform.OS === "android" && { mimeType: "application/octet-stream" }),
-  }).catch(() => Alert.alert(`${title} couldn't be sent`, "Share this phone's books over the Wi-Fi in Get more."));
+  }).catch(() => Alert.alert(`${title} couldn't be sent`, "Share this phone's books over the Wi-Fi in Settings."));
 }
 
 function remove(id: string, title: string, it: Item) {
   Alert.alert(
     `Remove ${title}?`,
-    `It comes off this phone, freeing ${size(it.total)}. You can get it again in Get more.`,
+    `It comes off this phone, freeing ${size(it.total)}. You can get it again in Settings.`,
     [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => removeBook(id) },
@@ -115,7 +115,7 @@ export function Library() {
         <Card>
           <Text style={[styles.title, { color: c.ink }]}>Nothing yet</Text>
           <Text style={[styles.detail, { color: c.mute }]}>
-            Books you get in Get more show up here, ready without the internet.
+            Books you get in Settings show up here, ready without the internet.
           </Text>
         </Card>
       ) : null}

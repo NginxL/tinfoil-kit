@@ -262,7 +262,9 @@ function Shown({
         ) : null}
         {me === "off" ? (
           <Pressable onPress={() => Linking.openSettings()} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
-            <Text style={{ color: c.ink }}>Location is off for Tinfoil Kit. Tap to turn it on in Settings.</Text>
+            <Text style={{ color: c.ink }}>
+              Location is off for Tinfoil Kit. Tap to turn it on in the phone&apos;s settings.
+            </Text>
           </Pressable>
         ) : null}
         {ok === false && !download ? (

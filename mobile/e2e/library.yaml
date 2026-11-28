@@ -1,16 +1,16 @@
-# Get more lists every book by group: one gets downloaded, opens, and is touched and held to send it or remove it
+# Settings lists every book by group: one gets downloaded, opens, and is touched and held to send it or remove it
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "Get more: every book by group, each with why and its size"
-- runFlow: steps/get-more.yaml
+    label: "Settings: every book by group, each with why and its size"
+- runFlow: steps/settings.yaml
 - assertVisible: "Medical"
 - assertVisible:
     id: "book-mdwiki_en_all_maxi"
 - assertVisible: "WikiMed"
 - assertVisible: "Get WikiMed"
-- takeScreenshot: get-more
+- takeScreenshot: settings
 - tapOn:
     id: "get-mdwiki_en_all_maxi"
     label: "Get a book: it downloads into the Library"
@@ -35,7 +35,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Get more"
+          visible: "Settings"
           timeout: 60000
 - tapOn: "Library"
 - longPressOn:
@@ -49,11 +49,11 @@ appId: com.tinfoilkit.app
 - assertVisible: "It comes off this phone, freeing .*"
 - tapOn:
     text: "Remove"
-    label: "Removed: it leaves the Library, and Get more offers it again"
+    label: "Removed: it leaves the Library, and Settings offers it again"
 - extendedWaitUntil:
     notVisible:
       id: "ready-mdwiki_en_all_maxi"
     timeout: 10000
-- runFlow: steps/get-more.yaml
+- runFlow: steps/settings.yaml
 - assertVisible:
     id: "get-mdwiki_en_all_maxi"

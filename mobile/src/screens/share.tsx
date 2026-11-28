@@ -96,7 +96,7 @@ export function Share() {
         label="Code"
         footer={
           problem ??
-          `On the other phone, in Get more, tap Copy from a kit or phone. Pick ${name}` +
+          `On the other phone, in Settings, tap Copy from a kit or phone. Pick ${name}` +
             (addresses.length ? ` or type ${addresses[0]}` : "") +
             ", then type this code."
         }

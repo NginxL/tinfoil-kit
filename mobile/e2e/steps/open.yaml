@@ -8,7 +8,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Get more|Get the try-it kit"
+          visible: "Settings|Get the try-it kit"
           timeout: 60000
 - runFlow:
     when:

@@ -1,7 +1,7 @@
-# The hidden testing menu: seven taps on This phone in Get more
+# The hidden testing menu: seven taps on This phone in Settings
 appId: com.tinfoilkit.app
 ---
-- runFlow: get-more.yaml
+- runFlow: settings.yaml
 - tapOn:
     id: "this-phone"
     repeat: 7

@@ -15,7 +15,7 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/back.yaml
     env:
-      TO: "Get more"
+      TO: "Settings"
 - assertVisible: ".*200 MB free of .*"
 - scrollUntilVisible:
     element:
@@ -64,7 +64,7 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - takeScreenshot: failing-map
 # Both off: tried again, the book and the map download
-- tapOn: "Get more"
+- tapOn: "Settings"
 - scrollUntilVisible:
     element:
       id: "fake-failing"

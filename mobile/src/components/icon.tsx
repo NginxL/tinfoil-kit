@@ -13,6 +13,7 @@ export const icons = {
   file: { ios: "doc.badge.plus", android: "note_add", web: "note_add" },
   drive: { ios: "externaldrive.fill", android: "storage", web: "storage" },
   wifi: { ios: "wifi", android: "wifi", web: "wifi" },
+  offline: { ios: "wifi.slash", android: "wifi_off", web: "wifi_off" },
   cellular: { ios: "antenna.radiowaves.left.and.right", android: "cell_tower", web: "cell_tower" },
   phone: { ios: "iphone", android: "smartphone", web: "smartphone" },
   back: { ios: "chevron.left", android: "chevron_left", web: "chevron_left" },

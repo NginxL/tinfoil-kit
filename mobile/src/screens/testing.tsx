@@ -16,7 +16,7 @@ const AI: [Fakes["ai"], string][] = [
   [undefined, "As it is"],
   ["ready", "Ready, with pretend answers"],
   ["failing", "Ready, but every answer fails"],
-  Platform.OS === "android" ? ["downloadable", "Can download"] : ["off", "Turned off in Settings"],
+  Platform.OS === "android" ? ["downloadable", "Can download"] : ["off", "Turned off in the iPhone's Settings"],
   ["downloading", "Downloading"],
   ["none", "None on this phone"],
 ];
@@ -62,7 +62,7 @@ function sure(title: string, message: string, verb: string, act: () => void) {
 }
 
 // The testing menu, hidden in every build (qa.ts): what this build is, pretend states that are hard to make happen on a
-// real phone, ways to start over, and what the app keeps. Seven taps on This phone in Get more open it.
+// real phone, ways to start over, and what the app keeps. Seven taps on This phone in Settings open it.
 export function Testing() {
   const c = useColors();
   const kit = useKit();

@@ -1,0 +1,10 @@
+# Settings, at its own screen. A tab tapped as the map draws can go unnoticed on iOS: then it's tapped again.
+appId: com.tinfoilkit.app
+---
+- tapOn: "Settings"
+- runFlow:
+    when:
+      notVisible: "Use mobile data"
+    commands:
+      - tapOn: "Settings"
+- assertVisible: "Use mobile data"

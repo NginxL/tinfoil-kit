@@ -51,7 +51,7 @@ appId: com.tinfoilkit.app
     permissions:
       location: unset
 - extendedWaitUntil:
-    visible: "Get more"
+    visible: "Settings"
     timeout: 60000
 - tapOn: "Map"
 - extendedWaitUntil:
@@ -72,7 +72,7 @@ appId: com.tinfoilkit.app
 - launchApp:
     label: "Somewhere outside Alabama: it says so"
 - extendedWaitUntil:
-    visible: "Get more"
+    visible: "Settings"
     timeout: 60000
 - tapOn: "Map"
 - extendedWaitUntil:
@@ -102,7 +102,7 @@ appId: com.tinfoilkit.app
     permissions:
       location: deny
 - extendedWaitUntil:
-    visible: "Get more"
+    visible: "Settings"
     timeout: 60000
 - tapOn: "Map"
 - extendedWaitUntil:

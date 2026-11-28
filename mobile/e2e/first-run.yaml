@@ -52,7 +52,7 @@ appId: com.tinfoilkit.app
 - assertVisible: "Library"
 - assertVisible: "Ask"
 - assertVisible: "Map"
-- assertVisible: "Get more"
+- assertVisible: "Settings"
 - assertNotVisible: "Allow"
 - takeScreenshot: library
 # No tab asks for a permission either: the map asks for the location only when its locate button is tapped
@@ -65,5 +65,5 @@ appId: com.tinfoilkit.app
 - tapOn: "Map"
 - assertVisible: "Where do you live.*"
 - assertNotVisible: "Allow"
-- runFlow: steps/get-more.yaml
+- runFlow: steps/settings.yaml
 - assertNotVisible: "Allow"
