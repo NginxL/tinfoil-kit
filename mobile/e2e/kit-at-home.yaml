@@ -1,0 +1,91 @@
+# A kit at home, typed in (the test phones can't see the Wi-Fi's Bonjour): a wrong code, then the link from the kit's
+# Share with family, which brings the code; a book copied from it, and its map, which is from a newer world map than
+# the phone's; then the kit forgotten, and the copied book stays
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Kit at home: a kit on the home network"
+- runFlow: steps/map.yaml
+- runFlow: steps/get-more.yaml
+- tapOn:
+    id: "kit-at-home"
+- tapOn:
+    text: "Allow" # iOS asks to find devices on the local network, where it shows the question
+    optional: true
+- tapOn:
+    id: "kit-type"
+- tapOn:
+    id: "kit-address"
+- inputText: "localhost:19100"
+- tapOn: "Address" # puts the keyboard away
+- tapOn:
+    id: "kit-code"
+    label: "A wrong code: it says where to find the right one"
+- inputText: "11111111"
+- tapOn: "Access code"
+- tapOn:
+    id: "kit-connect"
+- extendedWaitUntil:
+    visible: "That code didn't work. It's on the kit's computer: More, then Share with family."
+    timeout: 30000
+- takeScreenshot: kit-wrong-code
+# Again from the start, with the link
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Get more"
+          timeout: 60000
+- runFlow: steps/get-more.yaml
+- tapOn:
+    id: "kit-at-home"
+- tapOn:
+    id: "kit-type"
+- tapOn:
+    id: "kit-address"
+    label: "The link from the kit's Share with family brings its code"
+- inputText: "http://localhost:19100/?code=48217736"
+- tapOn: "Address"
+- assertVisible: "48217736"
+- tapOn:
+    id: "kit-connect"
+- extendedWaitUntil:
+    visible: "Its books"
+    timeout: 30000
+- assertVisible: "Map of Alabama"
+- assertVisible: "Newer than this phone's"
+- takeScreenshot: kit-at-home
+- tapOn:
+    id: "copy-get-ready.gov_en_all"
+    label: "Copy a book and a newer map from the kit"
+- tapOn:
+    id: "copy-map-get-us/alabama"
+- extendedWaitUntil:
+    visible:
+      id: "map-ready-us/alabama"
+    timeout: 120000
+- takeScreenshot: kit-copied
+- tapOn:
+    text: "Library"
+    label: "The copied book, in the library"
+- extendedWaitUntil:
+    visible:
+      id: "ready-ready.gov_en_all"
+    timeout: 120000
+- takeScreenshot: library-copied
+# Forgotten: the kit's address and code go, and the books copied from it stay
+- tapOn: "Get more"
+- tapOn:
+    id: "kit-forget"
+    label: "Forget the kit: it asks first, and the copied book stays"
+- assertVisible: "Books you copied from it stay on this phone."
+- tapOn: "Forget"
+- extendedWaitUntil:
+    visible:
+      id: "kit-type"
+    timeout: 10000
+- tapOn: "Library"
+- assertVisible:
+    id: "ready-ready.gov_en_all"

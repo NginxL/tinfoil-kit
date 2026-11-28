@@ -1,0 +1,23 @@
+# Back one screen: Android's back button, and on iOS the one at the top left, by its id, or else by its name (TO)
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+      visible:
+        id: "BackButton"
+    commands:
+      - tapOn:
+          id: "BackButton"
+- runFlow:
+    when:
+      platform: iOS
+      notVisible:
+        id: "BackButton"
+    commands:
+      - tapOn: ${TO}

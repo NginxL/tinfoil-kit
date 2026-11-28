@@ -1,0 +1,561 @@
+"""The phone app's test in CI (.github/workflows/mobile.yml), around Maestro and tests/drive.py.
+
+On each phone's runner, `run` films the test (drive.py record). Maestro runs its parts in config.yaml's order, and a
+part that fails runs once more on a fresh install: a slow simulator or an emulator that drops off doesn't fail the run,
+while a part that fails twice does, and the summary names the parts that needed a second try. A recording that broke
+while the test passed is made again, test and all. Then the report job checks each video against the screens the test
+took (each must be on screen in the video when it was taken), compares those screens with the last run's, and writes
+the run page's summary.
+
+    python3 mobile/e2e/qa.py run PLATFORM APP        PLATFORM iphone or android; APP the app, to install afresh
+    python3 mobile/e2e/qa.py maestro PLATFORM APP --test-output-dir DIR      what run films; DIR/results.json
+    python3 mobile/e2e/qa.py report SCREENS VIDEOS BASELINE OUT              OUT/report.json, BASELINE updated
+    python3 mobile/e2e/qa.py summary OUT             the summary, in markdown: exits 1 when a video is broken
+    python3 mobile/e2e/qa.py show SCREENS "NAME ..."   those screens in the log, for agents (show's docstring)
+"""
+
+import base64
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+E2E = Path(__file__).resolve().parent
+ROOT = E2E.parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import drive  # noqa: E402
+
+APP_ID = "com.tinfoilkit.app"
+PHONES = {"iphone": "iPhone", "android": "Android"}
+OUTPUT = Path("e2e-output")
+PARTS = {
+    "first-run": "The first run",
+    "map": "The map",
+    "library": "The Library",
+    "kit-at-home": "Kit at home",
+    "ask": "Ask",
+    "ask-ai": "The phone's AI",
+    "reading": "Reading a book",
+    "hard-cases": "Hard cases",
+    "share": "Share with a phone",
+    "testing": "The testing menu",
+}
+SHOT = re.compile(r"[a-z0-9][a-z0-9-]*\.png")  # the test's own screens, not Maestro's of a failure
+MOVING = {"share", "share-stopped"}  # a new code on screen each run: not compared with the last run's
+SAME = 10  # % a video's frame can be off the screen taken then, and still be that screen
+CLOSER = 1  # % nearer another screen a frame must be to be that one instead
+CHANGED = 0.5  # % of a screen that changes before it's flagged as looking different from the last run's
+WIDE = 300  # the width screens are compared and shown at, and kept at (400) for the next run
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+
+def sh(*cmd, timeout=None, check=False):
+    print("$ " + " ".join(cmd), flush=True)
+    return subprocess.run(cmd, timeout=timeout, check=check)
+
+
+def parts():
+    """The parts, in the order config.yaml runs them"""
+    order = (E2E / "config.yaml").read_text(encoding="utf-8").split("flowsOrder:", 1)[1]
+    return re.findall(r"^\s+- ([\w-]+)\s*$", order, re.M)
+
+
+def ready(platform):
+    """The emulator answering, on Wi-Fi, with its ports joined to the runner's: it has dropped off adb for a moment,
+    and off its Wi-Fi a minute after joining it, which made every download wait for Wi-Fi"""
+    if platform != "android":
+        return
+    sh("adb", "wait-for-device", timeout=180)
+    for _ in range(30):
+        if subprocess.run(["adb", "shell", "echo", "ok"], capture_output=True, text=True).stdout.strip() == "ok":
+            break
+        time.sleep(2)
+
+    def wifi():
+        status = subprocess.run(["adb", "shell", "cmd", "wifi", "status"], capture_output=True, text=True).stdout
+        return "connected to" in status
+
+    if not wifi():
+        print("(the emulator is off its Wi-Fi: on again)", flush=True)
+        sh("adb", "shell", "svc", "wifi", "disable")
+        sh("adb", "shell", "svc", "wifi", "enable")
+        for _ in range(60):
+            if wifi():
+                break
+            time.sleep(2)
+    sh("adb", "reverse", "tcp:19100", "tcp:19100")  # the emulator's localhost:19100 is the runner's: internet.py
+    sh("adb", "forward", "tcp:8000", "tcp:8000")  # and the runner's localhost:8000 the emulator's: the phone, shared
+
+
+def install(platform, app):
+    """The app afresh: everything the old one kept goes with it"""
+    if platform == "iphone":
+        sh("xcrun", "simctl", "uninstall", "booted", APP_ID)
+        sh("xcrun", "simctl", "install", "booted", app, check=True)
+    else:
+        ready(platform)
+        sh("adb", "uninstall", APP_ID)
+        sh("adb", "install", app, check=True)
+
+
+def junit(report):
+    """Each part's result from Maestro's JUnit report, or None when it wrote none: it didn't get to run them"""
+    try:
+        tree = ET.parse(report).getroot()
+    except (OSError, ET.ParseError):
+        return None
+    cases = {}
+    for case in tree.iter("testcase"):
+        name = re.sub(r"\.ya?ml$", "", case.get("name") or case.get("id") or "")
+        bad = next((x for x in case if x.tag in ("failure", "error")), None)
+        failed = bad is not None or (case.get("status") or "").upper() in ("ERROR", "FAILED", "FAILURE")
+        said = ((bad.text or bad.get("message") or "") if bad is not None else "").strip()
+        cases[name] = {"ok": not failed, "error": said.splitlines()[0][:300] if said else "failed" if failed else ""}
+    return cases
+
+
+def suite(target, out):
+    """Maestro on TARGET, the parts or one of them, its reports and screens in OUT"""
+    out.mkdir(parents=True, exist_ok=True)
+    report = out / "report.xml"
+    sh("maestro", "test", "--format", "junit", "--output", str(report), "--test-output-dir", str(out), str(target))
+    return junit(report)
+
+
+def shot_times(out):
+    """When the test took each screen, from Maestro's reports of each part's steps: {name: [start, end]}, in seconds.
+    A part tried again took its screens again, later."""
+    shots = {}
+    for report in sorted(out.rglob("commands*.json"), key=lambda p: p.stat().st_mtime):
+        try:
+            steps = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for step in steps if isinstance(steps, list) else []:
+            command, meta = step.get("command") or {}, step.get("metadata") or {}
+            shot = command.get("takeScreenshotCommand")
+            if isinstance(shot, dict) and meta.get("status") == "COMPLETED" and meta.get("timestamp"):
+                start = meta["timestamp"] / 1000
+                shots[Path(str(shot.get("path", ""))).name] = [start, start + (meta.get("duration") or 0) / 1000]
+    return shots
+
+
+def maestro(platform, app, out):
+    """The parts, then each that failed once more on a fresh install. The lines starting === are the video's captions.
+    Returns 1 when a part failed both times."""
+    ready(platform)
+    cases = suite(E2E, out / "all")
+    if cases is None:
+        print("=== Maestro didn't get to run the test: again, on a fresh install", flush=True)
+        install(platform, app)
+        ready(platform)
+        cases = suite(E2E, out / "all-again") or {}
+    results = []
+    for name in parts():
+        case = cases.get(name) or {"ok": False, "error": "it didn't run"}
+        results.append({"name": name, "ok": case["ok"], "error": case["error"], "again": None})
+    for part in results:
+        if part["ok"]:
+            continue
+        print(f"=== Again on a fresh install: {PARTS.get(part['name'], part['name'])}", flush=True)
+        install(platform, app)
+        ready(platform)
+        again = (suite(E2E / f"{part['name']}.yaml", out / f"again-{part['name']}") or {}).get(part["name"])
+        part["again"] = again or {"ok": False, "error": "it didn't run"}
+    shots = shot_times(out)
+    (out / "results.json").write_text(json.dumps({"parts": results, "shots": shots}, indent=1), encoding="utf-8")
+    return 1 if any(not p["ok"] and not (p["again"] or {}).get("ok") for p in results) else 0
+
+
+def mp4_seconds(path):
+    """A video's length from its moov box (MP4 and QuickTime alike), or None without one: its recorder didn't finish
+    it. The Mac runner has no ffprobe."""
+    try:
+        with open(path, "rb") as f:
+            size, at = os.fstat(f.fileno()).st_size, 0
+            while at + 8 <= size:
+                f.seek(at)
+                n, kind = struct.unpack(">I4s", f.read(8))
+                head = 8
+                if n == 1:
+                    n, head = struct.unpack(">Q", f.read(8))[0], 16
+                elif n == 0:
+                    n = size - at
+                if n < head:
+                    return None
+                if kind == b"moov":
+                    body = f.read(min(n - head, 1 << 20))
+                    i = body.find(b"mvhd")
+                    if i < 4:
+                        return None
+                    scale, length = (
+                        struct.unpack(">IQ", body[i + 24 : i + 36])
+                        if body[i + 4] == 1
+                        else struct.unpack(">II", body[i + 16 : i + 24])
+                    )
+                    return length / scale if scale else None
+                at += n
+    except (OSError, struct.error, IndexError):
+        return None
+    return None
+
+
+def recording_problem(platform):
+    """What's wrong with the phone's recording, if anything: missing, unfinished, or stopped well before the test"""
+    video = drive.VIDEO
+    try:
+        rows = [line.split("\t", 1) for line in (video / f"{platform}.steps").read_text().splitlines() if "\t" in line]
+        began, ended = float(rows[0][0]), float(rows[-1][0])
+    except (OSError, ValueError, IndexError):
+        return "it has no record of when the test's steps ran"
+    files = [video / "iphone.mov"] if platform == "iphone" else sorted(video.glob("android-[0-9]*.mp4"))
+    if not files or not all(f.exists() for f in files):
+        return "there's no recording"
+    lengths = [mp4_seconds(f) for f in files]
+    unfinished = [f.name for f, n in zip(files, lengths) if n is None]
+    if unfinished:
+        return f"{', '.join(unfinished)} isn't a finished video"
+    end = began + lengths[0]
+    if platform == "android":  # each part's recording, from when it began
+        starts = dict(line.split("\t") for line in (video / "android.starts").read_text().splitlines() if "\t" in line)
+        end = float(starts.get(files[-1].stem.rsplit("-", 1)[1], began)) + lengths[-1]
+    # The recorders write a frame only when the screen changes: the last can come a little before the end
+    if ended - end > 120:
+        return f"it stops {drive.clock(ended - end)} before the test did"
+    return ""
+
+
+def forget_recording(platform):
+    for f in drive.VIDEO.glob(f"{platform}*"):
+        if f.is_file():
+            f.unlink()
+    if platform == "android":  # the parts left on the emulator, which the next recording would copy off with its own
+        sh("adb", "shell", "rm -f /sdcard/film-*.mp4")
+
+
+def run(platform, app):
+    """The test, filmed; once more, from a fresh install, if the test passed and its recording broke"""
+    for attempt in (1, 2):
+        shutil.rmtree(OUTPUT, ignore_errors=True)
+        if attempt == 2:
+            forget_recording(platform)
+            install(platform, app)
+        test = [sys.executable, __file__, "maestro", platform, app, "--test-output-dir", str(OUTPUT)]
+        code = sh(sys.executable, str(ROOT / "tests" / "drive.py"), "record", platform, "--", *test).returncode
+        problem = recording_problem(platform)
+        if not problem or code or attempt == 2:
+            break
+        print(f"(the recording broke: {problem}. The test passed: it runs again, to film it)", flush=True)
+    results = OUTPUT / "results.json"
+    data = json.loads(results.read_text(encoding="utf-8")) if results.exists() else {"parts": [], "shots": {}}
+    data.update(recording=problem, filmed_again=attempt == 2)
+    OUTPUT.mkdir(exist_ok=True)
+    results.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return code
+
+
+# The report job's checks
+
+
+def load(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def screens(folder):
+    """Each screen the test took, by name. A part tried again took its screens again: those win."""
+    found = {}
+    for png in sorted(folder.rglob("*.png"), key=lambda p: ("again" in p.relative_to(folder).as_posix(), str(p))):
+        if SHOT.fullmatch(png.name):
+            found[png.stem] = png
+    return found
+
+
+def size_of(png):
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0"]
+        + [str(png)],
+        capture_output=True,
+        text=True,
+    ).stdout.split(",")
+    try:
+        return int(out[0]), int(out[1])
+    except (ValueError, IndexError):
+        return 0, 0
+
+
+def frame_off(seen, shot, width, rows, top):
+    """How far a video's frame is off a screen, in %, both gray, between the status bar (or, in a video's first
+    seconds, its title) and the captions"""
+    if len(seen) != width * rows or len(shot) != width * rows:
+        return 100.0
+    first, last = width * int(rows * top), width * int(rows * 0.82)
+    return round(sum(abs(a - b) for a, b in zip(seen[first:last], shot[first:last])) * 100 / (255 * (last - first)), 1)
+
+
+def check_video(platform, videos, shots, times):
+    """What's wrong with the phone's video, if anything: none made, not as long as its recording, or not showing the
+    screens the test took when it took them. Two screens of lists differ by only a few %, so a frame is the screen
+    taken then only if no other screen the test took is clearly nearer it."""
+    mp4, problem = videos / f"{platform}.mp4", videos / f"{platform}.problem"
+    if problem.exists():
+        return {"problems": [problem.read_text(encoding="utf-8").strip()]}
+    if not mp4.exists():
+        return {"problems": ["no video was made"] if shots else []}
+    timing = load(videos / f"{platform}.timing")
+    if not timing:
+        return {"problems": ["the video maker didn't say where the video begins"]}
+    problems, length = [], drive.ffprobe_seconds(mp4)
+    if abs(length - timing["length"]) > 2:
+        problems.append(f"it's {drive.clock(length)} long, where its recording makes {drive.clock(timing['length'])}")
+    width, rows = 48, 104
+    grays = {name: drive.gray(png, None, width, rows) for name, png in shots.items()}
+    checked, off = 0, []
+    for name, (start, end) in sorted(times.items(), key=lambda kv: kv[1][0]):
+        t = start - timing["began"] - timing["cut"]
+        if name not in grays or t < 0 or t > length - 0.2:
+            continue
+        top = 0.22 if t < 8.5 else 0.06  # the video's title is at its top for its first 8 seconds
+        frames = [
+            drive.gray(mp4, min(max(m, 0), length - 0.05), width, rows)
+            for m in (t - 0.5, t, t + (end - start) / 2, t + end - start, t + end - start + 0.5)
+        ]
+        own, seen = min(((frame_off(f, grays[name], width, rows, top), f) for f in frames), key=lambda x: x[0])
+        other, nearer = min(
+            ((frame_off(seen, g, width, rows, top), k) for k, g in grays.items() if k != name), default=(100.0, "")
+        )
+        checked += 1
+        if own > SAME:
+            off.append(f"{name} at {drive.clock(t)}, {own}% off")
+        elif other + CLOSER < own:
+            off.append(f"{name} at {drive.clock(t)}, nearer {nearer} ({other}% off, to its {own}%)")
+    print(f"{platform}: {checked - len(off)} of the {checked} screens are on screen in the video when they were taken")
+    if off:
+        print("  not: " + "; ".join(off))
+    if checked and len(off) > max(2, checked // 4):
+        problems.append(f"{len(off)} of the {checked} screens the test took aren't in the video when they were taken")
+    return {"problems": problems, "checked": checked, "off": off}
+
+
+def changed_share(old, new):
+    """How much of a screen changed since the last run, in % of it below the status bar; None if its size did"""
+    (ow, oh), (nw, nh) = size_of(old), size_of(new)
+    if not (ow and oh and nw and nh) or abs(oh / ow - nh / nw) > 0.02:
+        return None
+    rows = round(WIDE * nh / nw)
+    a, b = drive.gray(old, None, WIDE, rows), drive.gray(new, None, WIDE, rows)
+    first = WIDE * int(rows * 0.06)
+    if len(a) != len(b) or len(a) <= first:
+        return None
+    changed = sum(abs(x - y) > 40 for x, y in zip(a[first:], b[first:]))
+    return round(changed * 100 / (len(a) - first), 2)
+
+
+def sheet(rows, path):
+    """The screens that changed, each before, after and what changed (where they differ, on white), one under another"""
+    work = path.parent / f"{path.stem}-rows"
+    work.mkdir(parents=True, exist_ok=True)
+    made = []
+    for i, (name, old, new) in enumerate(rows[:12]):
+        w, h = size_of(new)
+        tall = round(WIDE * h / w / 2) * 2
+        label = (
+            f",pad=iw:ih+30:0:30:white,drawtext=fontfile={FONT}:text='{name}\\:  before, after, what changed'"
+            ":x=10:y=8:fontsize=16:fontcolor=black"
+            if Path(FONT).exists()
+            else ""
+        )
+        graph = (
+            f"[0]scale={WIDE}:{tall},format=rgb24[a];[1]scale={WIDE}:{tall},format=rgb24,split[b][c];"
+            f"[a]split[d][e];[e][c]blend=all_mode=difference,negate[f];[d][b][f]hstack=3{label}"
+        )
+        out = work / f"{i:02d}.png"
+        sh("ffmpeg", "-v", "error", "-y", "-i", str(old), "-i", str(new), "-filter_complex", graph, str(out))
+        if out.exists():
+            made.append(out)
+    if len(made) > 1:
+        inputs = [x for m in made for x in ("-i", str(m))]
+        sh("ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", f"vstack=inputs={len(made)}", str(path))
+    elif made:
+        shutil.copy(made[0], path)
+    shutil.rmtree(work, ignore_errors=True)
+    return path.name if path.exists() else ""
+
+
+def report(folder, videos, baseline, out):
+    """Each phone's results, video checks and screens compared with the last run's, in OUT/report.json; this run's
+    screens then go into BASELINE, for the next run"""
+    out.mkdir(parents=True, exist_ok=True)
+    data = {}
+    for platform in PHONES:
+        here = folder / f"{platform}-screens"
+        results, shots = load(here / "results.json"), screens(here)
+        entry = {"ran": bool(results.get("parts")), "parts": results.get("parts", [])}
+        entry.update(recording=results.get("recording", ""), filmed_again=results.get("filmed_again", False))
+        entry["video"] = check_video(platform, videos, shots, results.get("shots", {}))
+        before = baseline / platform
+        changed, new = [], []
+        for name, png in sorted(shots.items()):
+            old = before / f"{name}.png"
+            if name in MOVING:
+                continue
+            if not old.exists():
+                new.append(name)
+                continue
+            share = changed_share(old, png)
+            if share is None or share >= CHANGED:
+                changed.append({"name": name, "share": share, "old": old, "new": png})
+        print(f"{platform}: {len(shots)} screens, {len(changed)} look different from the last run's, {len(new)} new")
+        entry["changes"] = [{"name": c["name"], "share": c["share"]} for c in changed]
+        entry["new"] = new
+        entry["compared"] = before.is_dir()
+        rows = [(c["name"], c["old"], c["new"]) for c in changed]
+        entry["sheet"] = sheet(rows, out / f"{platform}-changes.png") if rows else ""
+        before.mkdir(parents=True, exist_ok=True)
+        for name, png in shots.items():
+            sh("ffmpeg", "-v", "error", "-y", "-i", str(png), "-vf", "scale=400:-2", str(before / f"{name}.png"))
+        data[platform] = entry
+    (out / "report.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def show(folder, names):
+    """The named screens of each phone in the log, as PNGs at about 2x in base64, each between "== screenshot
+    PLATFORM/NAME.png" and "== end": an agent in a cloud session can read a job's log but not download its artifacts"""
+    with tempfile.TemporaryDirectory() as work:
+        small = Path(work) / "small.png"
+        for platform in PHONES:
+            shots = screens(folder / f"{platform}-screens")
+            for name in names:
+                if name not in shots:
+                    print(f"(no {platform} screen named {name})")
+                    continue
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-y", "-i", str(shots[name]), "-vf", "scale='min(800,iw)':-2", str(small)]
+                )
+                if small.exists():
+                    print(
+                        f"== screenshot {platform}/{name}.png\n{base64.encodebytes(small.read_bytes()).decode()}== end"
+                    )
+                    small.unlink()
+
+
+def link(text, url):
+    return f"[{text}]({url})" if url else text
+
+
+def few(names):
+    return ", ".join(names[:8]) + (", …" if len(names) > 8 else "")
+
+
+def summary(out):
+    """The run page's summary, from OUT/report.json, with the links the workflow passes in its environment"""
+    data = load(out / "report.json")
+    env = os.environ.get
+    rows = {"Test": [], "Video": [], "Screens": [], "Build to try": []}
+    builds = {"iphone": "tinfoil-kit-iphone-simulator.zip", "android": "tinfoil-kit-android.apk"}
+    notes, broken, passed = [], [], True
+    for platform, phone in PHONES.items():
+        e = data.get(platform) or {}
+        key = platform.upper()
+        results = e.get("parts", [])
+        failed = [p for p in results if not p["ok"] and not (p.get("again") or {}).get("ok")]
+        again = [p for p in results if not p["ok"] and (p.get("again") or {}).get("ok")]
+        if not e.get("ran"):
+            passed = False
+            rows["Test"].append("Didn't run: see its job")
+        elif failed:
+            passed = False
+            rows["Test"].append(f"**Failed**: {', '.join(PARTS.get(p['name'], p['name']) for p in failed)}")
+        else:
+            rows["Test"].append(
+                f"Passed: all {len(results)} parts" + (f", {len(again)} on a second try" if again else "")
+            )
+        for p in failed:
+            second = (p.get("again") or {}).get("error") or ""
+            notes.append(
+                f"- {phone}, {PARTS.get(p['name'], p['name'])}: {p['error']}"
+                + (f" Again on a fresh install: {second}" if second and second != p["error"] else " The same again.")
+            )
+        for p in again:
+            notes.append(
+                f"- {phone}, {PARTS.get(p['name'], p['name'])}, passed on a second try. The first: {p['error']}"
+            )
+        video = e.get("video") or {}
+        mp4 = Path("tests/work/video") / f"{platform}.mp4"
+        length = f", {drive.clock(drive.ffprobe_seconds(mp4))}" if mp4.exists() else ""
+        rows["Video"].append(link(f"{platform}.mp4", env(f"{key}_VIDEO")) + length if env(f"{key}_VIDEO") else "None")
+        for problem in video.get("problems", []) + ([f"its recording: {e['recording']}"] if e.get("recording") else []):
+            broken.append(f"- {phone}'s video: {problem}.")
+        if e.get("filmed_again"):
+            notes.append(f"- {phone}'s first recording broke, so the test ran again to film it.")
+        changes, new = [c["name"] for c in e.get("changes", [])], e.get("new", [])
+        if not e.get("ran"):
+            cell = ""
+        elif not e.get("compared"):
+            cell = "Nothing to compare with yet: the next run compares with these"
+        else:
+            cell = (
+                f"{len(changes)} look different from the last run's ({few(changes)}): "
+                + link("before and after", env(f"{key}_CHANGES"))
+                if changes
+                else "The same as the last run's"
+            ) + (f"; {len(new)} new ({few(new)})" if new else "")
+        rows["Screens"].append(cell)
+        rows["Build to try"].append(link(builds[platform], env(f"{key}_BUILD")) if env(f"{key}_BUILD") else "None")
+    passed = passed and not broken
+    lines = [
+        f"## Phone app test: {'passed' if passed else 'failed'}",
+        "",
+        "| | iPhone | Android |",
+        "| --- | --- | --- |",
+    ]
+    lines += [f"| {name} | {' | '.join(cells)} |" for name, cells in rows.items()]
+    lines.append("")
+    if broken:
+        lines += ["Broken videos, which fail the run:", "", *broken, ""]
+    if notes:
+        lines += [*notes, ""]
+    lines += [
+        "The videos show each phone's screen while the test ran, captioned with what it was doing; they play in "
+        "QuickTime or a browser. The books are short test books, the kit at home a stand-in the test serves, and the "
+        "map a real piece of Protomaps' world map.",
+        "",
+        "To try a build, which uses the real internet: unzip the iPhone one and drag TinfoilKit.app onto a simulator "
+        "on a Mac; open the Android one on a phone to install it. In Get more, tap This phone seven times for the "
+        "testing menu.",
+        "",
+    ]
+    for platform, phone in PHONES.items():
+        chapters = Path("tests/work/video") / f"{platform}.chapters"
+        if chapters.exists() and chapters.read_text(encoding="utf-8").strip():
+            text = chapters.read_text(encoding="utf-8").rstrip()
+            lines += [f"<details><summary>The {phone} video's chapters</summary>", "", "```", text, "```", "</details>"]
+            lines.append("")
+    print("\n".join(lines))
+    return 1 if broken else 0
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["run"] and len(args) == 3 and args[1] in PHONES:
+        sys.exit(run(args[1], args[2]))
+    if args[:1] == ["maestro"] and len(args) == 5 and args[1] in PHONES and args[3] == "--test-output-dir":
+        sys.exit(maestro(args[1], args[2], Path(args[4])))
+    if args[:1] == ["report"] and len(args) == 5:
+        report(*map(Path, args[1:]))
+        sys.exit(0)
+    if args[:1] == ["summary"] and len(args) == 2:
+        sys.exit(summary(Path(args[1])))
+    if args[:1] == ["show"] and len(args) == 3:
+        show(Path(args[1]), args[2].split())
+        sys.exit(0)
+    sys.exit(__doc__)

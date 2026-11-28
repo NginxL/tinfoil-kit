@@ -1,0 +1,14 @@
+# The map of Alabama on the phone, downloaded first if it isn't yet, and shown
+appId: com.tinfoilkit.app
+---
+- tapOn: "Map"
+- runFlow:
+    when:
+      visible:
+        id: "place-us/alabama"
+    commands:
+      - tapOn:
+          id: "place-us/alabama"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 180000

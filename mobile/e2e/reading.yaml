@@ -1,0 +1,131 @@
+# Reading a book: it opens at its home page; search finds pages by title and by the words in them, from the book's own
+# index; Back, Forward and the house go through its pages; and on Android, the back button closes the search, goes
+# back a page, then out of the book
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Reading a book: it opens at its home page"
+- tapOn:
+    id: "ready-zimgit-medicine_en"
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "When to seek urgent help"
+    timeout: 30000
+- assertVisible: "Fever"
+- takeScreenshot: book
+- tapOn:
+    id: "search-book"
+    label: "Search the book by title"
+- inputText: "Dehy"
+- assertVisible: "Titles"
+# by its id: the keyboard suggests "Dehydration" too
+- tapOn:
+    id: "found-Dehydration"
+- extendedWaitUntil:
+    visible: ".*Oral rehydration solution.*"
+    timeout: 30000
+- takeScreenshot: book-found
+# From here, the page's title (in the header, from the page itself) shows which page is open: Android's web view
+# doesn't always tell the accessibility tree, which Maestro reads, what's on a page it went back to or opened from a
+# search, though it shows it
+- tapOn:
+    id: "book-back"
+    label: "Back, Forward and the house go through the book's pages"
+- extendedWaitUntil:
+    visible: "Fever"
+    timeout: 30000
+- tapOn:
+    id: "book-forward"
+- extendedWaitUntil:
+    visible: "Dehydration"
+    timeout: 30000
+- tapOn:
+    id: "book-home"
+- extendedWaitUntil:
+    visible: "Fever"
+    timeout: 30000
+- tapOn:
+    id: "search-book"
+    label: "Search the book by the words in its pages"
+- inputText: "dark urine"
+- extendedWaitUntil:
+    visible: "Pages with these words"
+    timeout: 15000
+- tapOn:
+    id: "inside-Dehydration"
+- extendedWaitUntil:
+    visible: "Dehydration"
+    timeout: 30000
+- tapOn:
+    id: "book-back"
+- extendedWaitUntil:
+    visible: "Fever"
+    timeout: 30000
+- tapOn:
+    id: "search-book"
+    label: "Words no page has, and Cancel"
+- inputText: "qwxzy"
+- extendedWaitUntil:
+    visible: "No page in this book has a title that starts that way, or all of these words."
+    timeout: 15000
+- takeScreenshot: book-nothing
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "search-field"
+    timeout: 10000
+- assertVisible:
+    id: "book-home"
+# Android's back button, in a book opened afresh. The first back may only put the keyboard away.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Get more"
+          timeout: 60000
+      - tapOn: "Library"
+      - tapOn:
+          id: "ready-zimgit-medicine_en"
+          label: "Android's back button: it closes the search, goes back a page, then out of the book"
+      - extendedWaitUntil:
+          visible: "When to seek urgent help"
+          timeout: 30000
+      - tapOn:
+          id: "search-book"
+      - inputText: "Fev"
+      - back
+      - runFlow:
+          when:
+            visible:
+              id: "search-field"
+          commands:
+            - back
+      - extendedWaitUntil:
+          notVisible:
+            id: "search-field"
+          timeout: 10000
+      - assertVisible:
+          id: "book-home"
+      - tapOn:
+          id: "search-book"
+      - inputText: "Tourn"
+      - tapOn:
+          id: "found-Tourniquet"
+      - extendedWaitUntil:
+          visible: "Tourniquet"
+          timeout: 30000
+      - back
+      - extendedWaitUntil:
+          visible: "Fever"
+          timeout: 30000
+      - back
+      - extendedWaitUntil:
+          visible:
+            id: "ready-zimgit-medicine_en"
+          timeout: 15000

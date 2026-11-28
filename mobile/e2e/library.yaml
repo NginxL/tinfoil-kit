@@ -1,0 +1,59 @@
+# Get more lists every book by group: one gets downloaded, opens, and is touched and held to send it or remove it
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Get more: every book by group, each with why and its size"
+- runFlow: steps/get-more.yaml
+- assertVisible: "Medical"
+- assertVisible:
+    id: "book-mdwiki_en_all_maxi"
+- assertVisible: "WikiMed"
+- assertVisible: "Get WikiMed"
+- takeScreenshot: get-more
+- tapOn:
+    id: "get-mdwiki_en_all_maxi"
+    label: "Get a book: it downloads into the Library"
+- assertNotVisible:
+    id: "get-mdwiki_en_all_maxi"
+- tapOn: "Library"
+- extendedWaitUntil:
+    visible:
+      id: "ready-mdwiki_en_all_maxi"
+    timeout: 120000
+- assertVisible: ".*Ready · .*"
+- tapOn:
+    id: "ready-mdwiki_en_all_maxi"
+    label: "A ready book opens"
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 30000
+# Out of the book: the app again
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Get more"
+          timeout: 60000
+- tapOn: "Library"
+- longPressOn:
+    id: "ready-mdwiki_en_all_maxi"
+    label: "Touch and hold a book: send it to another phone, or remove it"
+- assertVisible: "Send with AirDrop|Send with Quick Share"
+- assertVisible: "Remove from this phone"
+- assertVisible: "Cancel"
+- takeScreenshot: library-hold
+- tapOn: "Remove from this phone"
+- assertVisible: "It comes off this phone, freeing .*"
+- tapOn:
+    text: "Remove"
+    label: "Removed: it leaves the Library, and Get more offers it again"
+- extendedWaitUntil:
+    notVisible:
+      id: "ready-mdwiki_en_all_maxi"
+    timeout: 10000
+- runFlow: steps/get-more.yaml
+- assertVisible:
+    id: "get-mdwiki_en_all_maxi"

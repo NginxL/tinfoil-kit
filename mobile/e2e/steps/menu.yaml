@@ -1,0 +1,12 @@
+# The hidden testing menu: seven taps on This phone in Get more
+appId: com.tinfoilkit.app
+---
+- runFlow: get-more.yaml
+- tapOn:
+    id: "this-phone"
+    repeat: 7
+    delay: 150
+- extendedWaitUntil:
+    visible:
+      id: "testing-build"
+    timeout: 10000

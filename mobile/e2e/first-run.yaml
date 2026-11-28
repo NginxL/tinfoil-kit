@@ -1,225 +1,69 @@
-# The first screen, the try-it kit, the map, Get more, copying a book and a map from a kit at home, Ask, reading a
-# book and sharing with a phone, on a fresh install: CI runs it on an iPhone simulator and an Android emulator
-# (.github/workflows/mobile.yml), with e2e/internet.py standing in for Kiwix, serving the test books tests/make_zims.py
-# makes, for Protomaps, serving a piece of the real world map around Huntsville, and for the kit at home.
-# Locally: install the app afresh, then maestro test mobile/e2e. CI installs it just before; clearState would
-# reinstall it on iOS, under another folder name. CI films each run: a label is what the video's caption says from
-# that step on (tests/drive.py record).
+# The phone app's first run, on a fresh install: the first screen, nothing asking for a permission, and the try-it kit
+# downloading and checked. CI runs this and the other parts (config.yaml) on an iPhone simulator and an Android emulator
+# with qa.py, which films them (tests/drive.py record): a label is what the video's caption says from that step on.
+# e2e/internet.py stands in for Kiwix, serving the test books tests/make_zims.py makes, for Protomaps, serving a piece
+# of the real world map around Huntsville, and for a kit at home. Locally: install the app afresh, then
+# maestro test mobile/e2e. clearState would reinstall it on iOS, under another folder name.
 appId: com.tinfoilkit.app
 ---
+# Nothing granted, so a question for a permission would show
 - launchApp:
-    label: "A fresh install: the first screen"
+    label: "A fresh install: the first screen, and nothing asks for a permission"
+    permissions:
+      all: unset
+- extendedWaitUntil:
+    visible: "Get the try-it kit"
+    timeout: 60000
 - assertVisible: "Tinfoil Kit"
+- assertVisible: "Books, maps and answers on your phone, for when the internet goes down."
+- assertVisible: "Try-it kit · .*"
 - assertVisible: "Field medicine books"
-- takeScreenshot: 1-first-screen
+- assertVisible: "Military medicine"
+- assertVisible: "Post-disaster guides"
+- assertVisible: "Water treatment"
+- scrollUntilVisible:
+    element:
+      text: "Knots"
+- assertVisible: "Food preparation"
+- assertNotVisible: "Allow"
+- takeScreenshot: first-screen
 - tapOn:
-    text: "Get the try-it kit"
-    label: "The try-it kit downloads and is checked"
+    id: "get-try-it"
+    label: "The try-it kit downloads, and each book is checked"
 - assertVisible: "On this phone"
-- takeScreenshot: 2-library
 # Every book downloads in the background, is checked and moves to On this phone
 - extendedWaitUntil:
     notVisible: "Downloading"
     timeout: 120000
 - assertNotVisible: "Nothing yet"
-- takeScreenshot: 3-downloaded
-# The map of where you live: picked from the kit's places, cut from the world map on the phone, then drawn
-- tapOn:
-    text: "Map"
-    label: "Map: pick where you live"
-- assertVisible: "Where do you live.*"
-- takeScreenshot: 4-places
-- tapOn:
-    id: "place-us/alabama"
-    label: "Alabama's map downloads, then draws"
-- extendedWaitUntil:
-    visible: "Map of Alabama"
-    timeout: 120000
-- takeScreenshot: 5-map
-- tapOn:
-    text: "Get more"
-    label: "Get more: no mobile data unless you allow it"
-# A tab tapped as the map draws can go unnoticed on iOS: then it's tapped again
-- runFlow:
-    when:
-      notVisible: "Use mobile data"
-    commands:
-      - tapOn: "Get more"
-- assertVisible: "Use mobile data"
-- takeScreenshot: 6-get-more
-# A kit at home, typed in (the emulator can't see the Wi-Fi's Bonjour), let in with its code: a book copied from it,
-# and its map, which is from a newer world map than the phone's
-- tapOn:
-    id: "kit-at-home"
-    label: "Kit at home: a kit on the home network"
-- tapOn:
-    text: "Allow" # iOS asks to find devices on the local network, where it shows the question
-    optional: true
-- tapOn:
-    id: "kit-type"
-- tapOn:
-    id: "kit-address"
-- inputText: "localhost:19100"
-- tapOn: "Address" # puts the keyboard away
-- tapOn:
-    id: "kit-code"
-    label: "Let in with the kit's 8-digit code"
-- inputText: "48217736"
-- tapOn: "Access code"
-- tapOn:
-    id: "kit-connect"
-- extendedWaitUntil:
-    visible: "Its books"
-    timeout: 30000
-- assertVisible: "Newer than this phone's"
-- takeScreenshot: 7-kit-at-home
-- tapOn:
-    id: "copy-get-ready.gov_en_all"
-    label: "Copy a book and a newer map from the kit"
-- tapOn:
-    id: "copy-map-get-us/alabama"
-- extendedWaitUntil:
-    visible:
-      id: "map-ready-us/alabama"
-    timeout: 120000
-- takeScreenshot: 8-kit-copied
-- tapOn:
-    text: "Library"
-    label: "The copied book, in the library"
-- extendedWaitUntil:
-    visible:
-      id: "ready-ready.gov_en_all"
-    timeout: 120000
-- takeScreenshot: 9-copied
-# Ask: Search finds the best passages in the books on this phone, and one opens its page, read from the book's file
+- assertVisible:
+    id: "ready-zimgit-medicine_en"
+- assertVisible:
+    id: "ready-irp.fas.org_en_military-medicine"
+- assertVisible:
+    id: "ready-zimgit-post-disaster_en"
+- assertVisible:
+    id: "ready-zimgit-water_en"
+- assertVisible:
+    id: "ready-zimgit-food-preparation_en"
+- assertVisible:
+    id: "ready-zimgit-knots_en"
+- assertVisible: ".*Ready · .*"
+- assertVisible: "Library"
+- assertVisible: "Ask"
+- assertVisible: "Map"
+- assertVisible: "Get more"
+- assertNotVisible: "Allow"
+- takeScreenshot: library
+# No tab asks for a permission either: the map asks for the location only when its locate button is tapped
 - tapOn:
     text: "Ask"
-    label: "Ask: Search finds the best passages"
-- tapOn:
+    label: "No tab asks for a permission"
+- assertVisible:
     id: "ask-question"
-- inputText: "What are the signs of dehydration?"
-- tapOn:
-    id: "ask-search"
-- extendedWaitUntil:
-    visible: "Best passages from your library"
-    timeout: 30000
-- assertVisible: ".*dark urine.*"
-- takeScreenshot: 10-ask
-- tapOn:
-    id: "passage-0"
-    label: "A passage opens its page in the book"
-# the book's page, not the passage's words on Ask
-- extendedWaitUntil:
-    visible:
-      id: "book-home"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: ".*Oral rehydration solution.*"
-    timeout: 30000
-- takeScreenshot: 11-reading
-# The book's home page
-- tapOn:
-    id: "book-home"
-    label: "The book's home page"
-- extendedWaitUntil:
-    visible: "When to seek urgent help"
-    timeout: 30000
-# Search finds pages by title, and Back returns to the page before,
-- tapOn:
-    id: "search-book"
-    label: "Search the book by title"
-- inputText: "Dehy"
-# by its id: the keyboard suggests "Dehydration" too
-- tapOn:
-    id: "found-Dehydration"
-- extendedWaitUntil:
-    visible: ".*Oral rehydration solution.*"
-    timeout: 30000
-- takeScreenshot: 12-found
-# From here, the page's title (in the header, from the page itself) shows which page is open: Android's web view
-# doesn't always tell the accessibility tree, which Maestro reads, what's on a page it went back to or opened from a
-# search, though it shows it
-- tapOn:
-    id: "book-back"
-- extendedWaitUntil:
-    visible: "Fever"
-    timeout: 30000
-# and by the words in them, from the book's own index
-- tapOn:
-    id: "search-book"
-    label: "Search the book by the words in its pages"
-- inputText: "dark urine"
-- tapOn:
-    id: "inside-Dehydration"
-- extendedWaitUntil:
-    visible: "Dehydration"
-    timeout: 30000
-- tapOn:
-    id: "book-back"
-- extendedWaitUntil:
-    visible: "Fever"
-    timeout: 30000
-# Share with a phone: this phone shared like a kit at home, as another phone on its Wi-Fi sees it (e2e/share.js). The
-# app starts again, so Get more opens at its own screen. On a busy runner the simulator once took 40 s to start it
-# again, longer than a tap waits.
-- launchApp
-- extendedWaitUntil:
-    visible: "Get more"
-    timeout: 60000
-- tapOn: "Get more"
-- tapOn:
-    id: "share-phone"
-    label: "Share with a phone, behind a code"
-- tapOn:
-    text: "Allow" # iOS asks to find devices on the local network, where it shows the question
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: "share-on"
-    timeout: 30000
-- takeScreenshot: 13-share
-- copyTextFrom:
-    id: "share-code"
-- runScript: share.js
-- assertTrue: ${output.shared == "ok"}
-# The hidden testing menu: seven taps on This phone open it, and Reset everything leaves the app as a fresh install has
-# it
-- launchApp
-- extendedWaitUntil:
-    visible: "Get more"
-    timeout: 60000
-- tapOn: "Get more"
-- tapOn:
-    id: "this-phone"
-    repeat: 7
-    delay: 150
-    label: "The testing menu: seven taps on This phone"
-# The Library's other two looks, from the first mock-up, picked in the menu
-- tapOn:
-    id: "look-manual"
-    label: "The Library's look A: Manual pages"
-- tapOn: "Library"
-- takeScreenshot: 15-look-a
-- tapOn: "Get more"
-- tapOn:
-    id: "look-night"
-    label: "The Library's look B: Night ink, dark first"
-- tapOn: "Library"
-- takeScreenshot: 16-look-b
-- tapOn: "Get more"
-- tapOn:
-    id: "look-built"
-    label: "The Library's look C, as built"
-- scrollUntilVisible:
-    element:
-      id: "reset-all"
-    timeout: 20000
-- takeScreenshot: 14-testing
-- tapOn:
-    id: "reset-all"
-    label: "Reset everything, as a fresh install"
-- tapOn: "(?i)reset"
-- extendedWaitUntil:
-    visible:
-      id: "get-try-it"
-    timeout: 30000
+- assertNotVisible: "Allow"
+- tapOn: "Map"
+- assertVisible: "Where do you live.*"
+- assertNotVisible: "Allow"
+- runFlow: steps/get-more.yaml
+- assertNotVisible: "Allow"

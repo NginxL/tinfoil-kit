@@ -334,10 +334,10 @@ TITLES = {
     "windows-setup": "Windows: SETUP-Windows.bat from a download, onto the PC and then onto a drive, and uninstall",
     "linux": "Linux: the drive the Mac made, started on Ubuntu, then Ubuntu 24.04 and 22.04, Debian 12 and Fedora; "
     "the page in Chrome; then a home server, and uninstall",
-    "iphone": "iPhone (the simulator): the try-it kit, the map, a kit at home, Ask, reading a book, and sharing "
-    "with a phone",
-    "android": "Android (the emulator): the try-it kit, the map, a kit at home, Ask, reading a book, and sharing "
-    "with a phone",
+    "iphone": "iPhone (the simulator): the first run, the map, the Library, a kit at home, Ask and the phone's AI, "
+    "reading a book, hard cases, sharing with a phone, and the testing menu",
+    "android": "Android (the emulator): the first run, the map, the Library, a kit at home, Ask and the phone's AI, "
+    "reading a book, hard cases, sharing with a phone, and the testing menu",
 }
 PHONES = ("iphone", "android")  # filmed by the phone app's test, not the drive test
 # How the scripts' questions end, so `type` knows when to answer: "[Y/n] ", "[y/N] ", "then press Return: ", "press
@@ -827,132 +827,145 @@ def ascii_frame(raw, width):
 def make_videos(folder):
     """NAME.mp4 from each recording in FOLDER: captioned with its steps, at most 1280 wide or tall, 10 frames a second
     (a phone's 20, its screens move quickly), and small enough to download in a moment. Also NAME.chapters, the steps
-    with their times."""
-    folder = Path(folder)
-    for steps in sorted(folder.rglob("*.steps")):
-        parts = sorted(steps.parent.glob(f"{steps.stem}-[0-9]*.mp4"))
-        if parts:  # an Android phone's, in parts: joined as they were recorded, each at the time it began
-            timing = steps.with_suffix(".starts")
-            text = timing.read_text(encoding="utf-8") if timing.exists() else ""
-            began = {n: float(t) for n, t in (line.split("\t") for line in text.splitlines() if "\t" in line)}
-            listed = []
-            for p, after in zip(parts, [*parts[1:], None]):
-                n, m = p.stem.rsplit("-", 1)[1], after and after.stem.rsplit("-", 1)[1]
-                listed.append(f"file '{p.name}'\n")
-                if n in began and m in began:
-                    listed.append(f"duration {began[m] - began[n]:.3f}\n")
-            joined = steps.with_suffix(".parts")
-            joined.write_text("".join(listed), encoding="utf-8")
-            subprocess.run(
-                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", joined.name]
-                + ["-c", "copy", f"{steps.stem}.mkv"],
-                cwd=steps.parent,
-            )
-        name, raw = (
-            steps.stem,
-            next((p for p in (steps.with_suffix(".mov"), steps.with_suffix(".mkv")) if p.exists()), None),
-        )
-        length = ffprobe_seconds(raw) if raw else 0
-        if not length:
-            print(f"{name}: no recording")
-            continue
-        rows = [line.split("\t", 1) for line in steps.read_text(encoding="utf-8").splitlines() if "\t" in line]
-        began, ended = float(rows[0][0]), float(rows[-1][0])
-        phone = name in PHONES
-        # A phone's screen recorder writes a frame only when the screen changes: each one shows until the next
-        shots, guessed = recorded_frames(raw, steps.parent / f"{name}-frames") if phone else ([], 0)
-        frames = [t for t, _ in shots] or sorted(packet_times(raw))
-        length = max(length, frames[-1] + 0.1) if shots else length  # a container can end before its last frame
-        # The captions are placed by the clock, from the video's first frame
-        marks = [(min(max(0.0, float(t) - began), length), text) for t, text in rows[1:] if text]
-        # A phone's test can spend minutes on a busy runner starting Maestro on the phone, with nothing to see: its
-        # video starts a few seconds before the first step
-        cut = max(0.0, marks[0][0] - 3) if shots and marks else 0.0
-        if cut:
-            k = max(bisect.bisect_right(frames, cut) - 1, 0)
-            shots = [(0.0, shots[k][1])] + [(t - cut, p) for t, p in shots[k + 1 :]]
-            frames, length = [t for t, _ in shots], length - cut
-            marks = [(t - cut, text) for t, text in marks]
-        still = [f"{clock(a)} to {clock(b)}" for a, b in zip(frames, frames[1:]) if b - a >= 10]
-        print(
-            f"{name}: the recording ran {ended - began:.0f} s and the video is {length:.0f} s"
-            + (f", from {clock(cut)} in, just before the first step" if cut else "")
-            + f", with {len(frames)} frames"
-            + (f", {guessed} of which ffmpeg alone would have timed otherwise" if guessed else "")
-            + (f"; the screen stayed the same from {', '.join(still)}" if still else "; no screen stayed 10 s or more")
-        )
-        if shots:
-            ends = [t for t, _ in shots[1:]] + [length]
-            listed = [
-                f"file '{p.parent.name}/{p.name}'\nduration {max(b - t, 0.001):.3f}\n" for (t, p), b in zip(shots, ends)
-            ]
-            # The concat demuxer shows the last picture for its duration only when it's listed again
-            steps.with_suffix(".frames").write_text(
-                "".join(listed) + listed[-1].split("\n")[0] + "\n", encoding="utf-8"
-            )
-        run = " ".join(x for x in (os.environ.get("GITHUB_SHA", "")[:7], time.strftime("%Y-%m-%d")) if x)
-        # What it is, at the top for the first seconds; then each step at the bottom until the next.
-        srt = [
-            f"1\n{srt_time(0)} --> {srt_time(min(8.0, length))}\n"
-            f"{{\\an8}}Tinfoil Kit {'phone app test' if phone else 'drive test'}, {run}: {TITLES.get(name, name)}\n"
-        ]
-        for i, (t, text) in enumerate(marks):
-            end = marks[i + 1][0] if i + 1 < len(marks) else length
-            if end - t >= 0.3:
-                srt.append(f"{len(srt) + 1}\n{srt_time(t)} --> {srt_time(end)}\n{text}\n")
-        steps.with_suffix(".srt").write_text("\n".join(srt), encoding="utf-8")
-        steps.with_suffix(".chapters").write_text(
-            "".join(f"{clock(t)}  {text}\n" for t, text in marks), encoding="utf-8"
-        )
-        style = (
-            f"FontName=DejaVu Sans,FontSize={6 if phone else 9},PrimaryColour=&H00FFFFFF,BackColour=&H30000000,"
-            "BorderStyle=4,Outline=0,Shadow=0,MarginV=6,MarginL=8,MarginR=8"
-        )
-        fit = "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+    with their times, and NAME.timing, where the video begins on the clock, for mobile/e2e/qa.py's checks. A video that
+    can't be made is tried once more, then left out, with NAME.problem saying why. Returns those left out."""
+    failed = []
+    for steps in sorted(Path(folder).rglob("*.steps")):
+        for attempt in (1, 2):
+            try:
+                make_video(steps)
+                break
+            except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+                print(f"{steps.stem}: the video couldn't be made: {e}" + (". Once more:" if attempt == 1 else ""))
+                if attempt == 2:
+                    steps.with_suffix(".problem").write_text(f"it couldn't be made: {e}\n", encoding="utf-8")
+                    failed.append(steps.stem)
+    return failed
+
+
+def make_video(steps):
+    """One recording's video, as make_videos says"""
+    parts = sorted(steps.parent.glob(f"{steps.stem}-[0-9]*.mp4"))
+    if parts:  # an Android phone's, in parts: joined as they were recorded, each at the time it began
+        timing = steps.with_suffix(".starts")
+        text = timing.read_text(encoding="utf-8") if timing.exists() else ""
+        began = {n: float(t) for n, t in (line.split("\t") for line in text.splitlines() if "\t" in line)}
+        listed = []
+        for p, after in zip(parts, [*parts[1:], None]):
+            n, m = p.stem.rsplit("-", 1)[1], after and after.stem.rsplit("-", 1)[1]
+            listed.append(f"file '{p.name}'\n")
+            if n in began and m in began:
+                listed.append(f"duration {began[m] - began[n]:.3f}\n")
+        joined = steps.with_suffix(".parts")
+        joined.write_text("".join(listed), encoding="utf-8")
         subprocess.run(
-            [
-                "ffmpeg",
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                *(["-f", "concat", "-i", f"{name}.frames"] if shots else ["-i", raw.name]),
-                "-an",
-                "-vf",
-                f"fps={20 if phone else 10},{fit}:flags=lanczos,subtitles={name}.srt:force_style='{style}'",
-                "-c:v",
-                "libx264",
-                "-preset",
-                "medium",
-                "-crf",
-                "30",
-                "-pix_fmt",
-                "yuv420p",
-                "-movflags",
-                "+faststart",
-                f"{name}.mp4",
-            ],
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", joined.name]
+            + ["-c", "copy", f"{steps.stem}.mkv"],
             cwd=steps.parent,
-            check=True,
         )
-        mp4 = steps.with_suffix(".mp4")
-        print(f"\n######## {mp4.name}: {clock(length)}, {mp4.stat().st_size // 1024} KB")
-        shown = [(0.0, "start")] + marks
-        for i, (t, text) in enumerate(shown[:40]):
-            end = shown[i + 1][0] if i + 1 < len(shown) else length
-            at = min(max(t + 1, end - 1.5), max(length - 0.5, 0))  # how the step ended
-            width, height = (60, 64) if phone else (110, 33)
-            seen = gray(mp4, at, width, height)
-            # The recording's frame on screen then: the last before, as seeking finds the next
-            k = max(bisect.bisect_right(frames, at) - 1, 0)
-            if shots:
-                was, top = gray(shots[k][1], None, width, height), width * (height - 10)  # above the captions
-                off = sum(abs(a - b) for a, b in zip(seen[:top], was[:top])) * 100 // (255 * top)
-                print(f"\n---- {clock(at)}, the end of: {text} (the video's frame is {off}% off the recording's)")
-                print(f"{ascii_frame(seen, width)}\n{screen_text(shots[k][1])}")
-            else:
-                print(f"\n---- {clock(at)}, the end of: {text}\n{ascii_frame(seen, width)}")
-                print(screen_text(raw, frames[k] if frames else at))
+    name, raw = (
+        steps.stem,
+        next((p for p in (steps.with_suffix(".mov"), steps.with_suffix(".mkv")) if p.exists()), None),
+    )
+    length = ffprobe_seconds(raw) if raw else 0
+    if not length:
+        print(f"{name}: no recording")
+        return
+    rows = [line.split("\t", 1) for line in steps.read_text(encoding="utf-8").splitlines() if "\t" in line]
+    began, ended = float(rows[0][0]), float(rows[-1][0])
+    phone = name in PHONES
+    # A phone's screen recorder writes a frame only when the screen changes: each one shows until the next
+    shots, guessed = recorded_frames(raw, steps.parent / f"{name}-frames") if phone else ([], 0)
+    frames = [t for t, _ in shots] or sorted(packet_times(raw))
+    length = max(length, frames[-1] + 0.1) if shots else length  # a container can end before its last frame
+    # The captions are placed by the clock, from the video's first frame
+    marks = [(min(max(0.0, float(t) - began), length), text) for t, text in rows[1:] if text]
+    # A phone's test can spend minutes on a busy runner starting Maestro on the phone, with nothing to see: its
+    # video starts a few seconds before the first step
+    cut = max(0.0, marks[0][0] - 3) if shots and marks else 0.0
+    if cut:
+        k = max(bisect.bisect_right(frames, cut) - 1, 0)
+        shots = [(0.0, shots[k][1])] + [(t - cut, p) for t, p in shots[k + 1 :]]
+        frames, length = [t for t, _ in shots], length - cut
+        marks = [(t - cut, text) for t, text in marks]
+    when = {"began": began, "ended": ended, "cut": cut, "length": length}
+    steps.with_suffix(".timing").write_text(json.dumps(when), encoding="utf-8")
+    still = [f"{clock(a)} to {clock(b)}" for a, b in zip(frames, frames[1:]) if b - a >= 10]
+    print(
+        f"{name}: the recording ran {ended - began:.0f} s and the video is {length:.0f} s"
+        + (f", from {clock(cut)} in, just before the first step" if cut else "")
+        + f", with {len(frames)} frames"
+        + (f", {guessed} of which ffmpeg alone would have timed otherwise" if guessed else "")
+        + (f"; the screen stayed the same from {', '.join(still)}" if still else "; no screen stayed 10 s or more")
+    )
+    if shots:
+        ends = [t for t, _ in shots[1:]] + [length]
+        listed = [
+            f"file '{p.parent.name}/{p.name}'\nduration {max(b - t, 0.001):.3f}\n" for (t, p), b in zip(shots, ends)
+        ]
+        # The concat demuxer shows the last picture for its duration only when it's listed again
+        steps.with_suffix(".frames").write_text("".join(listed) + listed[-1].split("\n")[0] + "\n", encoding="utf-8")
+    run = " ".join(x for x in (os.environ.get("GITHUB_SHA", "")[:7], time.strftime("%Y-%m-%d")) if x)
+    # What it is, at the top for the first seconds; then each step at the bottom until the next.
+    srt = [
+        f"1\n{srt_time(0)} --> {srt_time(min(8.0, length))}\n"
+        f"{{\\an8}}Tinfoil Kit {'phone app test' if phone else 'drive test'}, {run}: {TITLES.get(name, name)}\n"
+    ]
+    for i, (t, text) in enumerate(marks):
+        end = marks[i + 1][0] if i + 1 < len(marks) else length
+        if end - t >= 0.3:
+            srt.append(f"{len(srt) + 1}\n{srt_time(t)} --> {srt_time(end)}\n{text}\n")
+    steps.with_suffix(".srt").write_text("\n".join(srt), encoding="utf-8")
+    steps.with_suffix(".chapters").write_text("".join(f"{clock(t)}  {text}\n" for t, text in marks), encoding="utf-8")
+    style = (
+        f"FontName=DejaVu Sans,FontSize={6 if phone else 9},PrimaryColour=&H00FFFFFF,BackColour=&H30000000,"
+        "BorderStyle=4,Outline=0,Shadow=0,MarginV=6,MarginL=8,MarginR=8"
+    )
+    fit = "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            *(["-f", "concat", "-i", f"{name}.frames"] if shots else ["-i", raw.name]),
+            "-an",
+            "-vf",
+            f"fps={20 if phone else 10},{fit}:flags=lanczos,subtitles={name}.srt:force_style='{style}'",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "30",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            f"{name}.mp4",
+        ],
+        cwd=steps.parent,
+        check=True,
+    )
+    mp4 = steps.with_suffix(".mp4")
+    print(f"\n######## {mp4.name}: {clock(length)}, {mp4.stat().st_size // 1024} KB")
+    shown = [(0.0, "start")] + marks
+    for i, (t, text) in enumerate(shown[:40]):
+        end = shown[i + 1][0] if i + 1 < len(shown) else length
+        at = min(max(t + 1, end - 1.5), max(length - 0.5, 0))  # how the step ended
+        width, height = (60, 64) if phone else (110, 33)
+        seen = gray(mp4, at, width, height)
+        # The recording's frame on screen then: the last before, as seeking finds the next
+        k = max(bisect.bisect_right(frames, at) - 1, 0)
+        if shots:
+            was, top = gray(shots[k][1], None, width, height), width * (height - 10)  # above the captions
+            off = sum(abs(a - b) for a, b in zip(seen[:top], was[:top])) * 100 // (255 * top)
+            print(f"\n---- {clock(at)}, the end of: {text} (the video's frame is {off}% off the recording's)")
+            print(f"{ascii_frame(seen, width)}\n{screen_text(shots[k][1])}")
+        else:
+            print(f"\n---- {clock(at)}, the end of: {text}\n{ascii_frame(seen, width)}")
+            print(screen_text(raw, frames[k] if frames else at))
 
 
 def srt_time(t):
@@ -961,19 +974,14 @@ def srt_time(t):
 
 
 def summary(pairs):
-    """The run page's list of videos: each one's link, what it shows, and its chapters."""
-    phones = all(pair.split("=", 1)[0] in PHONES for pair in pairs)
+    """The run page's list of videos: each one's link, what it shows, and its chapters. The phone app's test has its
+    own summary (mobile/e2e/qa.py)."""
     out = [
         "## Videos of this run",
         "",
-        "Each video is a phone's screen while the phone app's test ran on it, captioned with what it was doing. "
-        "Click one to download it; it plays in QuickTime or a browser. The books are short test books, and the kit "
-        "at home is a stand-in the test serves, typed in because the test phones can't look on the Wi-Fi; the map "
-        "is a real piece of Protomaps' world map."
-        if phones
-        else "Each video is the screen of one machine while the drive test ran on it, captioned with what it was "
-        "doing. Click one to download it; it plays in QuickTime or a browser. The AI in them is a tiny test "
-        "model that gives the same answer to every question.",
+        "Each video is the screen of one machine while the drive test ran on it, captioned with what it was doing. "
+        "Click one to download it; it plays in QuickTime or a browser. The AI in them is a tiny test model that gives "
+        "the same answer to every question.",
         "",
     ]
     for pair in pairs:
@@ -1023,8 +1031,7 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["type"] and sys.argv[4:5] == ["--"] and len(sys.argv) > 5:
         sys.exit(typed(sys.argv[2], sys.argv[3], sys.argv[5:]))
     if sys.argv[1:2] == ["videos"] and len(sys.argv) == 3:
-        make_videos(sys.argv[2])
-        sys.exit(0)
+        sys.exit(1 if make_videos(sys.argv[2]) else 0)
     if sys.argv[1:2] == ["summary"]:
         print(summary(sys.argv[2:]), end="")
         sys.exit(0)

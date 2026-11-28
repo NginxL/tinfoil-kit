@@ -1,0 +1,18 @@
+# The phone app's test (CI runs it with qa.py), in parts that run in this order: each starts the app again
+# (steps/open.yaml) and can run on its own on a fresh install, which is how qa.py tries a part that failed once more.
+# The steps the parts share are in steps/, which Maestro doesn't run as parts of their own.
+flows:
+  - "*"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - first-run
+    - map
+    - library
+    - kit-at-home
+    - ask
+    - ask-ai
+    - reading
+    - hard-cases
+    - share
+    - testing

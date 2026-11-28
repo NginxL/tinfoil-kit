@@ -1,0 +1,25 @@
+# The app started again, past the first screen, with the try-it kit on the phone, on the Library: where each part of the
+# test starts. On a busy runner the simulator once took 40 s to start the app again, and an emulator can drop off for a
+# moment: then it's started once or twice more.
+appId: com.tinfoilkit.app
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Get more|Get the try-it kit"
+          timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "get-try-it"
+    commands:
+      - tapOn:
+          id: "get-try-it"
+- tapOn: "Library"
+- extendedWaitUntil:
+    notVisible: "Downloading"
+    timeout: 120000
+- assertVisible:
+    id: "ready-zimgit-medicine_en"

@@ -1,0 +1,52 @@
+# Share with a phone: this phone shared like a kit at home, as another phone on its Wi-Fi sees it (share.js); a wrong
+# code 10 times stops it (share-wrong.js), and off the sharing screen nothing answers (share-gone.js)
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Share with a phone, behind a code"
+- runFlow: steps/map.yaml
+- runFlow: steps/get-more.yaml
+- tapOn:
+    id: "share-phone"
+- tapOn:
+    text: "Allow" # iOS asks to find devices on the local network, where it shows the question
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "share-on"
+    timeout: 30000
+- assertVisible: ".*Sharing as .*"
+- assertVisible: "What it can copy"
+- takeScreenshot: share
+- copyTextFrom:
+    id: "share-code"
+- runScript:
+    file: share.js
+    label: "Another phone copies with the code, and gets nothing without it"
+- assertTrue: ${output.shared == "ok"}
+- runScript:
+    file: share-wrong.js
+    label: "A wrong code 10 times: the phone stops sharing"
+- extendedWaitUntil:
+    visible:
+      id: "share-again"
+    timeout: 15000
+- assertVisible: "Someone typed a wrong code 10 times, so this phone stopped sharing."
+- takeScreenshot: share-stopped
+- tapOn:
+    id: "share-again"
+    label: "Shared again, with a new code"
+- extendedWaitUntil:
+    visible:
+      id: "share-on"
+    timeout: 30000
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Get more"
+- assertVisible: "Use mobile data"
+- runScript:
+    file: share-gone.js
+    label: "Off the sharing screen: the other phone can't reach this one"
+- assertTrue: ${output.gone == "ok"}

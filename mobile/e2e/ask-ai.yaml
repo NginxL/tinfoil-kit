@@ -1,0 +1,146 @@
+# The phone's AI in each state, pretended from the testing menu: ready, ready but failing, turned off (iPhone) or to be
+# downloaded (Android), downloading, and none. The pretend answer takes two seconds.
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "The phone's AI, pretended from the testing menu: ready"
+- runFlow: steps/menu.yaml
+- tapOn:
+    id: "ai-ready"
+- tapOn: "Ask"
+- tapOn:
+    id: "ask-question"
+- inputText: "How do I bring down a fever?"
+- tapOn: "Your question" # puts the keyboard away
+- assertVisible: "Ask the AI"
+- tapOn:
+    id: "ask-ai"
+    label: "Ask the AI: an answer from the books, with its sources"
+- extendedWaitUntil:
+    visible:
+      id: "ask-answer"
+    timeout: 20000
+- assertVisible: "A pretend answer from the testing menu.*"
+- assertVisible: "Answers come from the AI built into this phone reading your books.*"
+- scrollUntilVisible:
+    element:
+      text: "Sources from your library"
+- takeScreenshot: ask-ai
+# Search first, then the AI from the same passages
+- scrollUntilVisible:
+    element:
+      id: "ask-search"
+    direction: UP
+- tapOn:
+    id: "ask-search"
+    label: "Search first, then have the AI answer from those passages"
+- scrollUntilVisible:
+    element:
+      id: "ask-answer-these"
+    timeout: 30000
+- tapOn:
+    id: "ask-answer-these"
+- scrollUntilVisible:
+    element:
+      id: "ask-answer"
+    direction: UP
+    timeout: 20000
+- assertVisible: "A pretend answer from the testing menu.*"
+# Ready, but every answer fails
+- tapOn: "Get more"
+- scrollUntilVisible:
+    element:
+      id: "ai-failing"
+- tapOn:
+    id: "ai-failing"
+    label: "The phone's AI ready, but every answer fails"
+- tapOn: "Ask"
+- scrollUntilVisible:
+    element:
+      id: "ask-ai"
+    direction: UP
+- tapOn:
+    id: "ask-ai"
+- extendedWaitUntil:
+    visible: "The phone's AI didn't answer this one. The passages below are from your books."
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "Best passages from your library"
+- takeScreenshot: ask-ai-failed
+# Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
+- tapOn: "Get more"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "ai-off"
+      - tapOn:
+          id: "ai-off"
+          label: "The phone's AI turned off in Settings: Search, and how to turn it on"
+      - tapOn: "Ask"
+      - scrollUntilVisible:
+          element:
+            text: ".*Turn on Apple Intelligence in Settings.*"
+          direction: UP
+      - assertNotVisible:
+          id: "ask-ai"
+      - takeScreenshot: ask-ai-off
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "ai-downloadable"
+      - tapOn:
+          id: "ai-downloadable"
+          label: "The phone's AI to be downloaded: Get the phone's AI"
+      - tapOn: "Ask"
+      - scrollUntilVisible:
+          element:
+            id: "ask-get-ai"
+          direction: UP
+      - assertNotVisible:
+          id: "ask-ai"
+      - takeScreenshot: ask-ai-download
+      - tapOn:
+          id: "ask-get-ai"
+      - extendedWaitUntil:
+          visible:
+            id: "ask-ai"
+          timeout: 20000
+# Downloading, then none
+- tapOn: "Get more"
+- scrollUntilVisible:
+    element:
+      id: "ai-downloading"
+- tapOn:
+    id: "ai-downloading"
+    label: "The phone's AI downloading: Search until it's done"
+- tapOn: "Ask"
+- scrollUntilVisible:
+    element:
+      text: ".*once it has downloaded.*"
+    direction: UP
+- assertNotVisible:
+    id: "ask-ai"
+- tapOn: "Get more"
+- scrollUntilVisible:
+    element:
+      id: "ai-none"
+- tapOn:
+    id: "ai-none"
+    label: "No AI on this phone: Search alone"
+- tapOn: "Ask"
+- scrollUntilVisible:
+    element:
+      id: "ask-search"
+    direction: UP
+- assertNotVisible:
+    id: "ask-ai"
+- assertNotVisible:
+    id: "ask-get-ai"

@@ -1,0 +1,119 @@
+# The map of where you live: picked from the places the app knows, cut from the world map on the phone, then drawn;
+# where you are on it, outside it, and with the location refused; and picking a place again
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Map: pick where you live"
+- tapOn: "Map"
+- assertVisible: "Where do you live.*"
+- assertVisible: "United States"
+- assertVisible:
+    id: "place-us/alabama"
+- takeScreenshot: map-places
+# The search over the places, in iOS's search bar (Android's is a button that opens one)
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Search places"
+          label: "Search the places: made-up words find none"
+      - inputText: "Qwxzy"
+      - assertVisible: "No place by that name"
+      - eraseText: 10
+      - inputText: "Alabama"
+      - assertVisible:
+          id: "place-us/alabama"
+- tapOn:
+    id: "place-us/alabama"
+    label: "Alabama's map downloads, then draws"
+- extendedWaitUntil:
+    visible:
+      id: "map-stop"
+    timeout: 10000
+- assertVisible: "The map downloads only while the app is open.*"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 180000
+- assertVisible:
+    id: "map-place"
+- assertVisible: "Alabama"
+- assertVisible: "Show where I am"
+- takeScreenshot: map
+# The locate button asks for the location the first time, then shows where the phone is. The place is set before the
+# app starts, so its first fix is there. Maestro allows every permission when it starts the app, unless told otherwise.
+- setLocation:
+    latitude: 34.7304
+    longitude: -86.5861
+- launchApp:
+    label: "Show where I am: it asks for the location the first time"
+    permissions:
+      location: unset
+- extendedWaitUntil:
+    visible: "Get more"
+    timeout: 60000
+- tapOn: "Map"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 60000
+- tapOn:
+    id: "map-locate"
+- tapOn: "Allow While Using App|While using the app"
+- extendedWaitUntil:
+    notVisible: "Finding where you are"
+    timeout: 30000
+- assertNotVisible: "You're outside.*"
+- assertNotVisible: "Location is off.*"
+- takeScreenshot: map-here
+- setLocation:
+    latitude: 48.8566
+    longitude: 2.3522
+- launchApp:
+    label: "Somewhere outside Alabama: it says so"
+- extendedWaitUntil:
+    visible: "Get more"
+    timeout: 60000
+- tapOn: "Map"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 60000
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible: "You're outside Alabama's map. Tap to pick another place."
+    timeout: 30000
+- takeScreenshot: map-outside
+# The place's name opens the places again, with the newest map of it to get
+- tapOn:
+    id: "map-place"
+    label: "The place's name: the places again, and the newest map"
+- assertVisible: "Get the newest map of Alabama"
+- assertVisible: "Yours is from .*"
+- assertVisible: ".*On your phone.*"
+- takeScreenshot: map-change
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 30000
+# Location refused: Android asks again, as Maestro's refusal lets an app ask
+- launchApp:
+    label: "Location refused: the map says it's off"
+    permissions:
+      location: deny
+- extendedWaitUntil:
+    visible: "Get more"
+    timeout: 60000
+- tapOn: "Map"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 60000
+- tapOn:
+    id: "map-locate"
+- tapOn:
+    text: "Don.t allow"
+    optional: true
+- extendedWaitUntil:
+    visible: "Location is off for Tinfoil Kit. Tap to turn it on in Settings."
+    timeout: 15000
+- takeScreenshot: map-location-off

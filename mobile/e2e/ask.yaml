@@ -1,0 +1,66 @@
+# Ask: Search finds the best passages in the books on this phone, a passage opens its page, read from the book's file,
+# made-up words find nothing, and leaving the app and coming back leaves it as it was
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Ask: Search finds the best passages"
+- tapOn: "Ask"
+- tapOn:
+    id: "ask-question"
+- inputText: "How do I make water safe to drink?"
+# The keyboard's search key asks, as the Search button does
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Best passages from your library"
+    timeout: 30000
+- assertVisible: ".*Water purification.*"
+- assertVisible: "Done in .*"
+- takeScreenshot: ask
+# Another app in the middle of it, then back: as it was
+- pressKey: Home
+- launchApp:
+    stopApp: false
+    label: "Another app, then back: Ask is as it was"
+- assertVisible: "Best passages from your library"
+- assertVisible: ".*Water purification.*"
+- tapOn:
+    id: "ask-question"
+- eraseText: 60
+- inputText: "What are the signs of dehydration?"
+- tapOn:
+    id: "ask-search"
+- extendedWaitUntil:
+    visible: ".*dark urine.*"
+    timeout: 30000
+- tapOn:
+    id: "passage-0"
+    label: "A passage opens its page in the book"
+# the book's page, not the passage's words on Ask
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*Oral rehydration solution.*"
+    timeout: 30000
+- takeScreenshot: ask-reading
+# Out of the book: the app again
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Get more"
+          timeout: 60000
+- tapOn: "Ask"
+- tapOn:
+    id: "ask-question"
+    label: "Made-up words: nothing found"
+- inputText: "Qwxzy flurble"
+- tapOn:
+    id: "ask-search"
+- extendedWaitUntil:
+    visible: "Nothing found"
+    timeout: 30000
+- takeScreenshot: ask-nothing
