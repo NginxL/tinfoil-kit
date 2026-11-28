@@ -37,17 +37,22 @@ appId: com.tinfoilkit.app
     id: "ask-search"
     label: "Search first, then have the AI answer from those passages"
 - scrollUntilVisible:
-    centerElement: true
     element:
       id: "ask-answer-these"
-    timeout: 30000
+    timeout: 60000
+# It's the last thing on Ask, so it can't be scrolled to the middle. To the end, then, where it clears iOS's
+# see-through tab bar.
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
 - tapOn:
     id: "ask-answer-these"
+# Back up past the passages, a few slow swipes on the iPhone
 - scrollUntilVisible:
     element:
       id: "ask-answer"
     direction: UP
-    timeout: 20000
+    timeout: 60000
 - assertVisible: "A pretend answer from the testing menu.*"
 # Ready, but every answer fails
 - tapOn: "Settings"

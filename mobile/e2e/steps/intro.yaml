@@ -1,4 +1,5 @@
-# Through the three first slides with Next, each showing before the next tap
+# Through the three first slides with Next, each showing before the next tap. The slides move, and after a tap Maestro
+# waits for the screen to stop changing: 2 s at most.
 appId: com.tinfoilkit.app
 ---
 - extendedWaitUntil:
@@ -6,13 +7,16 @@ appId: com.tinfoilkit.app
     timeout: 30000
 - tapOn:
     id: "intro-next"
+    waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "Get it now"
     timeout: 10000
 - tapOn:
     id: "intro-next"
+    waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "It all still works"
     timeout: 10000
 - tapOn:
     id: "intro-next"
+    waitToSettleTimeoutMs: 2000

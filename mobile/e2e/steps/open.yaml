@@ -22,7 +22,10 @@ appId: com.tinfoilkit.app
     commands:
       - tapOn:
           id: "get-try-it"
-- tapOn: "Library"
+          waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
+- tapOn:
+    text: "Library"
+    waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     notVisible: "Downloading"
     timeout: 120000

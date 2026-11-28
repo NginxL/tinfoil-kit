@@ -20,6 +20,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: intro-1
 - tapOn:
     id: "intro-next"
+    waitToSettleTimeoutMs: 2000 # the slides move, and after a tap Maestro waits for a still screen
 - extendedWaitUntil:
     visible: "Get it now"
     timeout: 10000
@@ -27,6 +28,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: intro-2
 - tapOn:
     id: "intro-next"
+    waitToSettleTimeoutMs: 2000 # the slides move, and after a tap Maestro waits for a still screen
 - extendedWaitUntil:
     visible: "It all still works"
     timeout: 10000
@@ -35,6 +37,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     text: "Get started"
     label: "Then the Library, with the try-it kit on a card"
+    waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "Start with the try-it kit"
     timeout: 15000
@@ -45,6 +48,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "get-try-it"
     label: "The try-it kit downloads, and each book is checked"
+    waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
 - assertVisible: "On this phone"
 # Every book downloads in the background, is checked and moves to On this phone
 - extendedWaitUntil:

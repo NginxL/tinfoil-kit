@@ -1,5 +1,6 @@
 # Hard cases, pretended from the testing menu: a full phone stops a new book and a new map with the room they need,
-# downloads that fail say so and can be tried again, and with both turned off they download
+# downloads that fail say so and can be tried again, and with both turned off they download; then no internet, and each
+# tab says so
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -90,3 +91,33 @@ appId: com.tinfoilkit.app
       id: "map-download"
     timeout: 180000
 - assertVisible: "Map of Alabama"
+# No internet, pretended: an ink band at the top of each tab, and Settings puts what works when it's down first
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "fake-offline"
+- tapOn:
+    id: "fake-offline"
+    label: "No internet, pretended: each tab says so, and that everything on the phone still works"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- assertVisible:
+    id: "no-internet"
+- assertVisible: "Everything on this phone still works."
+- takeScreenshot: offline-settings
+- tapOn: "Library"
+- assertVisible:
+    id: "no-internet"
+- takeScreenshot: offline-library
+- tapOn: "Ask"
+- assertVisible:
+    id: "no-internet"
+- takeScreenshot: offline-ask
+- tapOn: "Map"
+- assertVisible:
+    id: "no-internet"
+- assertVisible: "Map of Alabama"
+- takeScreenshot: offline-map

@@ -22,6 +22,10 @@ appId: com.tinfoilkit.app
       id: "ready-mdwiki_en_all_maxi"
     timeout: 120000
 - assertVisible: ".*Ready · .*"
+# The new book is the last: to the end, where it clears iOS's see-through tab bar (a tap under the bar lands on it)
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
 - tapOn:
     id: "ready-mdwiki_en_all_maxi"
     label: "A ready book opens"
@@ -38,6 +42,9 @@ appId: com.tinfoilkit.app
           visible: "Settings"
           timeout: 60000
 - tapOn: "Library"
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
 - longPressOn:
     id: "ready-mdwiki_en_all_maxi"
     label: "Touch and hold a book: send it to another phone, or remove it"

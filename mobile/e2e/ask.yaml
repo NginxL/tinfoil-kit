@@ -33,6 +33,7 @@ appId: com.tinfoilkit.app
     element:
       text: "Best passages from your library"
     direction: UP
+    timeout: 60000
 - assertVisible: ".*Water purification.*"
 # The question box is at the top, so it can't be scrolled to the middle: the Search button under it can
 - scrollUntilVisible:

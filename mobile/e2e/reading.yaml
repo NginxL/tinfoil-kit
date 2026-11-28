@@ -20,6 +20,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "search-book"
     label: "Search the book by title"
+- takeScreenshot: book-search # the empty field, before anything's typed
 - inputText: "Dehy"
 - assertVisible: "Titles"
 # by its id: the keyboard suggests "Dehydration" too

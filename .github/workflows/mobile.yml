@@ -501,7 +501,7 @@ jobs:
       # part's, go into the log
       - name: Print screens for agents
         env:
-          SHOW: library ask map book-found
+          SHOW: library ask map book-search book-found
         run: python3 mobile/e2e/qa.py show screens "$SHOW"
       # One file each, not zipped (archive: false), so a link on the run's page downloads the video or picture itself
       - id: iphone
