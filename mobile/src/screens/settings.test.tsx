@@ -1,5 +1,7 @@
 import { expect, jest, test } from "@jest/globals";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
+
+import { fake } from "@/kit/qa";
 
 import { Settings } from "./settings";
 
@@ -24,4 +26,12 @@ test("with internet, getting ready comes first; with none, what works when it's 
   mockReachable = undefined; // not known yet: as with internet
   await rerender(<Settings />);
   expect(order()).toEqual(["chapter-online", "chapter-offline"]);
+});
+
+test("This phone shows the room left again when the testing menu pretends the phone is full", async () => {
+  await render(<Settings />);
+  expect(screen.queryByText(/^200 MB free of/)).toBeNull();
+  await act(async () => fake({ full: true }));
+  expect(screen.getByText(/^200 MB free of/)).toBeOnTheScreen();
+  await act(async () => fake({ full: false }));
 });

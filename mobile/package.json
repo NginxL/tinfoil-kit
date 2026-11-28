@@ -19,9 +19,6 @@
   "prettier": {
     "printWidth": 120
   },
-  "jest": {
-    "preset": "jest-expo"
-  },
   "dependencies": {
     "@maplibre/maplibre-react-native": "11.5.1",
     "@protomaps/basemaps": "5.7.2",

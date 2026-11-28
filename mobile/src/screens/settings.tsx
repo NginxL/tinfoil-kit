@@ -21,6 +21,15 @@ function freeSpace(): string {
   }
 }
 
+// The room left changes outside React (downloads, other apps, the testing menu's full phone), so this row reads it
+// again each time it draws, whenever the kit or the menu changes. The compiler would keep its first answer.
+function ThisPhone() {
+  "use no memo";
+  useKit();
+  useFakes();
+  return <Row icon="phone" title="This phone" detail={freeSpace()} />;
+}
+
 const openTesting = tapper(() => router.push("/settings/testing"));
 
 const NEARBY = Platform.OS === "ios" ? "AirDrop" : "Quick Share";
@@ -63,7 +72,6 @@ export function Settings() {
   const { items, cellular, home } = useKit();
   const adding = useAdding();
   const offline = useNetworkState().isInternetReachable === false;
-  useFakes(); // shows the room left again when the testing menu pretends the phone is full
   const c = useColors();
 
   const prepare = (
@@ -175,7 +183,7 @@ export function Settings() {
       <Group>
         {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
         <Pressable testID="this-phone" onPress={openTesting}>
-          <Row icon="phone" title="This phone" detail={freeSpace()} />
+          <ThisPhone />
         </Pressable>
       </Group>
       {offline ? down : prepare}
