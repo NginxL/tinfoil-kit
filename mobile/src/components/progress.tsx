@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View, useAnimatedValue } from "react-native";
+import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
 
 import { radius, useColors } from "@/theme";
 
@@ -23,8 +23,8 @@ function useStill(): boolean {
 export function Progress({ value, moving }: { value?: number; moving: boolean }) {
   const c = useColors();
   const still = useStill();
-  const fill = useAnimatedValue(value ?? 100);
-  const run = useAnimatedValue(0);
+  const [fill] = useState(() => new Animated.Value(value ?? 100)); // not useAnimatedValue, which the web preview lacks
+  const [run] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(0);
 
   useEffect(() => {

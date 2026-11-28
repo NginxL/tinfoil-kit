@@ -103,8 +103,8 @@ function Connect() {
         label="On this Wi-Fi"
         footer={
           found?.length === 0
-            ? "None found. On a kit's computer, open the kit, then More, then Share with family. On a phone, in Get " +
-              "more, tap Share with a phone. A kit on Windows doesn't show here: type its address."
+            ? "None found. On a kit's computer, open the kit, then More, then Share with family. On a phone, in " +
+              "Settings, tap Share with a phone. A kit on Windows doesn't show here: type its address."
             : undefined
         }
       >

@@ -1,8 +1,9 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useState } from "react";
 
+import { Splash } from "@/components/splash";
 import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
@@ -25,33 +26,32 @@ export default function RootLayout() {
   const loaded = useLoaded();
   const { welcomed } = useKit();
   const c = useColors();
+  const [opening, setOpening] = useState(true);
 
-  useEffect(() => {
-    if (loaded) SplashScreen.hideAsync();
-  }, [loaded]);
-
-  if (!loaded) return null;
   return (
     <>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
-        <Stack.Protected guard={welcomed}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen
-            name="book/[id]"
-            options={{
-              headerShown: true,
-              headerShadowVisible: false,
-              headerStyle: { backgroundColor: c.background },
-              headerTitleStyle: { color: c.ink },
-              headerTintColor: c.accent,
-            }}
-          />
-        </Stack.Protected>
-        <Stack.Protected guard={!welcomed}>
-          <Stack.Screen name="welcome" />
-        </Stack.Protected>
-      </Stack>
+      {loaded ? (
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+          <Stack.Protected guard={welcomed}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen
+              name="book/[id]"
+              options={{
+                headerShown: true,
+                headerShadowVisible: false,
+                headerStyle: { backgroundColor: c.background },
+                headerTitleStyle: { color: c.ink },
+                headerTintColor: c.accent,
+              }}
+            />
+          </Stack.Protected>
+          <Stack.Protected guard={!welcomed}>
+            <Stack.Screen name="welcome" />
+          </Stack.Protected>
+        </Stack>
+      ) : null}
+      {opening ? <Splash ready={loaded} onDone={() => setOpening(false)} /> : null}
     </>
   );
 }

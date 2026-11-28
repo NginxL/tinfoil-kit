@@ -1,7 +1,7 @@
 """Render the site's icon files and link-preview cards from site/public/icon.svg, in headless Chromium.
 usage: python3 site/build_images.py   (needs: pip install playwright && playwright install chromium)
 Writes site/public/favicon.ico, apple-touch-icon.png and og.png, docs/social-preview.png, the Mac app's icon,
-mac/AppIcon.icns, and the phone app's icons in mobile/assets/.
+mac/AppIcon.icns, and the phone app's icons and the pictures its opening moves, in mobile/assets/.
 GitHub can't read a repo's preview image from the repo: upload social-preview.png under Settings > General > Social preview."""
 
 import base64
@@ -55,9 +55,9 @@ def card(w, h, size=500):
     )
 
 
-def icon_page(size, background="transparent", pad=0):
+def icon_page(size, background="transparent", pad=0, src=ICON):
     return (
-        f'<body style="margin:0;background:{background}"><img src="{ICON}" width="{size - 2 * pad}" height="{size - 2 * pad}" '
+        f'<body style="margin:0;background:{background}"><img src="{src}" width="{size - 2 * pad}" height="{size - 2 * pad}" '
         f'style="display:block;margin:{pad}px"></body>'
     )
 
@@ -126,6 +126,12 @@ with sync_playwright() as p:
     save("mobile/assets/icon.png", render(icon_page(1024, PAPER, 105), 1024, 1024))
     save("mobile/assets/adaptive-icon.png", render(icon_page(1024, "transparent", 222), 1024, 1024, True))
     save("mobile/assets/splash-icon.png", render(icon_page(512), 512, 512, True))
+    # The app's opening starts from that picture and tips the hat, so it draws the globe and the hat apart, in one box.
+    svg = open(os.path.join(SITE, "public", "icon.svg")).read()
+    hat = svg.index("<g transform=")
+    for name, part in (("globe", svg[:hat] + "</svg>"), ("hat", svg[: svg.index(">") + 1] + svg[hat:])):
+        src = "data:image/svg+xml;base64," + base64.b64encode(part.encode()).decode()
+        save(f"mobile/assets/splash-{name}.png", render(icon_page(480, src=src), 480, 480, True))
     save(
         "mac/AppIcon.icns", icns([(s, render(mac_icon_page(s), s, s, True)) for s in (16, 32, 64, 128, 256, 512, 1024)])
     )
