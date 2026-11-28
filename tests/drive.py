@@ -865,9 +865,19 @@ def make_videos(folder):
         length = max(length, frames[-1] + 0.1) if shots else length  # a container can end before its last frame
         # The captions are placed by the clock, from the video's first frame
         marks = [(min(max(0.0, float(t) - began), length), text) for t, text in rows[1:] if text]
+        # A phone's test can spend minutes on a busy runner starting Maestro on the phone, with nothing to see: its
+        # video starts a few seconds before the first step
+        cut = max(0.0, marks[0][0] - 3) if shots and marks else 0.0
+        if cut:
+            k = max(bisect.bisect_right(frames, cut) - 1, 0)
+            shots = [(0.0, shots[k][1])] + [(t - cut, p) for t, p in shots[k + 1 :]]
+            frames, length = [t for t, _ in shots], length - cut
+            marks = [(t - cut, text) for t, text in marks]
         still = [f"{clock(a)} to {clock(b)}" for a, b in zip(frames, frames[1:]) if b - a >= 10]
         print(
-            f"{name}: the recording ran {ended - began:.0f} s and the video is {length:.0f} s, with {len(frames)} frames"
+            f"{name}: the recording ran {ended - began:.0f} s and the video is {length:.0f} s"
+            + (f", from {clock(cut)} in, just before the first step" if cut else "")
+            + f", with {len(frames)} frames"
             + (f", {guessed} of which ffmpeg alone would have timed otherwise" if guessed else "")
             + (f"; the screen stayed the same from {', '.join(still)}" if still else "; no screen stayed 10 s or more")
         )

@@ -160,8 +160,12 @@ appId: com.tinfoilkit.app
     visible: "Fever"
     timeout: 30000
 # Share with a phone: this phone shared like a kit at home, as another phone on its Wi-Fi sees it (e2e/share.js). The
-# app starts again, so Get more opens at its own screen.
+# app starts again, so Get more opens at its own screen. On a busy runner the simulator once took 40 s to start it
+# again, longer than a tap waits.
 - launchApp
+- extendedWaitUntil:
+    visible: "Get more"
+    timeout: 60000
 - tapOn: "Get more"
 - tapOn:
     id: "share-phone"
@@ -181,6 +185,9 @@ appId: com.tinfoilkit.app
 # The hidden testing menu: seven taps on This phone open it, and Reset everything leaves the app as a fresh install has
 # it
 - launchApp
+- extendedWaitUntil:
+    visible: "Get more"
+    timeout: 60000
 - tapOn: "Get more"
 - tapOn:
     id: "this-phone"
