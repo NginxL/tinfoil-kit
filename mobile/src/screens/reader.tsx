@@ -42,6 +42,15 @@ function problem(error: unknown) {
   );
 }
 
+// A damaged book can throw from anywhere in it: the screen stays up, and its pages say what's wrong as they're asked for
+function safely<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch {
+    return otherwise;
+  }
+}
+
 function open(file: string | undefined): { zim?: Zim; error?: string } {
   if (!file) return { error: "This book isn't on the phone yet." };
   try {
@@ -71,10 +80,10 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   const [query, setQuery] = useState("");
 
   const zim = book.zim;
-  const main = useMemo(() => zim?.mainPage(), [zim]);
+  const main = useMemo(() => safely(() => zim?.mainPage(), undefined), [zim]);
   const home = `${origin(id)}${zim && main ? address(zim, main) : "/"}`;
   const typed = query.trim();
-  const found = useMemo(() => (zim && typed ? zim.titles(typed, 30) : []), [zim, typed]);
+  const found = useMemo(() => safely(() => (zim && typed ? zim.titles(typed, 30) : []), []), [zim, typed]);
   const index = useMemo(() => (zim ? Fulltext.of(zim) : undefined), [zim]);
   // Pages with the words, once typing stops
   const [words, setWords] = useState<{ query: string; pages: Entry[] }>({ query: "", pages: [] });

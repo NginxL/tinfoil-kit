@@ -181,6 +181,25 @@ const words2026 = real && join(real, "testwords_en_2026-03.json");
   expect(survival.search("bleach gallon").map((e) => e.path)).toEqual(["Water_purification"]);
 });
 
+// Blocks of the index whose lists of items end anywhere, halfway through an item too: a search that halves a list that
+// isn't one would never end
+(real && existsSync(real) ? test : test.skip)("a damaged index ends a search, never freezes it", () => {
+  const bytes = new Uint8Array(readFileSync(join(real!, "testmed_en_all_maxi_2026-01.zim")));
+  const blocks: number[] = [];
+  const watched = (o: number, n: number) => (n >= 2048 && blocks.push(o), bytes.subarray(o, o + n));
+  Fulltext.of(new Zim({ size: bytes.length, read: watched }))!.search("fever");
+  for (const at of blocks)
+    for (let end = 0; end < 64; end++) {
+      const copy = bytes.slice();
+      copy.set([0, end], at + 9); // where a block's list of items ends
+      try {
+        Fulltext.of(new Zim({ size: copy.length, read: (o, n) => copy.subarray(o, o + n) }))?.search("fever");
+      } catch (e) {
+        expect(String(e)).toContain("search index can't be read");
+      }
+    }
+});
+
 (words2026 && existsSync(words2026) ? test : test.skip)(
   "ranked as libzim ranks them, in a book of thousands of pages",
   () => {

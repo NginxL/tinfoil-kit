@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 
+import { Fulltext } from "./fulltext";
 import { book, pages, png } from "./test-zim";
 import { utf8, Zim, type Source } from "./zim";
 
@@ -75,5 +76,46 @@ const real = process.env.ZIM_FIXTURES;
     expect(new Zim(native(source)).read(main)).toEqual(zim.read(main));
     expect(zim.metadata("Language")).toBe("eng");
     expect(zim.titles(main.title.slice(0, 3).toLowerCase())[0].path).toBe(main.path);
+  }
+});
+
+// Damage where the app reads a book, or a book cut short there, ends in an error the screens catch, never a freeze. A
+// reader that keeps on reading is stuck.
+test("a damaged book says so, and never freezes the app", () => {
+  const own = book(pages("C"), { main: "Fever" });
+  const books = [own.read(0, own.size)];
+  if (real && existsSync(real))
+    for (const name of readdirSync(real).filter((n) => n.endsWith(".zim")))
+      books.push(new Uint8Array(readFileSync(join(real, name))));
+  let seed = 1;
+  const random = (n: number) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * n);
+  const browse = (src: Source) => {
+    const zim = new Zim(src);
+    zim.metadata("Name"); // as adding a book does
+    for (const e of [zim.mainPage(), ...zim.titles("d", 5), ...zim.titles("f", 5)]) if (e) zim.read(e);
+    for (const e of Fulltext.of(zim)?.search("fever dehydration water") ?? []) zim.read(e);
+  };
+  for (const bytes of books) {
+    const reads: number[][] = []; // where an undamaged book is read, headers most of all
+    browse({ size: bytes.length, read: (o, n) => (reads.push([o, n]), bytes.subarray(o, o + n)) });
+    const spot = () => {
+      const [o, n] = reads[random(reads.length)];
+      return o + random(Math.min(n, random(2) ? 16 : 64));
+    };
+    for (let run = 0; run < 100; run++) {
+      const copy = bytes.slice();
+      for (let k = random(6); k >= 0; k--) copy[spot()] = random(256);
+      const size = random(3) ? copy.length : spot();
+      let count = 0;
+      const read = (o: number, n: number) => {
+        if (++count > 20000) throw new Error("Stuck");
+        return copy.subarray(o, Math.min(o + n, size));
+      };
+      try {
+        browse({ size, read });
+      } catch (e) {
+        expect(String(e)).not.toContain("Stuck");
+      }
+    }
   }
 });

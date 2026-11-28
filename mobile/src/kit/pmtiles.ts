@@ -6,6 +6,7 @@ import { gunzipSync, gzipSync, strFromU8, strToU8 } from "fflate";
 
 export const HEADER = 127; // bytes
 const FIRST = 16384; // a reader's first read, which holds the header and the root directory
+const MOST = 32 << 20; // a directory or description bigger than this, packed or not, is a damaged file's
 const NONE = 1;
 const GZIP = 2;
 const MERCATOR = 85.0511287798; // the latitude where Web Mercator's square world ends
@@ -201,8 +202,14 @@ export function writeDirectory(e: Entries, from = 0, to = e.n): Uint8Array {
   return out.done();
 }
 
+const damaged = () => new Error("The map file is damaged");
+
 function inflate(b: Uint8Array, compression: number): Uint8Array {
-  if (compression === GZIP) return gunzipSync(b);
+  if (compression === GZIP) {
+    // gzip ends with the size it unpacks to, which fflate makes room for before it starts
+    if (b.length < 18 || new DataView(b.buffer, b.byteOffset + b.length - 4).getUint32(0, true) > MOST) throw damaged();
+    return gunzipSync(b);
+  }
   if (compression === NONE) return b;
   throw new Error("A map file compressed in a way this app can't read");
 }
@@ -309,6 +316,10 @@ const PART = 8 << 20; // a part's most: a failed part starts over
 // Works out which of the world map's bytes the area needs, reading only its directories.
 export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
   const want = wanted(area);
+  const directory = (offset: number, length: number) => {
+    if (length > MOST) throw damaged();
+    return read(offset, length);
+  };
   const first = await read(0, FIRST);
   const header = readHeader(first);
   const ic = header.internalCompression;
@@ -316,8 +327,8 @@ export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
   const rootBytes =
     rootEnd <= first.length
       ? first.subarray(header.rootOffset, rootEnd)
-      : await read(header.rootOffset, header.rootLength);
-  const metadata = JSON.parse(strFromU8(inflate(await read(header.metadataOffset, header.metadataLength), ic)));
+      : await directory(header.rootOffset, header.rootLength);
+  const metadata = JSON.parse(strFromU8(inflate(await directory(header.metadataOffset, header.metadataLength), ic)));
   const tiles = new Entries();
 
   // A directory's tiles in the area, in order: leaves it points at are read first, the near ones together.
@@ -345,7 +356,7 @@ export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
         stop = o + l;
         j++;
       }
-      const bytes = await read(header.leavesOffset + start, stop - start);
+      const bytes = await directory(header.leavesOffset + start, stop - start);
       for (; i < j; i++) {
         const o = dir.offsets[needed[i]] - start;
         leaves.set(needed[i], bytes.subarray(o, o + dir.lengths[needed[i]]));

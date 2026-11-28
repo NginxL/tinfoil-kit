@@ -138,7 +138,10 @@ class Glass {
       b = this.src.read(this.at + n * this.blocksize, this.blocksize);
       if (b.length !== this.blocksize) corrupt();
     }
-    if (b[4] !== level) corrupt();
+    // Its list of items, two bytes each, ends after its header and inside it: a search that halves a broken list would
+    // never end
+    const end = u16(b, 9);
+    if (b[4] !== level || end < DIR_START || end > b.length || (end - DIR_START) % 2) corrupt();
     this.cache.set(n, b);
     if (this.cache.size > BLOCKS) this.cache.delete(this.cache.keys().next().value!);
     return b;

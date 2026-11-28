@@ -53,19 +53,25 @@ function startsWith(a: Uint8Array, prefix: Uint8Array): boolean {
   return a.length >= prefix.length && compare(a.subarray(0, prefix.length), prefix) === 0;
 }
 
-// Where a Zstandard frame ends, from its header and block headers, without decompressing it.
+// Where a Zstandard frame ends, from its header and block headers, without decompressing it. One that runs past the
+// end of the file is damage, not a reason to keep reading.
 function frameEnd(src: Source, at: number): number {
+  const damaged = () => new Error("The book is damaged");
   const h = src.read(at, 6);
-  if (h[0] !== 0x28 || h[1] !== 0xb5 || h[2] !== 0x2f || h[3] !== 0xfd) throw new Error("The book is damaged");
+  if (h.length < 6 || h[0] !== 0x28 || h[1] !== 0xb5 || h[2] !== 0x2f || h[3] !== 0xfd) throw damaged();
   const single = (h[4] >> 5) & 1;
   let p = at + 5 + (single ? 0 : 1) + [0, 1, 2, 4][h[4] & 3] + [single, 2, 4, 8][h[4] >> 6];
   for (let last = 0; !last;) {
+    if (p + 3 > src.size) throw damaged();
     const b = src.read(p, 3);
     const v = b[0] | (b[1] << 8) | (b[2] << 16);
+    if (((v >> 1) & 3) === 3) throw damaged(); // a block type zstd reserves
     last = v & 1;
     p += 3 + (((v >> 1) & 3) === 1 ? 1 : v >>> 3);
   }
-  return p + ((h[4] >> 2) & 1 ? 4 : 0);
+  const end = p + ((h[4] >> 2) & 1 ? 4 : 0);
+  if (end > src.size) throw damaged();
+  return end;
 }
 
 export class Zim {

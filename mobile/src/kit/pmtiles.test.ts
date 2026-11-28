@@ -179,6 +179,29 @@ test("a big area: the far side of the world stays out", async () => {
   expect(find(out, tileId(8, 250, 100))).toBeUndefined(); // Kazakhstan, in street detail
 });
 
+// A map file from a kit at home could be damaged, or not a kit's at all: it ends in an error or a plan, and never has
+// the phone download more than a directory's worth to read one
+test("a damaged map file stops with an error, never with gigabytes to read", async () => {
+  const area: Area = { world: 3, detail: 7, boxes: [[-88.49, 29.95, -84.88, 35.01]] };
+  let seed = 7;
+  const random = (n: number) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * n);
+  for (const leafSize of [0, 50]) {
+    const file = world(7, { leafSize, gzip: true });
+    const spots: number[] = []; // the bytes an undamaged file's directories are read from
+    await plan(async (o, n) => {
+      for (let i = o; i < o + Math.min(n, 4096); i++) spots.push(i);
+      return file.subarray(o, o + n);
+    }, area);
+    for (let run = 0; run < 200; run++) {
+      const copy = file.slice();
+      for (let k = random(6); k >= 0; k--) copy[spots[random(spots.length)]] = random(256);
+      let most = 0;
+      await plan(async (o, n) => ((most = Math.max(most, n)), copy.subarray(o, o + n)), area).catch(() => {});
+      expect(most).toBeLessThanOrEqual(32 << 20);
+    }
+  }
+});
+
 test("a directory too big for the first read goes into leaves, the root still in it", () => {
   const tiles = new Entries();
   for (let k = 0, at = 0, seed = 1; k < 100_000; k++) {
