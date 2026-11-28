@@ -15,6 +15,12 @@ appId: com.tinfoilkit.app
       id: "reset-all"
     timeout: 20000
 - takeScreenshot: testing
+# Off the bars: iOS's are see-through, and Maestro counts a row under one as on screen, where a tap lands on the bar
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "first-screen"
+    direction: UP
 - tapOn:
     id: "first-screen"
     label: "Show the first screen: the books stay"
@@ -30,6 +36,7 @@ appId: com.tinfoilkit.app
     id: "ready-zimgit-medicine_en"
 - runFlow: steps/menu.yaml
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "reset-all"
     timeout: 20000

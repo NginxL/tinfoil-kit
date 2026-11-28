@@ -3,6 +3,7 @@ appId: com.tinfoilkit.app
 ---
 - runFlow: settings.yaml
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "add-file"
     timeout: 20000

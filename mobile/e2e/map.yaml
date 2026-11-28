@@ -32,13 +32,22 @@ appId: com.tinfoilkit.app
     visible:
       id: "map-stop"
     timeout: 10000
-- assertVisible: "The map downloads only while the app is open.*"
+# The note under it, while the download lasts: from the stand-in, it can be over in a moment
+- runFlow:
+    when:
+      visible:
+        id: "map-stop"
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "The map downloads only while the app is open.*"
+          timeout: 10000
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 180000
 - assertVisible:
     id: "map-place"
-- assertVisible: "Alabama"
+- assertVisible: "Alabama.*" # iOS reads the place's button as its name and its icon's
 - assertVisible: "Show where I am"
 - takeScreenshot: map
 # The locate button asks for the location the first time, then shows where the phone is. The place is set before the

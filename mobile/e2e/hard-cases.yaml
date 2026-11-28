@@ -8,6 +8,7 @@ appId: com.tinfoilkit.app
 - runFlow: steps/map.yaml
 - runFlow: steps/menu.yaml
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "fake-full"
 - tapOn:
@@ -18,6 +19,7 @@ appId: com.tinfoilkit.app
       TO: "Settings"
 - assertVisible: ".*200 MB free of .*"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "get-medlineplus.gov_en_all"
 - tapOn:
@@ -41,6 +43,7 @@ appId: com.tinfoilkit.app
 # Downloads that fail, with the phone no longer full
 - runFlow: steps/menu.yaml
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "fake-failing"
 - tapOn:
@@ -66,6 +69,7 @@ appId: com.tinfoilkit.app
 # Both off: tried again, the book and the map download
 - tapOn: "Settings"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "fake-failing"
 - tapOn:

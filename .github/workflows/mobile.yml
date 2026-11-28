@@ -497,7 +497,8 @@ jobs:
       - run: python3 tests/drive.py videos tests/work/video
         continue-on-error: true
       - run: python3 mobile/e2e/qa.py report screens tests/work/video screens/baseline screens/report
-      # Agents in cloud sessions can read a job's log but can't download artifacts: these screens go into the log
+      # Agents in cloud sessions can read a job's log but can't download artifacts: these screens, and each failed
+      # part's, go into the log
       - name: Print screens for agents
         env:
           SHOW: library ask map book-found
@@ -540,6 +541,7 @@ jobs:
         with:
           path: screens/baseline
           key: phone-screens-${{ github.run_id }}-${{ github.run_attempt }}
+      # On the run's page, and at the end of this job's log, where an agent reads it
       - name: Sum up the run on its page
         if: ${{ !cancelled() }}
         env:
@@ -549,4 +551,6 @@ jobs:
           ANDROID_CHANGES: ${{ steps.android-changes.outputs.artifact-url }}
           IPHONE_BUILD: ${{ needs.ios.outputs.build }}
           ANDROID_BUILD: ${{ needs.android.outputs.build }}
-        run: python3 mobile/e2e/qa.py summary screens/report >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python3 mobile/e2e/qa.py summary screens/report | tee -a "$GITHUB_STEP_SUMMARY"

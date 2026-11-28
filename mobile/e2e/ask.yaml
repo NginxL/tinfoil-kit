@@ -27,6 +27,7 @@ appId: com.tinfoilkit.app
     label: "Another app, then back: Ask is as it was"
 - assertVisible: "Done in .*"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ask-question"
     direction: UP

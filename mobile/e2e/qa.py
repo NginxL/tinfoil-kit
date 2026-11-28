@@ -11,7 +11,7 @@ the run page's summary.
     python3 mobile/e2e/qa.py maestro PLATFORM APP --test-output-dir DIR      what run films; DIR/results.json
     python3 mobile/e2e/qa.py report SCREENS VIDEOS BASELINE OUT              OUT/report.json, BASELINE updated
     python3 mobile/e2e/qa.py summary OUT             the summary, in markdown: exits 1 when a video is broken
-    python3 mobile/e2e/qa.py show SCREENS "NAME ..."   those screens in the log, for agents (show's docstring)
+    python3 mobile/e2e/qa.py show SCREENS "NAME ..."   those screens, and each failed part's, in the log for agents
 """
 
 import base64
@@ -305,13 +305,21 @@ def load(path):
         return {}
 
 
+def pngs(folder):
+    """The PNGs under FOLDER, a part's later tries after its first, and whether Maestro filed the test's own screens
+    in takeScreenshot folders, as it does with --test-output-dir, apart from its own of a failure"""
+    found = sorted(folder.rglob("*.png"), key=lambda p: ("again" in p.relative_to(folder).as_posix(), str(p)))
+    return found, any("takeScreenshot" in p.parts for p in found)
+
+
 def screens(folder):
     """Each screen the test took, by name. A part tried again took its screens again: those win."""
-    found = {}
-    for png in sorted(folder.rglob("*.png"), key=lambda p: ("again" in p.relative_to(folder).as_posix(), str(p))):
-        if SHOT.fullmatch(png.name):
-            found[png.stem] = png
-    return found
+    found, filed = pngs(folder)
+    return {
+        png.stem: png
+        for png in found
+        if SHOT.fullmatch(png.name) and (not filed or "takeScreenshot" in png.relative_to(folder).parts)
+    }
 
 
 def size_of(png):
@@ -461,25 +469,47 @@ def report(folder, videos, baseline, out):
     (out / "report.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
+def failed_screens(folder):
+    """The screen each part showed when it last failed, by part: Maestro's own screenshot, in the part's folder but
+    outside takeScreenshot, where the test's own go"""
+    (every, filed), names, found = pngs(folder), set(parts()), {}
+    for png in every:
+        where = png.relative_to(folder).parts[:-1]
+        if "takeScreenshot" in where or (not filed and SHOT.fullmatch(png.name)):
+            continue
+        # Each part's folder is named for it, with -2 and so on after it when the name is taken
+        part = next((d for d in (re.sub(r"-\d+$", "", d) for d in reversed(where)) if d in names), None)
+        if part:
+            found[part] = png
+    return found
+
+
 def show(folder, names):
-    """The named screens of each phone in the log, as PNGs at about 2x in base64, each between "== screenshot
-    PLATFORM/NAME.png" and "== end": an agent in a cloud session can read a job's log but not download its artifacts"""
+    """The named screens of each phone in the log, then the screen of each part that failed, when it last failed, as
+    PNGs at about 2x: each in base64 on the one line after "== screenshot PLATFORM/NAME.png" (failed-PART.png for a
+    part's failure). An agent in a cloud session can read a job's log, its last 5,000 lines, but can't download its
+    artifacts."""
     with tempfile.TemporaryDirectory() as work:
         small = Path(work) / "small.png"
+
+        def put(name, png):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(png), "-vf", "scale='min(800,iw)':-2", str(small)])
+            if small.exists():
+                print(f"== screenshot {name}.png\n{base64.b64encode(small.read_bytes()).decode()}\n== end", flush=True)
+                small.unlink()
+
         for platform in PHONES:
-            shots = screens(folder / f"{platform}-screens")
+            here = folder / f"{platform}-screens"
+            shots = screens(here)
             for name in names:
-                if name not in shots:
+                if name in shots:
+                    put(f"{platform}/{name}", shots[name])
+                else:
                     print(f"(no {platform} screen named {name})")
-                    continue
-                subprocess.run(
-                    ["ffmpeg", "-v", "error", "-y", "-i", str(shots[name]), "-vf", "scale='min(800,iw)':-2", str(small)]
-                )
-                if small.exists():
-                    print(
-                        f"== screenshot {platform}/{name}.png\n{base64.encodebytes(small.read_bytes()).decode()}== end"
-                    )
-                    small.unlink()
+            failed = {p["name"] for p in load(here / "results.json").get("parts", []) if not p.get("ok")}
+            for part, png in failed_screens(here).items():
+                if part in failed:
+                    put(f"{platform}/failed-{part}", png)
 
 
 def link(text, url):

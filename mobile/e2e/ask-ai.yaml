@@ -29,6 +29,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: ask-ai
 # Search first, then the AI from the same passages
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ask-search"
     direction: UP
@@ -36,6 +37,7 @@ appId: com.tinfoilkit.app
     id: "ask-search"
     label: "Search first, then have the AI answer from those passages"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ask-answer-these"
     timeout: 30000
@@ -50,6 +52,7 @@ appId: com.tinfoilkit.app
 # Ready, but every answer fails
 - tapOn: "Settings"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ai-failing"
 - tapOn:
@@ -57,6 +60,7 @@ appId: com.tinfoilkit.app
     label: "The phone's AI ready, but every answer fails"
 - tapOn: "Ask"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ask-ai"
     direction: UP
@@ -76,6 +80,7 @@ appId: com.tinfoilkit.app
       platform: iOS
     commands:
       - scrollUntilVisible:
+          centerElement: true
           element:
             id: "ai-off"
       - tapOn:
@@ -94,6 +99,7 @@ appId: com.tinfoilkit.app
       platform: Android
     commands:
       - scrollUntilVisible:
+          centerElement: true
           element:
             id: "ai-downloadable"
       - tapOn:
@@ -101,6 +107,7 @@ appId: com.tinfoilkit.app
           label: "The phone's AI to be downloaded: Get the phone's AI"
       - tapOn: "Ask"
       - scrollUntilVisible:
+          centerElement: true
           element:
             id: "ask-get-ai"
           direction: UP
@@ -116,6 +123,7 @@ appId: com.tinfoilkit.app
 # Downloading, then none
 - tapOn: "Settings"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ai-downloading"
 - tapOn:
@@ -130,6 +138,7 @@ appId: com.tinfoilkit.app
     id: "ask-ai"
 - tapOn: "Settings"
 - scrollUntilVisible:
+    centerElement: true
     element:
       id: "ai-none"
 - tapOn:

@@ -13,6 +13,10 @@ appId: com.tinfoilkit.app
 - tapOn:
     text: "Allow" # iOS asks to find devices on the local network, where it shows the question
     optional: true
+# The Wi-Fi's search for kits runs 4 seconds, then its "Looking…" row goes and Type its address moves up into it
+- extendedWaitUntil:
+    notVisible: "Looking.*"
+    timeout: 15000
 - tapOn:
     id: "kit-type"
 - tapOn:
@@ -41,6 +45,9 @@ appId: com.tinfoilkit.app
 - runFlow: steps/when-down.yaml
 - tapOn:
     id: "kit-at-home"
+- extendedWaitUntil:
+    notVisible: "Looking.*"
+    timeout: 15000
 - tapOn:
     id: "kit-type"
 - tapOn:
