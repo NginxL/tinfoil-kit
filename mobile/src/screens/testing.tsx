@@ -80,7 +80,9 @@ export function Testing() {
   const c = useColors();
   const kit = useKit();
   const fakes = useFakes();
-  const record = JSON.stringify(kit, null, 2);
+  // Bug reports are public: the codes that let a phone in stay out of what Send it shares
+  const hidden = { home: kit.home && { ...kit.home, code: "(hidden)" }, shareCode: kit.shareCode && "(hidden)" };
+  const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: "Testing", headerLargeTitle: false }} />

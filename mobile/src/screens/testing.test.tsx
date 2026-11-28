@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
-import { Alert, Appearance } from "react-native";
+import { Alert, Appearance, Share } from "react-native";
 
 import { catalog } from "@/kit/catalog";
 import { fake, faked, tapper } from "@/kit/qa";
@@ -87,6 +87,20 @@ test("it picks the Library's look; B, dark first, turns the app dark until anoth
   await user.press(screen.getByTestId("look-built"));
   expect(faked().look).toBeUndefined();
   expect(scheme).toHaveBeenLastCalledWith("unspecified");
+});
+
+test("what the app keeps leaves out the codes that let a phone in, as bug reports are public", async () => {
+  await act(async () => {
+    store.setHome({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" });
+    store.setShareCode("90517342");
+  });
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+  await render(<Testing />);
+  await userEvent.setup().press(screen.getByText("Send it"));
+  const sent = (share.mock.calls[0][0] as { message: string }).message;
+  expect(sent).toContain("Kitchen Mac");
+  expect(sent).not.toMatch(/48217736|90517342/);
+  expect(screen.queryByText(/48217736|90517342/)).toBeNull();
 });
 
 test("reset everything, once you say so, leaves the phone as a fresh install has it", async () => {
