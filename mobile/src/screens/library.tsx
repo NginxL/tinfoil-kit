@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { shareAsync } from "expo-sharing";
 import { Alert, Platform, ScrollView, type AlertButton } from "react-native";
 
+import { useMetered } from "../../modules/kit-files";
 import { Group, Pill, Row } from "@/components/group";
 import { catalog } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
@@ -57,7 +58,8 @@ function offer(id: string, it: Item) {
 export function Library() {
   const { items, cellular } = useKit();
   const net = useNetworkState().type;
-  const onWifi = net === NetworkStateType.WIFI || net === NetworkStateType.ETHERNET;
+  const metered = useMetered(); // a phone's hotspot, which books wait out like mobile data
+  const onWifi = !metered && (net === NetworkStateType.WIFI || net === NetworkStateType.ETHERNET);
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const getting = mine.filter(([, it]) => it.status !== "ready");
   const ready = mine.filter(([, it]) => it.status === "ready");

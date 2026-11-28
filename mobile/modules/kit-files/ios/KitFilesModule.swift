@@ -1,10 +1,12 @@
 import ExpoModulesCore
+import Network
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 public class KitFilesModule: Module {
   private let downloads = Downloads()
+  private var paths: NWPathMonitor?
 
   public func definition() -> ModuleDefinition {
     Name("KitFiles")
@@ -16,6 +18,25 @@ public class KitFilesModule: Module {
 
     Function("stopDownloads") {
       self.downloads.stop()
+    }
+
+    // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
+    // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
+    Events("onMetered")
+
+    OnStartObserving("onMetered") {
+      self.paths?.cancel()
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { [weak self] path in
+        self?.sendEvent("onMetered", ["metered": path.isExpensive])
+      }
+      monitor.start(queue: DispatchQueue(label: "com.tinfoilkit.metered"))
+      self.paths = monitor
+    }
+
+    OnStopObserving("onMetered") {
+      self.paths?.cancel()
+      self.paths = nil
     }
 
     // Books stay out of iCloud and computer backups (Apple's rule for downloads that can be downloaded again).

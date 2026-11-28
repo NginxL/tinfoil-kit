@@ -16,6 +16,8 @@ jest.mock("expo-network", () => ({
   NetworkStateType: { WIFI: "WIFI", ETHERNET: "ETHERNET" },
   useNetworkState: () => ({ type: "WIFI" }),
 }));
+let mockMetered = false;
+jest.mock("../../modules/kit-files", () => ({ useMetered: () => mockMetered }));
 
 test("touch and hold a book to send it to another phone or take it off this one, or to stop its download", async () => {
   const [a, b] = starter;
@@ -52,4 +54,18 @@ test("touch and hold a book to send it to another phone or take it off this one,
   expect(alert.mock.calls.at(-1)![0]).toBe(`Stop downloading ${b.title}?`);
   press("Stop");
   expect(mockRemove).toHaveBeenLastCalledWith(b.id);
+});
+
+test("on a phone's hotspot, which expo-network calls Wi-Fi, a book says it waits for Wi-Fi, as its download does", async () => {
+  const [, b] = starter;
+  await act(async () => {
+    store.queue(b.id);
+    store.update(b.id, { status: "downloading", received: 1e8, total: 4e8 });
+  });
+  mockMetered = false;
+  const { rerender } = await render(<Library />);
+  expect(screen.getByText("100 MB of 400 MB")).toBeOnTheScreen();
+  mockMetered = true;
+  await rerender(<Library />);
+  expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 400 MB")).toBeOnTheScreen();
 });

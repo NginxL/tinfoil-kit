@@ -1,10 +1,10 @@
 // The bits of native code Expo lacks: book downloads that are checked and filed in the library with the app closed,
 // books from a file checked the same way, unpacking the books' pages fast, keeping books out of iOS backups, downloads
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
-// need and reaching nothing else, finding a kit shared on the Wi-Fi, sharing this phone like one, and the AI built into
-// the phone.
+// need and reaching nothing else, finding a kit shared on the Wi-Fi, sharing this phone like one, whether the connection
+// is a phone's hotspot, and the AI built into the phone.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
-import type { ComponentType, Ref } from "react";
+import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
 
 const native = requireOptionalNativeModule<{
@@ -28,6 +28,7 @@ const native = requireOptionalNativeModule<{
   aiState?(): string | Promise<string>; // a promise on Android
   aiDownload?(cellular: boolean): Promise<void>; // Android only
   aiAnswer?(instructions: string, prompt: string): Promise<string>;
+  addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
 }>("KitFiles");
 
 export type BookOptions = {
@@ -129,6 +130,17 @@ export function download(o: DownloadOptions): Promise<number> {
 
 export function stopDownloads() {
   native?.stopDownloads();
+}
+
+// Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
+// expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data. False until the phone says.
+export function useMetered(): boolean {
+  const [metered, setMetered] = useState(false);
+  useEffect(() => {
+    const listening = native?.addListener("onMetered", (e) => setMetered(e.metered));
+    return () => listening?.remove();
+  }, []);
+  return metered;
 }
 
 export type Page = { url: string; title: string; back: boolean; forward: boolean; loading: boolean; gone?: boolean };

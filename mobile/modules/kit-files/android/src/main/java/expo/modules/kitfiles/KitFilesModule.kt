@@ -1,5 +1,8 @@
 package expo.modules.kitfiles
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -11,6 +14,9 @@ import kotlin.concurrent.thread
 class KitFilesModule : Module() {
   private val downloads = Downloads { appContext.reactContext }
   private val ai = AI { appContext.reactContext }
+  private var watching: ConnectivityManager.NetworkCallback? = null
+
+  private fun connectivity() = appContext.reactContext?.getSystemService(ConnectivityManager::class.java)
 
   private fun books() = Books.get(appContext.reactContext ?: throw IllegalStateException("The app isn't running"))
 
@@ -24,6 +30,27 @@ class KitFilesModule : Module() {
 
     Function("stopDownloads") {
       downloads.stop()
+    }
+
+    // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
+    // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
+    Events("onMetered")
+
+    OnStartObserving("onMetered") {
+      val cm = connectivity() ?: return@OnStartObserving
+      if (watching != null) return@OnStartObserving
+      val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+          sendEvent("onMetered", mapOf("metered" to !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)))
+        }
+      }
+      cm.registerDefaultNetworkCallback(callback) // it answers at once for the network there is
+      watching = callback
+    }
+
+    OnStopObserving("onMetered") {
+      watching?.let { connectivity()?.unregisterNetworkCallback(it) }
+      watching = null
     }
 
     // Books download with the app closed, and are checked and filed in the library as they land: see Books.kt
