@@ -319,9 +319,19 @@ func runBanner(args []string) int {
 const (
 	cookieName  = "tinfoilkit"
 	maxBody     = 64 * 1000 * 1000 // a photo for the AI goes up as base64
+	maxForm     = 4096             // the access code page's form: before the code, nobody sends more
 	tries       = 10               // wrong codes allowed from one address in triesWindow
 	triesWindow = 10 * time.Minute
 	textPlain   = "text/plain; charset=utf-8"
+)
+
+// What a device on the network may hold open, with or without the code: a browser opens about six connections, a
+// phone copying a book a few. Past these, its new connections are closed at once, so nobody can use up the computer's
+// connections. A connection with nothing to ask for gateIdle is closed.
+var (
+	perDevice = 32
+	allDevice = 256
+	gateIdle  = 2 * time.Minute
 )
 
 var routes = []string{"ai", "data", "tiles", "geocoder", "routing"}
@@ -392,10 +402,59 @@ func newGate(kit string, port int, ports map[string]int) (*gate, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &gate{kit: kit, port: ln.Addr().(*net.TCPAddr).Port, ports: ports, ln: ln, failures: map[string][]time.Time{},
-		release: func() {}}
-	g.srv = &http.Server{Handler: g, ReadHeaderTimeout: time.Minute}
+	g := &gate{kit: kit, port: ln.Addr().(*net.TCPAddr).Port, ports: ports, ln: &capped{Listener: ln, per: map[string]int{}},
+		failures: map[string][]time.Time{}, release: func() {}}
+	g.srv = &http.Server{Handler: g, ReadHeaderTimeout: time.Minute, IdleTimeout: gateIdle}
 	return g, nil
+}
+
+// capped is the gate's listener, which holds each device to perDevice connections at once, and everyone to allDevice.
+type capped struct {
+	net.Listener
+	mu    sync.Mutex
+	per   map[string]int
+	total int
+}
+
+func (c *capped) Accept() (net.Conn, error) {
+	for {
+		conn, err := c.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		ip, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
+		c.mu.Lock()
+		full := c.per[ip] >= perDevice || c.total >= allDevice
+		if !full {
+			c.per[ip]++
+			c.total++
+		}
+		c.mu.Unlock()
+		if full {
+			conn.Close()
+			continue
+		}
+		return &counted{Conn: conn, done: func() {
+			c.mu.Lock()
+			if c.per[ip]--; c.per[ip] <= 0 {
+				delete(c.per, ip)
+			}
+			c.total--
+			c.mu.Unlock()
+		}}, nil
+	}
+}
+
+// counted is a connection capped counts until it closes.
+type counted struct {
+	net.Conn
+	once sync.Once
+	done func()
+}
+
+func (c *counted) Close() error {
+	c.once.Do(c.done)
+	return c.Conn.Close()
 }
 
 func (g *gate) serve(errs io.Writer) error {
@@ -567,16 +626,14 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	code, cookie := g.access()
 
 	if upath == "/_kit/login" && r.Method == "POST" {
-		body, err := readBody(w, r)
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxForm))
 		if err != nil {
 			g.send(w, r, 413, textPlain, "Too big.\n", true)
 			return
 		}
-		form, _ := url.ParseQuery(string(body[:min(len(body), 4096)]))
-		next := form.Get("next")
-		if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
-			next = "/"
-		}
+		form, _ := url.ParseQuery(string(body))
+		next := ownPath(form.Get("next"))
 		switch g.codeOK(ip, form.Get("code"), code) {
 		case allowed:
 			g.redirect(w, r, next, cookie)
@@ -603,6 +660,7 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if len(rest) > 0 {
 			where += "?" + strings.Join(rest, "&")
 		}
+		where = ownPath(where)
 		switch g.codeOK(ip, given[0], code) {
 		case allowed:
 			g.redirect(w, r, where, cookie)
@@ -669,6 +727,16 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	return io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+}
+
+// ownPath is where to send a device once it's in: a path on the kit, or the kit page. Never //elsewhere, nor
+// /<tab>/elsewhere, which a browser reads as //elsewhere once it drops the tab.
+func ownPath(p string) string {
+	bad := strings.IndexFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f || r == '\\' }) >= 0
+	if bad || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
+		return "/"
+	}
+	return p
 }
 
 // idleConn gives up on a server that says nothing for 15 minutes; a model can think for minutes.

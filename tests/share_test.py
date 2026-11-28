@@ -210,6 +210,14 @@ try:
         r.status == 401 and b"didn&#x27;t work" in data,
         f"{r.status} {data[-400:]}",
     )
+    r, data, _ = req("POST", "/_kit/login", b"code=11112222&pad=" + b"x" * 70000, form)
+    check("gate: more than a form's worth before the code is turned away", r.status == 413, f"{r.status}")
+    r, data, _ = req("POST", "/_kit/login", b"code=48217736&next=/%09/evil.example/", form)
+    check(
+        "gate: a tab can't turn where a device goes next into another website",
+        r.status == 303 and r.getheader("Location") == "/",
+        f"{r.status} {r.getheader('Location')!r}",
+    )
     r, data, _ = req("POST", "/_kit/login", b"code=4821+7736&next=//evil.example/", form)
     cookie = (r.getheader("Set-Cookie") or "").split(";")[0]
     check(

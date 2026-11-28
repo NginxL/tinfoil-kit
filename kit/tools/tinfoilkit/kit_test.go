@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/ed25519"
@@ -165,6 +166,78 @@ func TestShareDetails(t *testing.T) {
 	} {
 		if got := g.publicHost(&http.Request{Host: host}); got != want {
 			t.Errorf("the address to pass on, for a device that used %s: %s, not %s", host, got, want)
+		}
+	}
+}
+
+// What a device on the network can't do without the code: hold more than its share of connections, keep one open
+// with nothing to ask, or send more than a form's worth to the access code page.
+func TestGateLimits(t *testing.T) {
+	per, all, idle := perDevice, allDevice, gateIdle
+	perDevice, allDevice, gateIdle = 2, 3, 300*time.Millisecond
+	defer func() { perDevice, allDevice, gateIdle = per, all, idle }()
+	kit := t.TempDir()
+	if err := saveAccess(kit, access{Code: "48217736", Key: "ab"}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := newGate(kit, 0, map[string]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go g.serve(io.Discard)
+	defer g.close()
+	at := fmt.Sprintf("127.0.0.1:%d", g.port)
+	dial := func(from string) net.Conn {
+		d := net.Dialer{Timeout: 2 * time.Second, LocalAddr: &net.TCPAddr{IP: net.ParseIP(from)}}
+		c, err := d.Dial("tcp4", at)
+		if err != nil {
+			return nil
+		}
+		return c
+	}
+	// answers says whether the gate answers a request on c, which then stays open
+	answers := func(c net.Conn) bool {
+		c.SetDeadline(time.Now().Add(2 * time.Second))
+		if _, err := io.WriteString(c, "HEAD / HTTP/1.1\r\nHost: "+at+"\r\n\r\n"); err != nil {
+			return false
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(c), &http.Request{Method: "HEAD"})
+		return err == nil && resp.StatusCode == 401
+	}
+	a, b := dial("127.0.0.1"), dial("127.0.0.1")
+	if a == nil || b == nil || !answers(a) || !answers(b) {
+		t.Fatal("a device's first connections are answered")
+	}
+	if c := dial("127.0.0.1"); c != nil && answers(c) {
+		t.Error("a device's connections past perDevice are closed")
+	}
+	if c := dial("127.0.0.2"); c == nil {
+		t.Log("no 127.0.0.2 on this computer: skipping the limit for everyone")
+	} else if !answers(c) {
+		t.Error("another device gets in while the first is at its limit")
+	} else if d := dial("127.0.0.3"); d != nil && answers(d) {
+		t.Error("connections past allDevice are closed")
+	}
+	a.Close()
+	time.Sleep(100 * time.Millisecond)
+	if c := dial("127.0.0.1"); c == nil || !answers(c) {
+		t.Error("a closed connection frees its place")
+	}
+	time.Sleep(gateIdle + 300*time.Millisecond)
+	b.SetDeadline(time.Now().Add(time.Second))
+	if _, err := b.Read(make([]byte, 1)); err != io.EOF {
+		t.Errorf("a connection with nothing to ask for gateIdle is closed: %v", err)
+	}
+
+	body := "code=11112222&next=/&pad=" + strings.Repeat("x", maxForm)
+	resp, err := http.Post("http://"+at+"/_kit/login", "application/x-www-form-urlencoded", strings.NewReader(body))
+	if err != nil || resp.StatusCode != 413 {
+		t.Errorf("more than a form's worth to the access code page is turned away: %v %v", resp, err)
+	}
+	for p, want := range map[string]string{"/notes": "/notes", "/?model=Tiny": "/?model=Tiny", "//evil.example/": "/",
+		"/\t/evil.example": "/", "/\\evil.example": "/", "https://evil.example": "/", "": "/", "/a b": "/"} {
+		if got := ownPath(p); got != want {
+			t.Errorf("where a device goes once in, asked for %q: %q, not %q", p, got, want)
 		}
 	}
 }
