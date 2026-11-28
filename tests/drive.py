@@ -770,11 +770,12 @@ def recorded_frames(raw, folder):
             times.append(float(guess) if re.fullmatch(r"-?[0-9.]+", guess) else times[-1] if times else 0.0)
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
-    # Every frame, a second apart: the times are ffprobe's, and two frames at the same time (Android's recordings have
-    # some) would stop the JPEG encoder
+    # Every frame, a second apart on a clock of milliseconds (the times are ffprobe's anyway). Two frames at the same
+    # time stop the JPEG encoder, as Android's recordings showed, and so does the clock ffmpeg picks for the iPhone's,
+    # as slow as the less than a frame a second it guesses for them.
     subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(raw), "-map", "0:v:0", "-vf", "setpts=N/TB", "-fps_mode", "passthrough"]
-        + ["-q:v", "2", str(folder / "%05d.jpg")],
+        + ["-enc_time_base", "1:1000", "-q:v", "2", str(folder / "%05d.jpg")],
         check=True,
     )
     pictures = sorted(folder.glob("*.jpg"))
