@@ -60,6 +60,11 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
     webViewClient = Pages()
     webChromeClient = object : WebChromeClient() {
       override fun onReceivedTitle(view: WebView, title: String?) = page()
+
+      // onPageFinished can come before the last of a page's files, so the reader would think it still loading
+      override fun onProgressChanged(view: WebView, progress: Int) {
+        if (progress == 100) page()
+      }
     }
     // A file the web view can't show (a PDF, an e-book) goes to the app, which opens it in another app
     setDownloadListener { url, _, _, mime, _ -> onOpen(mapOf("url" to url, "mime" to (mime ?: ""))) }

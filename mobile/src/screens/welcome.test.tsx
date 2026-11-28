@@ -1,5 +1,5 @@
 import { expect, jest, test } from "@jest/globals";
-import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
 
 import { store } from "@/kit/store";
@@ -13,18 +13,19 @@ jest.mock(
 );
 
 test("three slides: what to know, get it now, it all still works; then the Library, with nothing downloading yet", async () => {
-  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   await render(<Welcome />);
   expect(screen.getByText("Know what to do")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Next" })).toBeOnTheScreen();
 
   // A swipe to the last slide
   const { width } = Dimensions.get("window");
-  fireEvent.scroll(screen.getByTestId("intro-1").parent!, { nativeEvent: { contentOffset: { x: 2 * width, y: 0 } } });
-  expect(await screen.findByRole("button", { name: "Get started" })).toBeOnTheScreen();
+  await act(async () => {
+    fireEvent.scroll(screen.getByTestId("intro"), { nativeEvent: { contentOffset: { x: 2 * width, y: 0 } } });
+  });
+  expect(screen.getByRole("button", { name: "Get started" })).toBeOnTheScreen();
   expect(screen.getByText("It all still works")).toBeOnTheScreen();
 
-  await user.press(screen.getByRole("button", { name: "Get started" }));
+  await act(async () => fireEvent.press(screen.getByRole("button", { name: "Get started" })));
   expect(store.get().welcomed).toBe(true);
   expect(store.get().items).toEqual({}); // the try-it kit is offered on the Library
 });

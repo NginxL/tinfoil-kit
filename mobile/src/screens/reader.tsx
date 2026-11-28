@@ -3,7 +3,9 @@ import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   BackHandler,
+  Easing,
   Linking,
   Platform,
   Pressable,
@@ -18,13 +20,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bookView, type BookViewHandle, type Page } from "../../modules/kit-files";
 import { Group, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
+import { Progress } from "@/components/progress";
 import { address, answer, extract, host, openBook, origin, parse } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
 import { Fulltext } from "@/kit/fulltext";
 import { useKit } from "@/kit/store";
 import type { Entry, Zim } from "@/kit/zim";
-import { radius, space, useColors } from "@/theme";
+import { radius, space, useColors, useStill } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 const encoder = new TextEncoder();
@@ -78,6 +81,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   const last = useRef<string | undefined>(undefined);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [opened, setOpened] = useState(false); // the first page has come in
 
   const zim = book.zim;
   const main = useMemo(() => safely(() => zim?.mainPage(), undefined), [zim]);
@@ -104,6 +108,13 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
     }, 250);
     return () => clearTimeout(later);
   }, [index, typed, found]);
+
+  // A page that never says it has loaded is still the book: the page view shows after a while whatever happens
+  useEffect(() => {
+    if (opened) return;
+    const later = setTimeout(() => setOpened(true), 10000);
+    return () => clearTimeout(later);
+  }, [opened]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -192,24 +203,46 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
           ),
         }}
       />
-      <BookView
-        key={life}
-        ref={view}
-        style={styles.page}
-        testID="book-pages"
-        start={resume ?? (first ? `${origin(id)}${first}` : home)}
-        onAsk={(e) => ask(e.nativeEvent)}
-        onPage={(e) => {
-          if (e.nativeEvent.gone) {
-            setResume(last.current);
-            return setLife((n) => n + 1);
-          }
-          if (e.nativeEvent.url) last.current = e.nativeEvent.url;
-          setPage(e.nativeEvent);
-        }}
-        onLeave={(e) => leave(e.nativeEvent.url)}
-        onOpen={(e) => void show(e.nativeEvent.url, e.nativeEvent.mime)}
-      />
+      <View style={styles.page}>
+        <BookView
+          key={life}
+          ref={view}
+          style={styles.page}
+          testID="book-pages"
+          start={resume ?? (first ? `${origin(id)}${first}` : home)}
+          onAsk={(e) => ask(e.nativeEvent)}
+          onPage={(e) => {
+            const p = e.nativeEvent;
+            if (p.gone) {
+              setResume(last.current);
+              return setLife((n) => n + 1);
+            }
+            if (p.url) last.current = p.url;
+            // In once the page has its title (Android gives the address until then) or has loaded
+            if (p.url && (!p.loading || (p.title && p.title !== p.url))) setOpened(true);
+            setPage(p);
+          }}
+          onLeave={(e) => leave(e.nativeEvent.url)}
+          onOpen={(e) => void show(e.nativeEvent.url, e.nativeEvent.mime)}
+        />
+        {!opened ? (
+          // Until then the book's name on paper, and the bar that runs while something's on its way, instead of the
+          // page view's blank white
+          <View
+            testID="book-opening"
+            accessible
+            accessibilityLabel={`Opening ${name}`}
+            style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: c.background }]}
+          >
+            <Text style={[styles.coverTitle, { color: c.ink }]}>{name}</Text>
+            <View style={styles.coverBar}>
+              <Progress moving />
+            </View>
+          </View>
+        ) : page?.loading ? (
+          <Loading />
+        ) : null}
+      </View>
       <View
         style={[
           styles.toolbar,
@@ -304,6 +337,38 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   );
 }
 
+// While another page of the book comes in, a thin bar runs along the top, as in a browser
+function Loading() {
+  const c = useColors();
+  const still = useStill();
+  const [run] = useState(() => new Animated.Value(0));
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    const loop = Animated.loop(
+      Animated.timing(run, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [run, still]);
+  return (
+    <View testID="book-loading" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.loading}>
+      <Animated.View
+        style={[
+          styles.loadingBar,
+          { backgroundColor: c.accent },
+          still
+            ? { width: "100%" }
+            : {
+                width: width / 3,
+                transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-width / 3, width] }) }],
+              },
+        ]}
+      />
+    </View>
+  );
+}
+
 function Tool({
   icon,
   label,
@@ -355,5 +420,10 @@ const styles = StyleSheet.create({
     paddingVertical: space.s,
   },
   cancel: { fontSize: 17 },
+  cover: { alignItems: "center", justifyContent: "center", padding: space.xl },
+  coverTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3, textAlign: "center" },
+  coverBar: { width: "60%", maxWidth: 240 },
+  loading: { position: "absolute", top: 0, left: 0, right: 0, height: 3, overflow: "hidden", pointerEvents: "none" },
+  loadingBar: { height: 3 },
   none: { fontSize: 15, marginHorizontal: space.xl, marginTop: space.l },
 });

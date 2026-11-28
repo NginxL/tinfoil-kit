@@ -85,6 +85,7 @@ export function Welcome() {
       </View>
       <Animated.ScrollView
         ref={slides}
+        testID="intro"
         horizontal
         pagingEnabled
         bounces={false}
