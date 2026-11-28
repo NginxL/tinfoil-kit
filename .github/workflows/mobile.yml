@@ -500,7 +500,7 @@ jobs:
       # Agents in cloud sessions can read a job's log but can't download artifacts: these screens go into the log
       - name: Print screens for agents
         env:
-          SHOW: library look-a look-b ask map
+          SHOW: library look-a look-b ask map book-found
         run: python3 mobile/e2e/qa.py show screens "$SHOW"
       # One file each, not zipped (archive: false), so a link on the run's page downloads the video or picture itself
       - id: iphone

@@ -54,6 +54,7 @@ CLOSER = 1  # % nearer another screen a frame must be to be that one instead
 CHANGED = 0.5  # % of a screen that changes before it's flagged as looking different from the last run's
 WIDE = 300  # the width screens are compared and shown at, and kept at (400) for the next run
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+STEADY = 60  # seconds the emulator's Wi-Fi must stay up after joining before a run
 
 
 def sh(*cmd, timeout=None, check=False):
@@ -67,42 +68,67 @@ def parts():
     return re.findall(r"^\s+- ([\w-]+)\s*$", order, re.M)
 
 
-def ready(platform):
-    """The emulator answering, on Wi-Fi, with its ports joined to the runner's: it has dropped off adb for a moment,
-    and off its Wi-Fi a minute after joining it, which made every download wait for Wi-Fi"""
+def ready(platform, hold=0):
+    """The emulator answering, on Wi-Fi alone, with its ports joined to the runner's. It has dropped off adb for a
+    moment, and off its Wi-Fi within a minute of joining it, leaving Android on its pretend mobile data, where every
+    download waits for Wi-Fi: so its mobile data goes off, and Wi-Fi that joins again must stay up for STEADY seconds
+    (HOLD seconds when it didn't need to, for the first run, soon after the emulator first joined it)."""
     if platform != "android":
         return
-    sh("adb", "wait-for-device", timeout=180)
+    try:
+        sh("adb", "wait-for-device", timeout=180)
+    except subprocess.TimeoutExpired:
+        print("(the emulator hasn't come back to adb in 3 minutes)", flush=True)
     for _ in range(30):
         if subprocess.run(["adb", "shell", "echo", "ok"], capture_output=True, text=True).stdout.strip() == "ok":
             break
         time.sleep(2)
+    sh("adb", "shell", "svc", "data", "disable")
 
     def wifi():
         status = subprocess.run(["adb", "shell", "cmd", "wifi", "status"], capture_output=True, text=True).stdout
         return "connected to" in status
 
-    if not wifi():
-        print("(the emulator is off its Wi-Fi: on again)", flush=True)
-        sh("adb", "shell", "svc", "wifi", "disable")
-        sh("adb", "shell", "svc", "wifi", "enable")
-        for _ in range(60):
-            if wifi():
-                break
-            time.sleep(2)
+    for _ in range(3):
+        if not wifi():
+            print("(the emulator is off its Wi-Fi: on again)", flush=True)
+            sh("adb", "shell", "svc", "wifi", "disable")
+            sh("adb", "shell", "svc", "wifi", "enable")
+            for _ in range(60):
+                if wifi():
+                    break
+                time.sleep(2)
+            hold = STEADY
+        since = time.time()
+        while wifi() and time.time() - since < hold:
+            time.sleep(3)
+        if wifi():
+            break
     sh("adb", "reverse", "tcp:19100", "tcp:19100")  # the emulator's localhost:19100 is the runner's: internet.py
     sh("adb", "forward", "tcp:8000", "tcp:8000")  # and the runner's localhost:8000 the emulator's: the phone, shared
 
 
 def install(platform, app):
-    """The app afresh: everything the old one kept goes with it"""
-    if platform == "iphone":
-        sh("xcrun", "simctl", "uninstall", "booted", APP_ID)
-        sh("xcrun", "simctl", "install", "booted", app, check=True)
-    else:
-        ready(platform)
-        sh("adb", "uninstall", APP_ID)
-        sh("adb", "install", app, check=True)
+    """The app afresh: everything the old one kept goes with it. All of it, not streamed in as it's used (adb's
+    incremental install)."""
+    for _ in range(3):
+        if platform == "iphone":
+            sh("xcrun", "simctl", "uninstall", "booted", APP_ID)
+            code = sh("xcrun", "simctl", "install", "booted", app).returncode
+        else:
+            ready(platform)
+            sh("adb", "uninstall", APP_ID)
+            code = sh("adb", "install", "--no-incremental", app).returncode
+        if not code:
+            return
+        time.sleep(10)
+
+
+def dropped(out, result):
+    """Whether the emulator dropped off adb in the run that left OUT: no step of the test can help that"""
+    if "device offline" in result.get("error", ""):
+        return True
+    return any("device offline" in r.read_text(encoding="utf-8", errors="replace") for r in out.rglob("commands*.json"))
 
 
 def junit(report):
@@ -149,8 +175,8 @@ def shot_times(out):
 
 def maestro(platform, app, out):
     """The parts, then each that failed once more on a fresh install. The lines starting === are the video's captions.
-    Returns 1 when a part failed both times."""
-    ready(platform)
+    Returns 1 when a part failed again."""
+    ready(platform, STEADY)
     cases = suite(E2E, out / "all")
     if cases is None:
         print("=== Maestro didn't get to run the test: again, on a fresh install", flush=True)
@@ -164,11 +190,19 @@ def maestro(platform, app, out):
     for part in results:
         if part["ok"]:
             continue
-        print(f"=== Again on a fresh install: {PARTS.get(part['name'], part['name'])}", flush=True)
-        install(platform, app)
-        ready(platform)
-        again = (suite(E2E / f"{part['name']}.yaml", out / f"again-{part['name']}") or {}).get(part["name"])
-        part["again"] = again or {"ok": False, "error": "it didn't run"}
+        # Once more; and again, twice at most, when the emulator dropped off adb, which isn't the part's fault
+        for n in (1, 2, 3):
+            print(f"=== Again on a fresh install: {PARTS.get(part['name'], part['name'])}", flush=True)
+            install(platform, app)
+            ready(platform)
+            where = out / (f"again-{part['name']}" if n == 1 else f"again{n}-{part['name']}")  # later ones sort last
+            again = (suite(E2E / f"{part['name']}.yaml", where) or {}).get(part["name"])
+            again = again or {"ok": False, "error": "it didn't run"}
+            if again["ok"] or not dropped(where, again):
+                break
+            print("(the emulator dropped off adb)", flush=True)
+            time.sleep(10)
+        part["again"] = again
     shots = shot_times(out)
     (out / "results.json").write_text(json.dumps({"parts": results, "shots": shots}, indent=1), encoding="utf-8")
     return 1 if any(not p["ok"] and not (p["again"] or {}).get("ok") for p in results) else 0

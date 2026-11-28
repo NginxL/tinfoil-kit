@@ -80,7 +80,8 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - assertVisible:
     id: "book-home"
-# Android's back button, in a book opened afresh. The first back may only put the keyboard away.
+# Android's back button, in a book opened afresh. The first back may only put the keyboard away, and closing the
+# search with it keeps what was typed.
 - runFlow:
     when:
       platform: Android
@@ -114,6 +115,7 @@ appId: com.tinfoilkit.app
           id: "book-home"
       - tapOn:
           id: "search-book"
+      - eraseText: 10
       - inputText: "Tourn"
       - tapOn:
           id: "found-Tourniquet"
