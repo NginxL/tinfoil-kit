@@ -25,9 +25,11 @@ appId: com.tinfoilkit.app
       - inputText: "Alabama"
       - assertVisible:
           id: "place-us/alabama"
+# After a tap, Maestro waits for the screen to stop changing, and the download's gauge moves until the map is in
 - tapOn:
     id: "place-us/alabama"
     label: "Alabama's map downloads, then draws"
+    waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible:
       id: "map-stop"

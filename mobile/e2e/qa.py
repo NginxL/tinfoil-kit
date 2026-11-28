@@ -23,6 +23,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -104,8 +105,51 @@ def ready(platform, hold=0):
             time.sleep(3)
         if wifi():
             break
-    sh("adb", "reverse", "tcp:19100", "tcp:19100")  # the emulator's localhost:19100 is the runner's: internet.py
-    sh("adb", "forward", "tcp:8000", "tcp:8000")  # and the runner's localhost:8000 the emulator's: the phone, shared
+    join(sh)
+
+
+def join(run):
+    """The emulator's localhost:19100 is the runner's (internet.py), and the runner's localhost:8000 the emulator's (the
+    phone, shared)"""
+    run("adb", "reverse", "tcp:19100", "tcp:19100")
+    run("adb", "forward", "tcp:8000", "tcp:8000")
+
+
+def rejoin(stop):
+    """While Maestro runs on the emulator: when it drops off adb for a moment, adb forgets the joined ports, and every
+    download from the stand-in internet would wait until the part timed out. So they're joined again."""
+    while not stop.wait(3):
+        listed = subprocess.run(["adb", "reverse", "--list"], capture_output=True, text=True)
+        if listed.returncode == 0 and "tcp:19100" not in listed.stdout:
+            print("(the emulator dropped off adb: its ports joined again)", flush=True)
+            join(lambda *cmd: subprocess.run(cmd, capture_output=True))
+
+
+def steady(seconds=20, most=120):
+    """Once the emulator has dropped off adb: until it has answered for SECONDS in a row, MOST seconds at most"""
+    since, end = time.time(), time.time() + most
+    while time.time() < end and time.time() - since < seconds:
+        if subprocess.run(["adb", "get-state"], capture_output=True, text=True).stdout.strip() != "device":
+            since = time.time()
+        time.sleep(2)
+
+
+def why_dropped():
+    """What Maestro, adbd and the emulator said around a drop, in the log, to find what sets it off"""
+    sh("adb", "devices", "-l")
+    logs = sorted(Path.home().glob(".maestro/tests/*/maestro.log"), key=lambda p: p.stat().st_mtime)
+    if logs:
+        lines = logs[-1].read_text(encoding="utf-8", errors="replace").splitlines()
+        at = next((i for i, line in enumerate(lines) if "device offline" in line), len(lines))
+        print("== Maestro's log, up to the drop")
+        print("\n".join(line[:300] for line in lines[max(0, at - 40) : at + 2]))
+    adbd = subprocess.run(["adb", "logcat", "-d", "-s", "adbd"], capture_output=True, text=True).stdout.splitlines()
+    print("== adbd's log")
+    print("\n".join(adbd[-20:]))
+    emulator = Path(os.environ.get("RUNNER_TEMP", "/nowhere")) / "emulator.log"
+    if emulator.exists():
+        print("== The emulator's log")
+        print("\n".join(emulator.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]), flush=True)
 
 
 def install(platform, app):
@@ -147,11 +191,17 @@ def junit(report):
     return cases
 
 
-def suite(target, out):
+def suite(platform, target, out):
     """Maestro on TARGET, the parts or one of them, its reports and screens in OUT"""
     out.mkdir(parents=True, exist_ok=True)
     report = out / "report.xml"
-    sh("maestro", "test", "--format", "junit", "--output", str(report), "--test-output-dir", str(out), str(target))
+    stop = threading.Event()
+    if platform == "android":
+        threading.Thread(target=rejoin, args=(stop,), daemon=True).start()
+    try:
+        sh("maestro", "test", "--format", "junit", "--output", str(report), "--test-output-dir", str(out), str(target))
+    finally:
+        stop.set()
     return junit(report)
 
 
@@ -176,13 +226,17 @@ def shot_times(out):
 def maestro(platform, app, out):
     """The parts, then each that failed once more on a fresh install. The lines starting === are the video's captions.
     Returns 1 when a part failed again."""
+    if platform == "android":
+        sh("adb", "version")
     ready(platform, STEADY)
-    cases = suite(E2E, out / "all")
+    cases = suite(platform, E2E, out / "all")
     if cases is None:
         print("=== Maestro didn't get to run the test: again, on a fresh install", flush=True)
         install(platform, app)
         ready(platform)
-        cases = suite(E2E, out / "all-again") or {}
+        cases = suite(platform, E2E, out / "all-again") or {}
+    if any(dropped(out, case) for case in cases.values() if not case["ok"]):
+        why_dropped()
     results = []
     for name in parts():
         case = cases.get(name) or {"ok": False, "error": "it didn't run"}
@@ -196,12 +250,13 @@ def maestro(platform, app, out):
             install(platform, app)
             ready(platform)
             where = out / (f"again-{part['name']}" if n == 1 else f"again{n}-{part['name']}")  # later ones sort last
-            again = (suite(E2E / f"{part['name']}.yaml", where) or {}).get(part["name"])
+            again = (suite(platform, E2E / f"{part['name']}.yaml", where) or {}).get(part["name"])
             again = again or {"ok": False, "error": "it didn't run"}
             if again["ok"] or not dropped(where, again):
                 break
             print("(the emulator dropped off adb)", flush=True)
-            time.sleep(10)
+            why_dropped()
+            steady()
         part["again"] = again
     shots = shot_times(out)
     (out / "results.json").write_text(json.dumps({"parts": results, "shots": shots}, indent=1), encoding="utf-8")

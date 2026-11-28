@@ -9,6 +9,7 @@ appId: com.tinfoilkit.app
     commands:
       - tapOn:
           id: "place-us/alabama"
+          waitToSettleTimeoutMs: 2000 # the download's gauge moves until it's done
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 180000

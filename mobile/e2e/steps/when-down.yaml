@@ -3,7 +3,11 @@ appId: com.tinfoilkit.app
 ---
 - runFlow: settings.yaml
 - scrollUntilVisible:
-    centerElement: true
     element:
       id: "add-file"
-    timeout: 20000
+    timeout: 60000
+# Add a file is the last row, so it can't be scrolled to the middle. To the end, then, where the rows clear iOS's
+# see-through tab bar (Maestro counts a row under it as on screen, and a tap there lands on the bar).
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
