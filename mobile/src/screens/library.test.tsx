@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Alert, type AlertButton } from "react-native";
 
 import { starter } from "@/kit/catalog";
+import { fake } from "@/kit/qa";
 import { keepPace } from "@/kit/status";
 import { store } from "@/kit/store";
 
@@ -14,9 +15,10 @@ const mockShare = jest.fn<(url: string, o: object) => Promise<void>>(async () =>
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
 jest.mock("expo-sharing", () => ({ shareAsync: (url: string, o: object) => mockShare(url, o) }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library", removeBook: (id: string) => mockRemove(id) }));
+let mockReachable: boolean | undefined;
 jest.mock("expo-network", () => ({
   NetworkStateType: { WIFI: "WIFI", ETHERNET: "ETHERNET" },
-  useNetworkState: () => ({ type: "WIFI" }),
+  useNetworkState: () => ({ type: "WIFI", isInternetReachable: mockReachable }),
 }));
 let mockMetered = false;
 jest.mock("../../modules/kit-files", () => ({ useMetered: () => mockMetered }));
@@ -94,4 +96,49 @@ test("each book is a page; one downloading says how long is left once it can tel
   await userEvent.setup().press(screen.getByText("Search everything offline"));
   expect(router.navigate).toHaveBeenCalledWith("/ask");
   stop();
+});
+
+test("with no books, the try-it card offers a small kit to start with; Not now puts it away", async () => {
+  await act(async () => store.startOver(false));
+  const user = userEvent.setup();
+  await render(<Library />);
+  expect(screen.getByText("Start with the try-it kit")).toBeOnTheScreen();
+  expect(screen.queryByText("Nothing yet")).toBeNull();
+  await user.press(screen.getByRole("button", { name: "Get the try-it kit" }));
+  expect(Object.keys(store.get().items).sort()).toEqual(starter.map((b) => b.id).sort());
+  expect(screen.queryByTestId("try-it")).toBeNull();
+
+  await act(async () => store.startOver(false));
+  expect(screen.getByTestId("try-it")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Not now" }));
+  expect(store.get().items).toEqual({});
+  expect(screen.queryByTestId("try-it")).toBeNull();
+  expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  await act(async () => store.startOver(false));
+});
+
+test("with no internet, an ink band says everything here still works, and downloads are paused till it's back", async () => {
+  const [, b] = starter;
+  await act(async () => {
+    store.queue(b.id);
+    store.update(b.id, { status: "downloading", received: 1.5e8, total: 4e8 });
+  });
+  const { unmount } = await render(<Library />);
+  expect(screen.queryByTestId("no-internet")).toBeNull();
+  expect(screen.getByText("Downloading")).toBeOnTheScreen();
+  await act(async () => fake({ offline: true })); // as the testing menu pretends
+  expect(screen.getByText("No internet")).toBeOnTheScreen();
+  expect(screen.getByText("Everything on this phone still works.")).toBeOnTheScreen();
+  expect(screen.getByText("Paused")).toBeOnTheScreen();
+  expect(screen.getByText("150 MB of 400 MB · goes on when the internet's back")).toBeOnTheScreen();
+  await act(async () => fake({ offline: false }));
+  expect(screen.queryByTestId("no-internet")).toBeNull();
+  await unmount();
+
+  mockReachable = false; // as the phone says
+  await render(<Library />);
+  expect(screen.getByTestId("no-internet")).toBeOnTheScreen();
+  expect(screen.getByText("Paused")).toBeOnTheScreen();
+  mockReachable = undefined;
+  await act(async () => store.startOver(false));
 });

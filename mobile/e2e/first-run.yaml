@@ -1,30 +1,45 @@
-# The phone app's first run, on a fresh install: the first screen, nothing asking for a permission, and the try-it kit
-# downloading and checked. CI runs this and the other parts (config.yaml) on an iPhone simulator and an Android emulator
-# with qa.py, which films them (tests/drive.py record): a label is what the video's caption says from that step on.
-# e2e/internet.py stands in for Kiwix, serving the test books tests/make_zims.py makes, for Protomaps, serving a piece
-# of the real world map around Huntsville, and for a kit at home. Locally: install the app afresh, then
-# maestro test mobile/e2e. clearState would reinstall it on iOS, under another folder name.
+# The phone app's first run, on a fresh install: three slides, nothing asking for a permission, then the Library's
+# try-it card, and the try-it kit downloading and checked. CI runs this and the other parts (config.yaml) on an iPhone
+# simulator and an Android emulator with qa.py, which films them (tests/drive.py record): a label is what the video's
+# caption says from that step on. e2e/internet.py stands in for Kiwix, serving the test books tests/make_zims.py makes,
+# for Protomaps, serving a piece of the real world map around Huntsville, and for a kit at home. Locally: install the
+# app afresh, then maestro test mobile/e2e. clearState would reinstall it on iOS, under another folder name.
 appId: com.tinfoilkit.app
 ---
 # Nothing granted, so a question for a permission would show
 - launchApp:
-    label: "A fresh install: the first screen, and nothing asks for a permission"
+    label: "A fresh install: three slides, and nothing asks for a permission"
     permissions:
       all: unset
 - extendedWaitUntil:
-    visible: "Get the try-it kit"
+    visible: "Know what to do"
     timeout: 60000
-- assertVisible: "Tinfoil Kit"
-- assertVisible: "Books, maps and answers on your phone, for when the internet goes down."
-- assertVisible: "Try-it kit · .*"
-- assertVisible: "Field medicine books"
-- assertVisible: "Military medicine"
-- assertVisible: "Post-disaster guides"
-- assertVisible: "Water treatment"
-- scrollUntilVisible:
-    element:
-      text: "Knots"
-- assertVisible: "Food preparation"
+- assertVisible: "When the internet goes down"
+- assertVisible: "Make water safe, stop bleeding, find your way home. Tinfoil Kit keeps the answers on your phone."
+- assertNotVisible: "Allow"
+- takeScreenshot: intro-1
+- tapOn:
+    id: "intro-next"
+- extendedWaitUntil:
+    visible: "Get it now"
+    timeout: 10000
+- assertVisible: "Download the books and the map of where you live on Wi-Fi. It's free, with no account."
+- takeScreenshot: intro-2
+- tapOn:
+    id: "intro-next"
+- extendedWaitUntil:
+    visible: "It all still works"
+    timeout: 10000
+- assertVisible: "Look things up, ask a question, find your way on the map. No signal needed."
+- takeScreenshot: intro-3
+- tapOn:
+    text: "Get started"
+    label: "Then the Library, with the try-it kit on a card"
+- extendedWaitUntil:
+    visible: "Start with the try-it kit"
+    timeout: 15000
+- assertVisible: "Field medicine books, Military medicine, Post-disaster guides, Water treatment, Food .*"
+- assertVisible: "Not now"
 - assertNotVisible: "Allow"
 - takeScreenshot: first-screen
 - tapOn:

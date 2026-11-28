@@ -123,15 +123,25 @@ export function Testing() {
             />
           }
         />
+        <Row
+          title="No internet"
+          detail="Every tab looks as it does offline, though downloads go on"
+          right={
+            <Switch
+              testID="fake-offline"
+              value={!!fakes.offline}
+              onValueChange={(offline) => fake({ offline })}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
       </Group>
       <Group label="Start over">
         <Row
           testID="first-screen"
-          title="Show the first screen"
-          detail="Keeps the books and map"
-          onPress={() =>
-            sure("Show the first screen", "Books and the map stay.", "Show it", () => store.startOver(true))
-          }
+          title="Show the intro"
+          detail="The first slides, and the try-it card if there are no books. Keeps the books and map."
+          onPress={() => sure("Show the intro", "Books and the map stay.", "Show it", () => store.startOver(true))}
         />
         <Row
           title="Remove every book"

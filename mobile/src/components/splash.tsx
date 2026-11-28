@@ -1,5 +1,5 @@
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet } from "react-native";
 
 import { useColors } from "@/theme";
@@ -9,6 +9,23 @@ import { useColors } from "@/theme";
 const SIZE = 160;
 const BRIM = "50.5% 48.1%"; // the middle of the hat's brim, in icon.svg's 64-unit box
 const DOT = { x: (40.5 / 64) * SIZE, y: (50 / 64) * SIZE, r: (3.8 / 64) * SIZE }; // the orange dot
+
+// Whether the opening is over, for the first slides under it, which wait to start their own animation
+let over = false;
+const watching = new Set<() => void>();
+function end() {
+  over = true;
+  watching.forEach((w) => w());
+}
+export function useOpened(): boolean {
+  return useSyncExternalStore(
+    (w) => {
+      watching.add(w);
+      return () => watching.delete(w);
+    },
+    () => over,
+  );
+}
 
 const ease = (value: Animated.Value, toValue: number, duration: number, easing = Easing.out(Easing.cubic)) =>
   Animated.timing(value, { toValue, duration, easing, useNativeDriver: true });
@@ -43,13 +60,18 @@ export function Splash({ ready, onDone }: { ready: boolean; onDone: () => void }
         const out = Animated.sequence([Animated.delay(still ? 0 : 900), ease(shown, 0, 240, Easing.in(Easing.quad))]);
         runs.push(out);
         for (const run of runs) if (run !== out) run.start();
-        out.start(({ finished }) => finished && onDone());
+        out.start(({ finished }) => {
+          if (!finished) return;
+          end();
+          onDone();
+        });
       });
     return () => {
       stopped = true;
       for (const run of runs) run.stop();
     };
   }, [ready, onDone, tip, ring1, ring2, shown]);
+  useEffect(() => end, []); // gone however it went
 
   return (
     <Animated.View

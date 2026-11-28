@@ -12,6 +12,7 @@ export type Fakes = {
   ai?: AIState | "failing"; // the phone's AI, as it says it is; "failing": ready, but every answer fails
   full?: boolean; // the phone has hardly any room left
   failing?: boolean; // every download fails as it starts
+  offline?: boolean; // the app looks as it does with no internet, though downloads go on
 };
 
 export const FULL = 2e8; // the room a full phone has left, in bytes

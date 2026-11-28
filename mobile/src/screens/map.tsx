@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Group, Row } from "@/components/group";
+import { Group, NoInternet, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, WORLD } from "@/kit/maps";
@@ -80,30 +80,33 @@ function Picker({
         keyExtractor={(g) => g.name}
         initialNumToRender={2}
         ListHeaderComponent={
-          download ? (
-            <Downloading d={download} />
-          ) : (
-            <>
-              <Text style={[styles.intro, { color: c.mute }]}>
-                Where do you live? Its map has every street, path and building, and the rest of the world in less
-                detail. It works without the internet once it&apos;s on your phone.
-              </Text>
-              {mine ? (
-                <Group footer={day ? `Yours is from ${day}.` : undefined}>
-                  <Row
-                    testID="map-update"
-                    icon="download"
-                    accent
-                    title={`Get the newest map of ${place(mine.place)?.name ?? mine.place}`}
-                    onPress={() => {
-                      store.getMap(mine.place);
-                      onDone?.();
-                    }}
-                  />
-                </Group>
-              ) : null}
-            </>
-          )
+          <>
+            <NoInternet style={styles.band} />
+            {download ? (
+              <Downloading d={download} />
+            ) : (
+              <>
+                <Text style={[styles.intro, { color: c.mute }]}>
+                  Where do you live? Its map has every street, path and building, and the rest of the world in less
+                  detail. It works without the internet once it&apos;s on your phone.
+                </Text>
+                {mine ? (
+                  <Group footer={day ? `Yours is from ${day}.` : undefined}>
+                    <Row
+                      testID="map-update"
+                      icon="download"
+                      accent
+                      title={`Get the newest map of ${place(mine.place)?.name ?? mine.place}`}
+                      onPress={() => {
+                        store.getMap(mine.place);
+                        onDone?.();
+                      }}
+                    />
+                  </Group>
+                ) : null}
+              </>
+            )}
+          </>
         }
         renderItem={({ item }) => (
           <Group label={item.name}>
@@ -130,6 +133,7 @@ function Picker({
 
 function Downloading({ d }: { d: MapDownload }) {
   const failed = d.status === "failed";
+  const offline = useOffline();
   return (
     <Group
       label="Downloading"
@@ -146,6 +150,7 @@ function Downloading({ d }: { d: MapDownload }) {
             <Progress
               value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
               moving={!d.waiting && d.status !== "queued"}
+              paused={offline || d.waiting === "internet"}
             />
           )
         }
@@ -228,6 +233,7 @@ function Shown({
         </MapView>
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
+        <NoInternet style={styles.onMap} />
         <View style={styles.bar} pointerEvents="box-none">
           <Pressable
             testID="map-place"
@@ -305,4 +311,6 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 15, fontWeight: "600" },
   note: { paddingHorizontal: space.l, paddingVertical: space.s },
+  band: { marginLeft: space.l, marginRight: space.l + 3 },
+  onMap: { alignSelf: "stretch", marginBottom: 0 },
 });

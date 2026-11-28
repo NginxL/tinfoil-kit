@@ -26,7 +26,8 @@ export type MapDownload = {
   from?: KitMapFrom; // cut from the kit at home's map, not Protomaps'
 };
 export type State = {
-  welcomed: boolean; // past the first screen
+  welcomed: boolean; // past the first slides
+  noTryIt?: boolean; // the Library's try-it card put away with Not now
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
   items: Record<string, Item>;
   map?: { place: string; file: string }; // the map on this phone, a file in the maps folder
@@ -75,6 +76,9 @@ export function createStore(storage: Storage) {
       for (const id of ids) items[id] ??= { status: "queued", received: 0, total: 0 };
       set({ ...state, welcomed: true, items });
     },
+    skipTryIt() {
+      set({ ...state, noTryIt: true });
+    },
     queue(id: string) {
       if (state.items[id]) return;
       set({ ...state, items: { ...state.items, [id]: { status: "queued", received: 0, total: 0 } } });
@@ -120,9 +124,10 @@ export function createStore(storage: Storage) {
     forgetMap() {
       set({ ...state, map: undefined, mapDownload: undefined });
     },
-    // The testing menu's: the first screen again, keeping what's on the phone, or all as a fresh install has it
+    // The testing menu's: the first slides and the try-it card again, keeping what's on the phone, or all as a fresh
+    // install has it
     startOver(keep: boolean) {
-      set(keep ? { ...state, welcomed: false } : initial);
+      set(keep ? { ...state, welcomed: false, noTryIt: undefined } : initial);
     },
   };
 }

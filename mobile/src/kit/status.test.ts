@@ -12,6 +12,18 @@ test("a book waits for Wi-Fi unless mobile data is allowed", () => {
   expect(statusLine(half, false, false)).toBe("Waiting for Wi-Fi · 400 MB of 800 MB");
 });
 
+test("with no internet, a book goes on when it's back", () => {
+  expect(statusLine({ status: "queued", received: 0, total: 0 }, true, false, undefined, true)).toBe(
+    "Starts when the internet's back",
+  );
+  expect(statusLine({ status: "downloading", received: 1.5e8, total: 4e8 }, true, false, undefined, true)).toBe(
+    "150 MB of 400 MB · goes on when the internet's back",
+  );
+  expect(statusLine({ status: "ready", received: 2e8, total: 2e8 }, true, false, undefined, true)).toBe(
+    "Ready · 200 MB",
+  );
+});
+
 test("downloading, checking, ready and stopped", () => {
   expect(statusLine({ status: "downloading", received: 0, total: 1.8e9 }, true, false)).toBe("Starting");
   expect(statusLine({ status: "downloading", received: 1.2e9, total: 1.8e9 }, true, false)).toBe("1.2 GB of 1.8 GB");

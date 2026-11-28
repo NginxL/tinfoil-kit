@@ -1,8 +1,33 @@
+import { useNetworkState } from "expo-network";
 import { Children, Fragment, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { Icon, type icons } from "@/components/icon";
+import { useFakes } from "@/kit/qa";
 import { mono, page, radius, space, useColors } from "@/theme";
+
+// No internet, as the phone says, or as the testing menu pretends. Not known yet counts as online.
+export function useOffline(): boolean {
+  const reachable = useNetworkState().isInternetReachable;
+  return useFakes().offline === true || reachable === false;
+}
+
+// At the top of each tab while there's no internet: ink, as on the last of the first slides, so the change is plain,
+// and what still works
+export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const offline = useOffline();
+  if (!offline) return null;
+  return (
+    <View testID="no-internet" style={[styles.band, { backgroundColor: c.night }, style]}>
+      <Icon name="offline" color={c.onNight} size={20} />
+      <View style={styles.text}>
+        <Text style={[styles.bandTitle, { color: c.onNight }]}>No internet</Text>
+        <Text style={[styles.bandText, { color: c.nightMute }]}>Everything on this phone still works.</Text>
+      </View>
+    </View>
+  );
+}
 
 // A small label above a card, in the website's monospace manner
 export function Label({ text }: { text: string }) {
@@ -47,12 +72,12 @@ export function Card({
   );
 }
 
-// An orange tag for what's happening now: Downloading, Stopped
-export function Kicker({ text }: { text: string }) {
+// An orange tag for what's happening now: Downloading, Stopped. In ink for what waits for the internet: Paused.
+export function Kicker({ text, night }: { text: string; night?: boolean }) {
   const c = useColors();
   return (
-    <View style={[styles.kicker, { backgroundColor: c.accent }]}>
-      <Text style={[styles.kickerText, { color: c.onAccent }]}>{text}</Text>
+    <View style={[styles.kicker, { backgroundColor: night ? c.night : c.accent }]}>
+      <Text style={[styles.kickerText, { color: night ? c.onNight : c.onAccent }]}>{text}</Text>
     </View>
   );
 }
@@ -154,4 +179,16 @@ const styles = StyleSheet.create({
   detail: { fontSize: 13, marginTop: 2 },
   pill: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 },
   pillText: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  band: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.m,
+    borderRadius: radius.cell,
+    paddingHorizontal: 14,
+    paddingVertical: space.m,
+    marginBottom: space.l,
+    marginRight: 3,
+  },
+  bandTitle: { fontSize: 16, fontWeight: "700" },
+  bandText: { fontSize: 14, marginTop: 2 },
 });

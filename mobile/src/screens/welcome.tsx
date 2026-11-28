@@ -1,47 +1,474 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { SymbolView } from "expo-symbols";
+import { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  Easing,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, Row } from "@/components/group";
-import { bytesOf, starter } from "@/kit/catalog";
-import { size } from "@/kit/format";
+import { Icon, type icons } from "@/components/icon";
+import { Progress } from "@/components/progress";
+import { useOpened } from "@/components/splash";
 import { store } from "@/kit/store";
-import { space, useColors } from "@/theme";
+import { mono, page, radius, space, useColors, useStill } from "@/theme";
 
-// The first screen: what the app is, and a small kit to try before choosing the rest.
+// The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
+// while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
+// orange to ink as the finger moves, so the swipe is what turns the internet off. Then the Library, where a card
+// offers the try-it kit.
+const SLIDES = [
+  {
+    kicker: "When the internet goes down",
+    title: "Know what to do",
+    lede: "Make water safe, stop bleeding, find your way home. Tinfoil Kit keeps the answers on your phone.",
+  },
+  {
+    kicker: "While you have internet",
+    title: "Get it now",
+    lede: "Download the books and the map of where you live on Wi-Fi. It's free, with no account.",
+  },
+  {
+    kicker: "When it's down",
+    title: "It all still works",
+    lede: "Look things up, ask a question, find your way on the map. No signal needed.",
+  },
+];
+
+const fades = (x: Animated.Value, from: number, to: number) =>
+  x.interpolate({ inputRange: [from, to], outputRange: [0, 1], extrapolate: "clamp" });
+
 export function Welcome() {
   const c = useColors();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const still = useStill();
+  const opened = useOpened();
+  const [x] = useState(() => new Animated.Value(0)); // how far the slides have moved, in points
+  const [shown, setShown] = useState(0); // the slide most in view
+  const slides = useRef<ScrollViewInstance>(null);
+  const aim = useRef(0); // the slide the last tap on Next went for, so a quick second tap goes one further
+  const panel = Math.round(height * 0.47);
+  const picture = { x, width, top: insets.top, area: panel - insets.top, still };
+
+  const last = SLIDES.length - 1;
+  const at = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+    Math.min(last, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)));
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
+    useNativeDriver: true,
+    listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => setShown(at(e)),
+  });
+  const next = () => {
+    if (shown === last) return store.welcome([]);
+    aim.current = Math.min(last, Math.max(aim.current, shown) + 1);
+    slides.current?.scrollTo({ x: aim.current * width });
+  };
+
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-      <View style={styles.top}>
-        <Text style={[styles.title, { color: c.ink }]}>Tinfoil Kit</Text>
-        <Text style={[styles.lede, { color: c.mute }]}>
-          Books, maps and answers on your phone, for when the internet goes down.
-        </Text>
-      </View>
-      <Group
-        label={`Try-it kit · ${size(bytesOf(starter))}`}
-        footer="It downloads over Wi-Fi. Choose more in Settings whenever you like."
-      >
-        {starter.map((b) => (
-          <Row key={b.id} icon="book" title={b.title} detail={b.why} />
-        ))}
-      </Group>
-      <View style={styles.actions}>
-        <Button
-          testID="get-try-it"
-          title="Get the try-it kit"
-          onPress={() => store.welcome(starter.map((b) => b.id))}
+    <View style={[styles.screen, { backgroundColor: c.background }]}>
+      <StatusBar style={shown === last ? "light" : "auto"} />
+      <View style={[styles.panel, { height: panel, borderBottomColor: c.edge }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.panel }]} />
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.accent, opacity: fades(x, 0, width) }]} />
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { backgroundColor: c.night, opacity: fades(x, width, 2 * width) }]}
         />
-        <Button testID="not-now" plain title="Not now" onPress={() => store.welcome([])} />
       </View>
-    </ScrollView>
+      <Animated.ScrollView
+        ref={slides}
+        horizontal
+        pagingEnabled
+        bounces={false}
+        showsHorizontalScrollIndicator={false}
+        onScroll={onScroll}
+        onMomentumScrollEnd={(e) => (aim.current = at(e))} // where a swipe left it
+        scrollEventThrottle={16}
+        style={StyleSheet.absoluteFill}
+      >
+        {SLIDES.map((s, i) => (
+          <View
+            key={s.title}
+            testID={`intro-${i + 1}`}
+            style={{ width }}
+            accessibilityElementsHidden={i !== shown}
+            importantForAccessibility={i === shown ? "auto" : "no-hide-descendants"}
+          >
+            <View
+              style={[styles.picture, { height: panel }]}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              {i === 0 ? <Questions {...picture} start={opened} /> : null}
+              {i === 1 ? <Downloads {...picture} active={shown === 1} /> : null}
+              {i === 2 ? <Answer {...picture} active={shown === 2} /> : null}
+            </View>
+            <Animated.View
+              style={[
+                styles.words,
+                {
+                  opacity: x.interpolate({
+                    inputRange: [(i - 0.7) * width, i * width, (i + 0.7) * width],
+                    outputRange: [0, 1, 0],
+                    extrapolate: "clamp",
+                  }),
+                },
+              ]}
+            >
+              <View style={styles.kick}>
+                {i === 1 ? <Icon name="wifi" color={c.accentText} size={14} /> : null}
+                {i === 2 ? <Icon name="offline" color={c.ink} size={14} /> : null}
+                <Text style={[styles.kickText, { color: [c.mute, c.accentText, c.ink][i] }]}>{s.kicker}</Text>
+              </View>
+              <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+                {s.title}
+              </Text>
+              <Text style={[styles.lede, { color: c.ink }]}>{s.lede}</Text>
+            </Animated.View>
+          </View>
+        ))}
+      </Animated.ScrollView>
+      <View style={[styles.foot, { paddingBottom: insets.bottom + space.xl }]} pointerEvents="box-none">
+        <Dots shown={shown} />
+        <Button testID="intro-next" title={shown === last ? "Get started" : "Next"} onPress={next} />
+      </View>
+    </View>
+  );
+}
+
+type Picture = { x: Animated.Value; width: number; top: number; area: number; still: boolean };
+
+// Slide one: what people ask when the internet's down, dropping in one at a time once the opening is over, and
+// drifting at their own speeds as the slide moves away
+const QUESTIONS: { icon: keyof typeof icons; text: string; left: number; top: number; wide: number; tilt: number }[] = [
+  { icon: "water", text: "How do I make water safe to drink?", left: 0.06, top: 0.1, wide: 0.8, tilt: -4 },
+  { icon: "place", text: "Which way is home?", left: 0.16, top: 0.42, wide: 0.72, tilt: 3 },
+  { icon: "aid", text: "How do I stop bleeding?", left: 0.08, top: 0.7, wide: 0.76, tilt: -2 },
+];
+const DRIFT = [0.45, 0.25, 0.08];
+
+function Questions({ x, width, top, area, still, start }: Picture & { start: boolean }) {
+  const c = useColors();
+  const [drops] = useState(() => QUESTIONS.map(() => new Animated.Value(0)));
+
+  useEffect(() => {
+    if (!start) return;
+    const run = Animated.stagger(
+      160,
+      drops.map((d) =>
+        still
+          ? Animated.timing(d, { toValue: 1, duration: 300, useNativeDriver: true })
+          : Animated.spring(d, { toValue: 1, stiffness: 170, damping: 12, useNativeDriver: true }),
+      ),
+    );
+    run.start();
+    return () => run.stop();
+  }, [start, still, drops]);
+
+  return QUESTIONS.map((q, i) => {
+    const d = drops[i];
+    return (
+      <Animated.View
+        key={q.text}
+        style={[
+          styles.question,
+          page(c),
+          {
+            backgroundColor: c.cell,
+            left: width * q.left,
+            top: top + area * q.top,
+            width: width * q.wide,
+            opacity: d.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
+            transform: [
+              {
+                translateX: x.interpolate({
+                  inputRange: [0, width],
+                  outputRange: [0, width * DRIFT[i]],
+                  extrapolate: "clamp",
+                }),
+              },
+              { translateY: still ? 0 : d.interpolate({ inputRange: [0, 1], outputRange: [-70, 0] }) },
+              {
+                rotate: still
+                  ? `${q.tilt}deg`
+                  : d.interpolate({ inputRange: [0, 1], outputRange: [`${q.tilt * 4}deg`, `${q.tilt}deg`] }),
+              },
+            ],
+          },
+        ]}
+      >
+        <Icon name={q.icon} color={i === 0 ? c.ink : c.accent} size={22} />
+        <Text style={[styles.asked, { color: c.ink }]}>“{q.text}”</Text>
+      </Animated.View>
+    );
+  });
+}
+
+// Slide two: a phone getting the kit while there's internet. Its downloads fill one after another, as the Library's
+// do, with the time left counting down, then Ready.
+const GETTING = ["Water treatment", "Field medicine books", "Map of where you live"];
+const LEFT = ["3 min left", "2 min left", "1 min left"];
+
+function downloadsAt(step: number) {
+  return GETTING.map((title, i) => {
+    const k = step - i * 3; // each starts as the one above it finishes
+    if (k < 0) return { title, value: 0, label: "Next", moving: false };
+    if (k >= 3) return { title, value: 100, label: "Ready", moving: false };
+    return { title, value: [34, 67, 92][k], label: LEFT[k], moving: true };
+  });
+}
+
+function Downloads({ x, width, top, area, still, active }: Picture & { active: boolean }) {
+  const c = useColors();
+  const [step, setStep] = useState(-1);
+  const [pulse] = useState(() => new Animated.Value(1));
+  const phone = Math.min(width * 0.74, 310);
+
+  useEffect(() => {
+    if (!active || still) return;
+    let k = -1;
+    const timer = setInterval(() => {
+      k += 1;
+      setStep(k);
+      if (k >= 3 * GETTING.length) clearInterval(timer);
+    }, 550);
+    // The waves: iOS draws its own, layer by layer (below); elsewhere the symbol breathes
+    const breathe = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 700,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    );
+    if (Platform.OS !== "ios") breathe.start();
+    return () => {
+      clearInterval(timer);
+      breathe.stop();
+      pulse.setValue(1);
+      setStep(-1); // from the start next time it shows
+    };
+  }, [active, still, pulse]);
+
+  return (
+    <>
+      <Animated.View style={[styles.waves, { top: top + area * 0.02, opacity: pulse }]}>
+        <SymbolView
+          name="wifi"
+          tintColor={c.cell}
+          size={Math.round(area * 0.2)}
+          animationSpec={
+            active && !still
+              ? { variableAnimationSpec: { iterative: true, reversing: true }, repeating: true, speed: 0.7 }
+              : undefined
+          }
+        />
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.phone,
+          {
+            left: (width - phone) / 2,
+            top: top + area * 0.3,
+            width: phone,
+            borderColor: c.ink,
+            backgroundColor: c.background,
+            transform: [
+              {
+                translateY: x.interpolate({
+                  inputRange: [0, width, 2 * width],
+                  outputRange: [still ? 0 : area * 0.4, 0, still ? 0 : area * 0.25],
+                  extrapolate: "clamp",
+                }),
+              },
+            ],
+          },
+        ]}
+      >
+        <View style={[styles.speaker, { backgroundColor: c.ink }]} />
+        {downloadsAt(still ? 4 : step).map((d) => (
+          <View key={d.title} style={[styles.getting, page(c), { backgroundColor: c.cell }]}>
+            <View style={styles.gettingTop}>
+              <Text numberOfLines={1} style={[styles.gettingTitle, { color: c.ink }]}>
+                {d.title}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.gettingLabel, { color: d.label === "Ready" ? c.accentText : c.mute }]}
+              >
+                {d.label}
+              </Text>
+            </View>
+            <Progress value={d.value} moving={d.moving} />
+          </View>
+        ))}
+      </Animated.View>
+    </>
+  );
+}
+
+// Slide three: no signal, and the question from slide one answered from a book on the phone. The wifi is struck out
+// as the finger brings the slide in; the question types itself, then the answer comes up.
+const QUESTION = "“How do I make water safe to drink?”";
+
+function Answer({ x, width, top, area, still, active }: Picture & { active: boolean }) {
+  const c = useColors();
+  const [typed, setTyped] = useState(0);
+  const [rise] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!active || still) return;
+    let n = 0;
+    let up: Animated.CompositeAnimation | undefined;
+    const timer = setInterval(() => {
+      n += 1;
+      setTyped(n);
+      if (n < QUESTION.length) return;
+      clearInterval(timer);
+      up = Animated.spring(rise, { toValue: 1, stiffness: 150, damping: 14, useNativeDriver: true });
+      up.start();
+    }, 30);
+    return () => {
+      clearInterval(timer);
+      up?.stop();
+      rise.setValue(0);
+      setTyped(0);
+    };
+  }, [active, still, rise]);
+
+  const n = still ? QUESTION.length : typed;
+  return (
+    <View style={[styles.answerArea, { height: top + area, paddingTop: top }]}>
+      <View style={styles.kick}>
+        <View>
+          <Icon name="wifi" color={c.nightMute} size={14} />
+          <Animated.View
+            style={[
+              styles.strike,
+              {
+                backgroundColor: c.accent,
+                transform: [{ rotate: "45deg" }, { scaleX: fades(x, 1.3 * width, 1.9 * width) }],
+              },
+            ]}
+          />
+        </View>
+        <Text style={[styles.kickText, { color: c.nightMute }]}>No signal</Text>
+      </View>
+      <Text style={[styles.heard, { color: c.onNight }]}>
+        {QUESTION.slice(0, n)}
+        <Text style={styles.unsaid}>{QUESTION.slice(n)}</Text>
+      </Text>
+      <Animated.View
+        style={[
+          styles.answer,
+          {
+            backgroundColor: c.cell,
+            boxShadow: `4px 4px 0px ${c.accent}`,
+            opacity: still ? 1 : rise.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }),
+            transform: [{ translateY: still ? 0 : rise.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }],
+          },
+        ]}
+      >
+        <View style={styles.kick}>
+          <Icon name="book" color={c.mute} size={13} />
+          <Text style={[styles.source, { color: c.mute }]}>Water treatment · on this phone</Text>
+        </View>
+        <Text style={[styles.said, { color: c.ink }]}>
+          Bring it to a rolling boil for one minute, then let it cool.
+        </Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+// Which slide is showing: a bar for it, an outline for each of the others
+function Dots({ shown }: { shown: number }) {
+  const c = useColors();
+  const [at] = useState(() => SLIDES.map((_, i) => new Animated.Value(i === 0 ? 1 : 0)));
+  useEffect(() => {
+    const run = Animated.parallel(
+      at.map((v, i) => Animated.timing(v, { toValue: i === shown ? 1 : 0, duration: 220, useNativeDriver: false })),
+    );
+    run.start();
+    return () => run.stop();
+  }, [shown, at]);
+  return (
+    <View style={styles.dots}>
+      {at.map((v, i) => (
+        <Animated.View
+          key={i}
+          style={[
+            styles.dot,
+            {
+              borderColor: c.ink,
+              width: v.interpolate({ inputRange: [0, 1], outputRange: [8, 22] }),
+              backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [c.background, c.ink] }),
+            },
+          ]}
+        />
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { paddingVertical: space.xl },
-  top: { paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: space.xl },
-  title: { fontSize: 40, fontWeight: "800", letterSpacing: -0.5 },
-  lede: { fontSize: 17, lineHeight: 24, marginTop: space.s },
-  actions: { paddingHorizontal: space.l, gap: space.s },
+  screen: { flex: 1 },
+  panel: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: 1.5 },
+  picture: { overflow: "hidden" },
+  words: { paddingHorizontal: 28, paddingTop: 30 },
+  kick: { flexDirection: "row", alignItems: "center", gap: space.s },
+  kickText: { fontFamily: mono, fontSize: 13, letterSpacing: 0.6 },
+  title: { fontSize: 34, lineHeight: 38, fontWeight: "800", letterSpacing: -0.6, marginTop: space.m },
+  lede: { fontSize: 17, lineHeight: 25, marginTop: space.m, opacity: 0.85 },
+  foot: { position: "absolute", left: 28, right: 28, bottom: 0, gap: 22 },
+  dots: { flexDirection: "row", justifyContent: "center", gap: space.s },
+  dot: { height: 8, borderRadius: radius.pill, borderWidth: 1.5 },
+  question: {
+    position: "absolute",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.m,
+    paddingHorizontal: space.l,
+    paddingVertical: 14,
+  },
+  asked: { flex: 1, fontSize: 18, lineHeight: 23, fontWeight: "700" },
+  waves: { position: "absolute", left: 0, right: 0, alignItems: "center" },
+  phone: {
+    position: "absolute",
+    height: 420,
+    borderWidth: 3,
+    borderRadius: 34,
+    paddingTop: 16,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  speaker: { alignSelf: "center", width: 64, height: 7, borderRadius: 4, marginBottom: 6 },
+  getting: { paddingHorizontal: 10, paddingTop: 9, paddingBottom: 10, marginRight: 2 },
+  gettingTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 6 },
+  gettingTitle: { flexShrink: 1, fontSize: 14, fontWeight: "700" },
+  gettingLabel: { flexShrink: 0, fontFamily: mono, fontSize: 10 },
+  answerArea: { paddingHorizontal: 28, justifyContent: "center" },
+  strike: { position: "absolute", left: 0, top: -1, width: 20, height: 2, borderRadius: 1, transformOrigin: "left" }, // corner to corner
+  heard: { fontSize: 26, lineHeight: 30, fontWeight: "800", letterSpacing: -0.3, marginTop: space.l },
+  unsaid: { color: "transparent" },
+  answer: {
+    borderRadius: radius.cell,
+    paddingHorizontal: space.l,
+    paddingVertical: 14,
+    marginTop: space.xl,
+    marginRight: 4,
+  },
+  source: { fontFamily: mono, fontSize: 12, letterSpacing: 0.3 },
+  said: { fontSize: 18, lineHeight: 24, fontWeight: "600", marginTop: space.s },
 });

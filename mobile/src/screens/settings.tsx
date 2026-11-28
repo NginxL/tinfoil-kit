@@ -1,10 +1,9 @@
 import { getDocumentAsync } from "expo-document-picker";
 import { Paths } from "expo-file-system";
-import { useNetworkState } from "expo-network";
 import { router } from "expo-router";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
-import { Group, Pill, Row } from "@/components/group";
+import { Group, NoInternet, Pill, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { addFile, describe, useAdding } from "@/kit/add";
 import { catalog, groups } from "@/kit/catalog";
@@ -71,7 +70,7 @@ function Chapter({ online, title, lede, testID }: { online: boolean; title: stri
 export function Settings() {
   const { items, cellular, home } = useKit();
   const adding = useAdding();
-  const offline = useNetworkState().isInternetReachable === false;
+  const offline = useOffline();
   const c = useColors();
 
   const prepare = (
@@ -180,6 +179,9 @@ export function Settings() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">
+      <View style={styles.band}>
+        <NoInternet />
+      </View>
       <Group>
         {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
         <Pressable testID="this-phone" onPress={openTesting}>
@@ -196,6 +198,7 @@ export function Settings() {
 const styles = StyleSheet.create({
   add: { padding: 2 },
   end: { height: 24 },
+  band: { paddingHorizontal: space.l },
   chapter: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.l },
   signal: { borderBottomWidth: 4, paddingHorizontal: space.xs, paddingBottom: space.m },
   ink: { padding: space.l },

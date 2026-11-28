@@ -23,6 +23,11 @@ let mockAI = "none"; // what the phone's AI can do
 const mockAnswer = jest.fn<(instructions: string, prompt: string) => Promise<string>>();
 const mockDownload = jest.fn<(cellular: boolean) => Promise<void>>();
 
+// Online, as a phone says once it knows: in tests the phone never says
+jest.mock("expo-network", () => ({
+  ...jest.requireActual<object>("expo-network"),
+  useNetworkState: () => ({ isInternetReachable: true }),
+}));
 jest.mock("expo-router", () => ({
   router: { push: (to: unknown) => mockPush(to) },
   useFocusEffect: (effect: () => () => void) =>

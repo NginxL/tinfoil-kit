@@ -27,6 +27,11 @@ const mockFly = jest.fn();
 
 // The stack's header, as the screen sets it; the map as a plain view that says which file it shows, the camera as
 // where it was sent, and the person's dot as a word
+// Online, as a phone says once it knows: in tests the phone never says
+jest.mock("expo-network", () => ({
+  ...jest.requireActual<object>("expo-network"),
+  useNetworkState: () => ({ isInternetReachable: true }),
+}));
 jest.mock("expo-router", () => ({
   Stack: { Screen: ({ options }: { options: Options }) => ((mockOptions = options), null) },
 }));

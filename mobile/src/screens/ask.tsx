@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
-import { Group, Row } from "@/components/group";
+import { Group, NoInternet, Row } from "@/components/group";
 import { aiAnswer, aiDownload, aiState, type AIState } from "@/kit/ai";
 import { plain, prompt } from "@/kit/answer";
 import { openBook } from "@/kit/books";
@@ -114,6 +114,7 @@ export function Ask() {
   const done = found && !busy;
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
+      <NoInternet style={styles.band} />
       <Group label="Your question">
         <TextInput
           testID="ask-question"
@@ -214,6 +215,7 @@ export function Ask() {
 }
 
 const styles = StyleSheet.create({
+  band: { marginLeft: space.l, marginRight: space.l + 3 },
   question: { minHeight: 88, fontSize: 17, padding: space.l, paddingTop: space.m, textAlignVertical: "top" },
   buttons: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl, gap: space.s },
   hint: { fontSize: 13, lineHeight: 18, marginHorizontal: space.xs },

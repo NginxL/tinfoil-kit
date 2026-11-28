@@ -1,4 +1,4 @@
-# The hidden testing menu: what this build is, the first screen again with the books kept,
+# The hidden testing menu: what this build is, the intro again with the books kept,
 # and Reset everything, which leaves the app as a fresh install has it; then Not now, and nothing downloads
 appId: com.tinfoilkit.app
 ---
@@ -23,14 +23,9 @@ appId: com.tinfoilkit.app
     direction: UP
 - tapOn:
     id: "first-screen"
-    label: "Show the first screen: the books stay"
+    label: "Show the intro: the books stay"
 - tapOn: "Show it"
-- extendedWaitUntil:
-    visible:
-      id: "not-now"
-    timeout: 15000
-- tapOn:
-    id: "not-now"
+- runFlow: steps/intro.yaml
 - tapOn: "Library"
 - assertVisible:
     id: "ready-zimgit-medicine_en"
@@ -44,6 +39,7 @@ appId: com.tinfoilkit.app
     id: "reset-all"
     label: "Reset everything, as a fresh install"
 - tapOn: "Reset"
+- runFlow: steps/intro.yaml
 - extendedWaitUntil:
     visible:
       id: "get-try-it"

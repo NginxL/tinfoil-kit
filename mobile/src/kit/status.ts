@@ -2,7 +2,7 @@ import { duration, size } from "@/kit/format";
 import type { Item, MapDownload, State } from "@/kit/store";
 
 // One line for a book's state on this phone, with the time left once it's known (timeLeft).
-export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string): string {
+export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string, offline?: boolean): string {
   const sofar = item.received && item.total ? `${size(item.received)} of ${size(item.total)}` : "";
   switch (item.status) {
     case "ready":
@@ -12,6 +12,7 @@ export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?
     case "checking":
       return "Checking the download";
     default:
+      if (offline) return sofar ? `${sofar} · goes on when the internet's back` : "Starts when the internet's back";
       if (!onWifi && !cellular) return sofar ? `Waiting for Wi-Fi · ${sofar}` : "Waiting for Wi-Fi";
       if (item.status === "queued") return "Waiting to download";
       return sofar ? (left ? `${sofar} · ${left}` : sofar) : "Starting";

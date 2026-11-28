@@ -1,26 +1,14 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 
-import { radius, useColors } from "@/theme";
+import { radius, useColors, useStill } from "@/theme";
 
 const STRIPE = 14; // one light stripe and one gap
 
-function useStill(): boolean {
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(setStill)
-      .catch(() => {});
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setStill);
-    return () => sub.remove();
-  }, []);
-  return still;
-}
-
 // A download's gauge. It fills smoothly, and stripes run along it while bytes come in, so a slow download still looks
 // alive; without a number yet (starting, checking), the stripes run the whole way. They stand still while it waits,
-// and for people who ask their phone for less motion.
-export function Progress({ value, moving }: { value?: number; moving: boolean }) {
+// and for people who ask their phone for less motion. With no internet it's gray: paused until it's back.
+export function Progress({ value, moving, paused }: { value?: number; moving: boolean; paused?: boolean }) {
   const c = useColors();
   const still = useStill();
   const [fill] = useState(() => new Animated.Value(value ?? 100)); // not useAnimatedValue, which the web preview lacks
@@ -37,7 +25,7 @@ export function Progress({ value, moving }: { value?: number; moving: boolean })
   }, [fill, value]);
 
   useEffect(() => {
-    if (!moving || still) {
+    if (!moving || paused || still) {
       run.setValue(0);
       return;
     }
@@ -46,7 +34,7 @@ export function Progress({ value, moving }: { value?: number; moving: boolean })
     );
     loop.start();
     return () => loop.stop();
-  }, [run, moving, still]);
+  }, [run, moving, paused, still]);
 
   const stripes = Math.ceil(width / STRIPE) + 2;
   return (
@@ -61,7 +49,7 @@ export function Progress({ value, moving }: { value?: number; moving: boolean })
         style={[
           styles.fill,
           {
-            backgroundColor: value === undefined ? c.line : c.accent,
+            backgroundColor: paused ? c.paused : value === undefined ? c.line : c.accent,
             width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }),
           },
         ]}

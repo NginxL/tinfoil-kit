@@ -1,0 +1,18 @@
+# Through the three first slides with Next, each showing before the next tap
+appId: com.tinfoilkit.app
+---
+- extendedWaitUntil:
+    visible: "Know what to do"
+    timeout: 30000
+- tapOn:
+    id: "intro-next"
+- extendedWaitUntil:
+    visible: "Get it now"
+    timeout: 10000
+- tapOn:
+    id: "intro-next"
+- extendedWaitUntil:
+    visible: "It all still works"
+    timeout: 10000
+- tapOn:
+    id: "intro-next"
