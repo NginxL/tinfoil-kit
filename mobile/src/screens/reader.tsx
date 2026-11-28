@@ -24,7 +24,7 @@ import { libraryPath } from "@/kit/downloads";
 import { Fulltext } from "@/kit/fulltext";
 import { useKit } from "@/kit/store";
 import type { Entry, Zim } from "@/kit/zim";
-import { space, useColors } from "@/theme";
+import { radius, space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 const encoder = new TextEncoder();
@@ -99,8 +99,10 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (searching) setSearching(false);
-      else if (page?.back) void view.current?.back();
+      if (searching) {
+        setSearching(false); // as Cancel does
+        setQuery("");
+      } else if (page?.back) void view.current?.back();
       else return false;
       return true;
     });
@@ -202,7 +204,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
       <View
         style={[
           styles.toolbar,
-          { borderTopColor: c.line, backgroundColor: c.background, paddingBottom: Math.max(insets.bottom, space.s) },
+          { borderTopColor: c.edge, backgroundColor: c.background, paddingBottom: Math.max(insets.bottom, space.s) },
         ]}
       >
         <Tool
@@ -237,7 +239,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
               returnKeyType="search"
               autoCorrect={false}
               clearButtonMode="while-editing"
-              style={[styles.searchField, { backgroundColor: c.cell, color: c.ink }]}
+              style={[styles.searchField, { backgroundColor: c.cell, borderColor: c.edge, color: c.ink }]}
             />
             <Pressable
               accessibilityRole="button"
@@ -331,11 +333,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     paddingTop: space.s,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1.5,
   },
   tool: { padding: space.s, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   searchBar: { flexDirection: "row", alignItems: "center", gap: space.m, padding: space.l },
-  searchField: { flex: 1, fontSize: 17, borderRadius: 10, paddingHorizontal: space.m, paddingVertical: space.s },
+  searchField: {
+    flex: 1,
+    fontSize: 17,
+    borderWidth: 1.5,
+    borderRadius: radius.cell,
+    paddingHorizontal: space.m,
+    paddingVertical: space.s,
+  },
   cancel: { fontSize: 17 },
   none: { fontSize: 15, marginHorizontal: space.xl, marginTop: space.l },
 });

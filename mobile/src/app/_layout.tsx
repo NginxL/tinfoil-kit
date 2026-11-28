@@ -6,10 +6,12 @@ import { useEffect } from "react";
 import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
+import { keepPace } from "@/kit/status";
 import { store, useKit, useLoaded } from "@/kit/store";
 import { useColors } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
+store.subscribe(() => keepPace(store.get())); // before the screens' own, so they show the time left it works out
 store.load().then(() => {
   for (const start of [startDownloads, startMaps, startAdding])
     try {

@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 
-import { percent, statusLine } from "./status";
+import { keepPace, MAP, mapLine, percent, statusLine, timeLeft } from "./status";
+import type { State } from "./store";
 
 test("a book waits for Wi-Fi unless mobile data is allowed", () => {
   const item = { status: "queued" as const, received: 0, total: 0 };
@@ -20,4 +21,31 @@ test("downloading, checking, ready and stopped", () => {
   expect(statusLine({ status: "failed", received: 0, total: 0, error: "The phone is full." }, true, false)).toBe(
     "Stopped: The phone is full. Tap to try again.",
   );
+});
+
+test("time left: from a running average of the speed, once a download has gone on a few seconds", () => {
+  const state = (received: number): State => ({
+    welcomed: true,
+    cellular: false,
+    items: { a: { status: "downloading", received, total: 1e9 } },
+    mapDownload: { place: "p", status: "downloading", received, total: 2e9 },
+  });
+  keepPace(state(0), 0);
+  keepPace(state(5e6), 1000); // 5 MB a second
+  expect(timeLeft("a", 5e6, 1e9, 1000)).toBeUndefined(); // too soon to tell
+  keepPace(state(5e6), 1500); // half a second on: not counted
+  for (let s = 2; s <= 5; s++) keepPace(state(s * 5e6), s * 1000);
+  expect(timeLeft("a", 25e6, 1e9, 5000)).toBe("about 4 min left");
+  expect(timeLeft(MAP, 25e6, 2e9, 5000)).toBe("about 7 min left");
+  expect(statusLine({ status: "downloading", received: 25e6, total: 1e9 }, true, false, "about 4 min left")).toBe(
+    "25 MB of 1.0 GB · about 4 min left",
+  );
+  expect(mapLine({ place: "p", status: "downloading", received: 25e6, total: 2e9 }, "about 7 min left")).toBe(
+    "25 MB of 2.0 GB · about 7 min left",
+  );
+  // A pause (no Wi-Fi, the app away) measures afresh, as does a download that starts over
+  keepPace(state(30e6), 60_000);
+  expect(timeLeft("a", 30e6, 1e9, 60_000)).toBeUndefined();
+  keepPace({ welcomed: true, cellular: false, items: {} }, 61_000);
+  expect(timeLeft("a", 30e6, 1e9, 61_000)).toBeUndefined();
 });

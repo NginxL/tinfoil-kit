@@ -1,4 +1,4 @@
-# The hidden testing menu: what this build is, the Library's three looks, the first screen again with the books kept,
+# The hidden testing menu: what this build is, the first screen again with the books kept,
 # and Reset everything, which leaves the app as a fresh install has it; then Not now, and nothing downloads
 appId: com.tinfoilkit.app
 ---
@@ -9,27 +9,6 @@ appId: com.tinfoilkit.app
 - assertVisible: "Tinfoil Kit .*"
 - assertVisible: "From commit .*"
 - assertVisible: "Stand-ins at localhost:19100"
-# The Library's other two looks, from the first mock-up
-- tapOn:
-    id: "look-manual"
-    label: "The Library's look A: Manual pages"
-- tapOn:
-    text: "Library"
-    label: "Look A: the Library"
-- assertVisible: "Search everything offline"
-- takeScreenshot: look-a
-- tapOn: "Get more"
-- tapOn:
-    id: "look-night"
-    label: "The Library's look B: Night ink, dark first"
-- tapOn:
-    text: "Library"
-    label: "Look B: the Library, dark"
-- takeScreenshot: look-b
-- tapOn: "Get more"
-- tapOn:
-    id: "look-built"
-    label: "The Library's look C, as built"
 # Scrolled down, past the commit, which changes with each run
 - scrollUntilVisible:
     element:

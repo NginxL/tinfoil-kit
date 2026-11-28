@@ -12,7 +12,6 @@ export type Fakes = {
   ai?: AIState | "failing"; // the phone's AI, as it says it is; "failing": ready, but every answer fails
   full?: boolean; // the phone has hardly any room left
   failing?: boolean; // every download fails as it starts
-  look?: "manual" | "night"; // the Library in the first mock-up's direction A or B, to compare with C, as built
 };
 
 export const FULL = 2e8; // the room a full phone has left, in bytes

@@ -13,14 +13,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Group, Pill, Row } from "@/components/group";
+import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
+import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, WORLD } from "@/kit/maps";
 import { findPlaces, place, type Place } from "@/kit/places";
 import { type Box } from "@/kit/pmtiles";
-import { mapLine } from "@/kit/status";
+import { MAP, mapLine, timeLeft } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
-import { radius, space, useColors } from "@/theme";
+import { page, space, useColors } from "@/theme";
 
 export function MapScreen() {
   const { map, mapDownload } = useKit();
@@ -139,11 +140,14 @@ function Downloading({ d }: { d: MapDownload }) {
         icon={failed ? "failed" : "download"}
         accent
         title={place(d.place)?.name ?? d.place}
-        detail={mapLine(d)}
-        right={
-          d.status === "downloading" && d.total ? (
-            <Pill text={`${Math.floor((100 * d.received) / d.total)}%`} />
-          ) : undefined
+        detail={mapLine(d, timeLeft(MAP, d.received, d.total))}
+        below={
+          failed ? undefined : (
+            <Progress
+              value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
+              moving={!d.waiting && d.status !== "queued"}
+            />
+          )
         }
         onPress={failed ? () => store.getMap(d.place, d.from) : undefined}
       />
@@ -230,7 +234,7 @@ function Shown({
             accessibilityRole="button"
             accessibilityHint="Pick another place"
             onPress={onChange}
-            style={[styles.chip, { backgroundColor: c.cell }]}
+            style={[styles.chip, page(c), { backgroundColor: c.cell }]}
           >
             <Text style={[styles.chipText, { color: c.ink }]}>{name}</Text>
             <Icon name="down" color={c.accent} size={14} />
@@ -241,28 +245,28 @@ function Shown({
             accessibilityLabel="Show where I am"
             onPress={locate}
             hitSlop={space.s}
-            style={[styles.round, { backgroundColor: c.cell }]}
+            style={[styles.round, page(c), { backgroundColor: c.cell }]}
           >
             <Icon name="locate" color={c.accent} size={18} />
           </Pressable>
         </View>
         {me === "finding" ? (
-          <View style={[styles.note, { backgroundColor: c.cell }]}>
+          <View style={[styles.note, page(c), { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>Finding where you are</Text>
           </View>
         ) : null}
         {me === "outside" ? (
-          <Pressable onPress={onChange} style={[styles.note, { backgroundColor: c.cell }]}>
+          <Pressable onPress={onChange} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>You&apos;re outside {name}&apos;s map. Tap to pick another place.</Text>
           </Pressable>
         ) : null}
         {me === "off" ? (
-          <Pressable onPress={() => Linking.openSettings()} style={[styles.note, { backgroundColor: c.cell }]}>
+          <Pressable onPress={() => Linking.openSettings()} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>Location is off for Tinfoil Kit. Tap to turn it on in Settings.</Text>
           </Pressable>
         ) : null}
         {ok === false && !download ? (
-          <Pressable onPress={() => store.getMap(id)} style={[styles.note, { backgroundColor: c.cell }]}>
+          <Pressable onPress={() => store.getMap(id)} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>This map can&apos;t be shown. Tap to get it again.</Text>
           </Pressable>
         ) : null}
@@ -270,10 +274,11 @@ function Shown({
           <Pressable
             testID="map-download"
             onPress={download.status === "failed" ? () => store.getMap(download.place, download.from) : undefined}
-            style={[styles.note, { backgroundColor: c.cell }]}
+            style={[styles.note, page(c), { backgroundColor: c.cell }]}
           >
             <Text style={{ color: c.ink }}>
-              {place(download.place)?.name ?? download.place}: {mapLine(download)}
+              {place(download.place)?.name ?? download.place}:{" "}
+              {mapLine(download, timeLeft(MAP, download.received, download.total))}
             </Text>
           </Pressable>
         ) : null}
@@ -288,15 +293,14 @@ const styles = StyleSheet.create({
   headerButton: { fontSize: 17 },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  round: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
-    borderRadius: radius.pill,
     paddingHorizontal: space.l,
     paddingVertical: space.s,
   },
   chipText: { fontSize: 15, fontWeight: "600" },
-  note: { borderRadius: radius.cell, paddingHorizontal: space.l, paddingVertical: space.s },
+  note: { paddingHorizontal: space.l, paddingVertical: space.s },
 });
