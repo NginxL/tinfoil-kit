@@ -1224,6 +1224,7 @@ with sync_playwright() as p:
     edges = """(() => { const m = document.querySelector('#kd-map .kd-mcanvas').getBoundingClientRect();
       return [...document.querySelectorAll('#kd-map .kd-mlabel')].filter(l => { const r = l.getBoundingClientRect();
       return r.left < m.left || r.right > m.right; }).map(l => l.textContent); })()"""
+    until(demo, f"!{edges}.length")  # the map measures itself once it shows, a frame later, and moves its names in
     above = (
         demo.locator("#kd-map .kd-mcanvas").bounding_box()["y"] < demo.locator("#kd-map .kd-mside").bounding_box()["y"]
     )
@@ -1231,6 +1232,7 @@ with sync_playwright() as p:
     check("phone: the demo's map sits above its panel, with every name inside it", above and not off, str(off))
     demo.locator(".kd").screenshot(path=os.path.join(SHOTS, "site_demo_phone_map.png"))
     demo.set_viewport_size({"width": 320, "height": 640})
+    until(demo, f"!{edges}.length")
     width = demo.evaluate("document.documentElement.scrollWidth")
     check(
         "320px phone: the demo's map fits, with no sideways scroll",
