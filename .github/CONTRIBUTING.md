@@ -24,6 +24,16 @@ tests/check.sh            # the quick gate: builds the kit's program, then runs 
 
 A checkout's `kit/` is a kit too: `kit/kit` builds its program the first time, and its `downloads/` and `data/` are git-ignored. But a real `./kit sync` downloads hundreds of GB, so the tests use mocks of every download source instead. To work on the website: `cd site && npm ci --ignore-scripts && npm run dev`.
 
+### The phone app
+
+`mobile/` is an Expo app (React Native and TypeScript) with native code of its own, for downloads, sharing and reading books, so Expo Go can't run it. Its checks need only Node, and take seconds with no phone:
+
+```bash
+cd mobile && npm ci --ignore-scripts && npm run check   # types, lint and the app's tests
+```
+
+To run the app, build it with Xcode on a Mac (`npx expo run:ios`) or with Android Studio (`npx expo run:android`), or try a build from the newest run of the [phone app workflow](https://github.com/tudor-city-ventures/tinfoil-kit/actions/workflows/mobile.yml?query=branch%3Amain+is%3Asuccess): its page links an Android app, for a phone or an emulator, and an iPhone simulator app (downloading them needs a GitHub account). `npm run check:android` checks the Android code in about a minute, with Java 17. A pull request that changes the app gets the same run: both apps built, tested on an iPhone simulator and an Android emulator, and filmed. [AGENTS.md](../AGENTS.md#the-phone-app) says where everything is.
+
 ## Where things are
 
 The kit is `kit/`: its program is in `kit/tools/tinfoilkit/` (Go) and its page in `kit/tools/portal.html`, `kit/kit.json` lists what a kit downloads, and the double-click scripts (`SETUP.command` and the rest) sit at its top. `mac/` is the Mac app, `site/` the website, `mobile/` the phone app and `tests/` the tests. [AGENTS.md](../AGENTS.md#map) has the full map, and [docs/DESIGN.md](../docs/DESIGN.md) how it all works and why.
@@ -32,7 +42,8 @@ The kit is `kit/`: its program is in `kit/tools/tinfoilkit/` (Go) and its page i
 
 - **Library sources.** Suggest one with the feature form, with its exact name from `./kit search WORDS` and a screenshot of it. AGENTS.md has [the steps](../AGENTS.md#adding-or-replacing-a-library-source).
 - **Reports from real computers.** The tests run against mocks, so a bug report from a real Mac or PC, with the output, is the most useful thing you can send.
-- Issues labeled `good first issue`.
+- **Reports from real phones.** CI tries the phone app on a simulator and an emulator, which have no built-in AI, so trying it on your own phone covers what CI can't. The phone app's [`help wanted`](https://github.com/tudor-city-ventures/tinfoil-kit/labels/help%20wanted) issues say how.
+- Issues labeled [`good first issue`](https://github.com/tudor-city-ventures/tinfoil-kit/labels/good%20first%20issue).
 
 ## AI tools
 

@@ -1,0 +1,63 @@
+name: Something broke in the phone app
+description: A problem with Tinfoil Kit for iPhone or Android. For the kit on a computer, use "Something broke".
+title: "Phone app: "
+labels: [bug, needs-triage]
+body:
+  - type: checkboxes
+    id: first
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the open and closed issues, and this isn't one of them.
+          required: true
+        - label: I saw this happen myself, in the app. It isn't only something an AI tool or a scanner flagged.
+          required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: In Get more, tap This phone seven times to open the testing menu, and copy its first row. If it won't open, say where you got the app and when.
+      placeholder: Tinfoil Kit 0.1.0, from commit 1a2b3c4, on ios 26.1
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Its model and system version, or which simulator or emulator.
+      placeholder: Pixel 8, Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, one step per line, from opening the app.
+      placeholder: |
+        1. Opened a book in Library
+        2. Searched it for "water"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot or video
+      description: A screenshot or a short screen recording helps most. Drag it into this box. Issues are public, so leave out the code of your kit at home.
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI use
+      description: Did an AI tool write or find any of this?
+      options:
+        - "No"
+        - It helped me write this up, and I checked every detail
+        - It found the problem, and I reproduced it myself
+    validations:
+      required: true

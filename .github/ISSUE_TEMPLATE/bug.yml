@@ -1,5 +1,5 @@
 name: Something broke
-description: A problem with the kit on your computer. For the website or the guide, use "Mistake on the website or in the guide".
+description: A problem with the kit on your computer. The phone app, the website and the guide have their own forms.
 labels: [bug, needs-triage]
 body:
   - type: checkboxes

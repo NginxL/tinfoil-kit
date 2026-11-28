@@ -1,5 +1,5 @@
 name: New feature or change
-description: Something new the kit or the website should do, or a change to what it does, including a new book, map or AI model
+description: Something new the kit, the phone app or the website should do, or a change to what one does, including a new book, map or AI model
 labels: [feature, needs-triage]
 body:
   - type: markdown

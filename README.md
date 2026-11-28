@@ -12,6 +12,8 @@ Open the kit's folder, `TinfoilKit` (on your computer, or on the drive it's on),
 
 ![The Ask tab: a question about making water safe with bleach, the Ask the AI and Search buttons, the AI's answer with numbered citations, and the three library articles it came from](docs/ask.png)
 
+A phone app, for iPhone and Android, is on the way: see [Phone app](#phone-app).
+
 ## How it works
 
 The whole kit is one folder, with three inside: `app` (the kit's code, as released), `downloads` (everything it downloads) and `data` (your settings, notes and pins, and the kit's records). Beside them are a launcher for each kind of computer and `Read me first.txt`, which says what to open. A new version replaces `app` and leaves the other two as they are. Put the kit on an external drive to grab and go, or on your computer's own disk. While you're online, SETUP fills it. When the internet is down, Open Tinfoil Kit starts a few servers from it on your computer, and your browser talks to them. Nothing goes over the internet. Each is a file you double-click: `SETUP.command` and `Open Tinfoil Kit.command` on a Mac or Linux, `SETUP-Windows.bat` and `Open Tinfoil Kit for Windows.bat` on Windows.
@@ -150,6 +152,12 @@ Double-click `UNINSTALL.command` (`UNINSTALL-Windows.bat` on Windows) in the kit
 ## Home server
 
 Experimental for now. A computer that stays on (Linux, a Mac mini or a Windows PC) can serve the kit to every phone and laptop at home. `bash SETUP.command --home-server` (`.\SETUP-Windows.bat --home-server` on Windows) sets it up as usual, then shares it on the home network behind an access code and starts it with the computer (a systemd user service on Linux, from boot; a LaunchAgent on a Mac or the Startup folder on Windows, once you log in). Phones open the address it shows and type the code, scan its QR code, or open the link that Share with family, on the kit page, copies in a message to text them. Programs can use the code as an API key for the AI's OpenAI-compatible API: `Authorization: Bearer <code>` at `http://<server>:8000/ai/v1`. Details: [GUIDE.md](kit/GUIDE.md#a-home-server-advanced).
+
+## Phone app
+
+Not released yet. Tinfoil Kit for iPhone and Android (`mobile/`) puts the kit's books, a map of your area and Ask on a phone. It downloads them from the internet, the books in their smallest editions, or copies them from a kit at home behind its access code, and one phone can share them with another. Ask uses the AI built into the phone where there is one (Apple's on iPhone, Gemini Nano on Android) and Search where there isn't. It's free, with no account.
+
+To try it, open the newest run of the [phone app workflow](https://github.com/tudor-city-ventures/tinfoil-kit/actions/workflows/mobile.yml?query=branch%3Amain+is%3Asuccess), signed in to GitHub: its page links an Android app to install on a phone, and an iPhone simulator app for a Mac with Xcode. Report what breaks with the [phone app form](https://github.com/tudor-city-ventures/tinfoil-kit/issues/new?template=phone.yml). Help is welcome, most of all from people with real phones: [CONTRIBUTING](.github/CONTRIBUTING.md#the-phone-app) says how to start.
 
 ## Security
 
