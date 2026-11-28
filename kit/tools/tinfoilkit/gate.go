@@ -350,6 +350,22 @@ const shareHereOnly = `{"error": "Only the computer the kit runs on can change s
 
 var copyHereOnlyAnswer = `{"error": "` + copyHereOnly + `"}`
 
+const familyReadOnly = "Only the computer the kit runs on can change notes and pins. It can let family edit them, in Share with family."
+
+var familyReadOnlyAnswer = `{"error": "` + familyReadOnly + `"}`
+
+// familyData is where the notes, the pins and home are saved: what another device may only read, unless the computer
+// lets family edit (familyEdits).
+func familyData(path string) bool {
+	return path == "/notes" || path == "/places/home" || strings.HasPrefix(path, "/places/pins/")
+}
+
+// familyEdits says whether phones and laptops that come in through the gate may change the notes, the pins and home:
+// share_edits in the data folder's kit.json, read at each save, so a change counts at once.
+func familyEdits(data string) bool {
+	return strings.EqualFold(setting(filepath.Join(data, "kit.json"), "share_edits", "false"), "true")
+}
+
 var dropRequest = words("connection keep-alive proxy-authorization proxy-connection te trailer transfer-encoding " +
 	"upgrade host cookie authorization origin referer content-length expect " + viaGate)
 
@@ -722,6 +738,10 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.send(w, r, 403, "application/json", copyHereOnlyAnswer, false)
 		return
 	}
+	if name == "data" && r.Method != "GET" && r.Method != "HEAD" && familyData(cleanPath(to)) && !familyEdits(dataDir(g.kit)) {
+		g.send(w, r, 403, "application/json", familyReadOnlyAnswer, false)
+		return
+	}
 	g.proxy(w, r, name, to, name == "library" && upath == "/" && r.Method == "GET", code)
 }
 
@@ -822,8 +842,10 @@ func (g *gate) relay(w http.ResponseWriter, r *http.Request, resp *http.Response
 		}
 	}
 	if inject && resp.StatusCode == 200 && strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
-		// The kit page: tell it that it came through the gate, so it asks the gate for the AI and the map.
-		info := fmt.Sprintf(`{"address": %s, "code": %s}`, jsonString("http://"+g.publicHost(r)), jsonString(prettyCode(code)))
+		// The kit page: tell it that it came through the gate, so it asks the gate for the AI and the map, and
+		// whether it may change the notes and pins.
+		info := fmt.Sprintf(`{"address": %s, "code": %s, "edits": %t}`, jsonString("http://"+g.publicHost(r)),
+			jsonString(prettyCode(code)), familyEdits(dataDir(g.kit)))
 		tag := []byte("<script>window.KIT_GATE = " + strings.ReplaceAll(info, "</", `<\/`) + ";</script>")
 		data, err := io.ReadAll(resp.Body)
 		if err != nil {

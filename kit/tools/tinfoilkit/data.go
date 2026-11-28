@@ -323,6 +323,9 @@ func newNotesServer(data string, port, library int, logTo io.Writer) (*notesServ
 	}, nil
 }
 
+// data is the kit's data folder, where the notes and pins are.
+func (n *notesServer) data() string { return filepath.Dir(n.store.notes) }
+
 func (n *notesServer) serve() error {
 	srv := &http.Server{Handler: n, ErrorLog: n.log, ReadHeaderTimeout: time.Minute}
 	return srv.Serve(n.ln)
@@ -403,6 +406,9 @@ func (n *notesServer) answer(r *http.Request, path string) (int, any, error) {
 		}
 		v, err := do(body)
 		return 200, v, err
+	}
+	if !reading && familyData(path) && r.Header.Get(viaGate) != "" && !familyEdits(n.data()) { // (the gate refuses these itself, too)
+		return 0, nil, &turnedDown{403, familyReadOnly, nil}
 	}
 	switch {
 	case path == "/" && reading:
@@ -587,7 +593,7 @@ func (n *notesServer) share(here bool) map[string]any {
 	if port == 0 || a.Code == "" {
 		return off
 	}
-	s := map[string]any{"shared": true, "address": "", "code": prettyCode(a.Code)}
+	s := map[string]any{"shared": true, "address": "", "code": prettyCode(a.Code), "edits": familyEdits(dataDir(n.kit))}
 	if here && sh != nil {
 		s["canChange"] = true
 	}
@@ -601,13 +607,14 @@ func (n *notesServer) share(here bool) map[string]any {
 	return s
 }
 
-// setShare turns sharing on or off ({"on": true}), or gives the kit a new access code ({"newCode": true}), then
-// answers as GET /share does, with a note for the page if there's one.
+// setShare turns sharing on or off ({"on": true}), gives the kit a new access code ({"newCode": true}) or lets family
+// edit the notes and pins ({"edits": true}), then answers as GET /share does, with a note for the page if there's one.
 func (n *notesServer) setShare(b map[string]any) (map[string]any, error) {
 	on, hasOn := b["on"].(bool)
 	fresh, _ := b["newCode"].(bool)
-	if !hasOn && !fresh {
-		return nil, &turnedDown{400, `Send {"on": true} or {"on": false}, or {"newCode": true}.`, nil}
+	edits, hasEdits := b["edits"].(bool)
+	if !hasOn && !fresh && !hasEdits {
+		return nil, &turnedDown{400, `Send {"on": true} or {"on": false}, {"newCode": true} or {"edits": true}.`, nil}
 	}
 	sh := n.sharing.Load()
 	if sh == nil {
@@ -616,6 +623,11 @@ func (n *notesServer) setShare(b map[string]any) (map[string]any, error) {
 	}
 	if fresh {
 		if err := sh.newCode(); err != nil {
+			return nil, err
+		}
+	}
+	if hasEdits {
+		if err := saveSetting(n.kit, "share_edits", edits); err != nil {
 			return nil, err
 		}
 	}

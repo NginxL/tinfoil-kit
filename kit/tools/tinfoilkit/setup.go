@@ -1367,6 +1367,10 @@ func cmdShare(root string, a *cliArgs) {
 	if a.has("code") && !validCode(code) {
 		die("An access code needs 6 to 64 letters or digits.")
 	}
+	if a.has("edits") != (action == "edits") {
+		die(kitCmd("share edits on") + " lets family change the notes and pins, and " + kitCmd("share edits off") +
+			" lets them only read them.")
+	}
 	if action == "on" || action == "new-code" {
 		acc, _ := loadAccess(root, true)
 		if action == "new-code" || code != "" {
@@ -1380,6 +1384,14 @@ func cmdShare(root string, a *cliArgs) {
 		}
 	}
 	switch {
+	case action == "edits":
+		setSetting(root, "share_edits", a.str("edits") == "on")
+		if a.str("edits") == "on" {
+			log("Phones and laptops with the access code can change the notes and pins now.")
+		} else {
+			log("Phones and laptops with the access code can read the notes and pins, and only this computer changes them.")
+		}
+		return
 	case action == "off":
 		setSetting(root, "share_on_network", false)
 		log("Sharing is off: only this computer can open the kit.")
@@ -1424,6 +1436,11 @@ func cmdShare(root string, a *cliArgs) {
 	log(banner(root, port, a.flag("qr") || isTerminal(os.Stdout)))
 	if action == "" {
 		log("")
+		if familyEdits(dataDir(root)) {
+			log("Phones and laptops can change the notes and pins (" + kitCmd("share edits off") + " stops it).")
+		} else {
+			log("Phones and laptops can read the notes and pins; only this computer changes them (" + kitCmd("share edits on") + ").")
+		}
 		autostart(root, "status", os.Stdout)
 	}
 }

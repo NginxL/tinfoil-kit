@@ -21,10 +21,11 @@ In the kit's app folder (`.\kit.cmd` for `./kit` in PowerShell on Windows):
     ./kit share             # show them again
     ./kit share new-code    # a new code, which signs every device out (--code CODE picks it: 6 to 64 letters or digits)
     ./kit share off         # only this computer can open it again
+    ./kit share edits on    # let phones and laptops change the notes and pins too (off: they only read them)
     ./kit autostart on      # start it now, and whenever the computer starts
     ./kit autostart off     # stop it starting by itself
 
-On the computer the kit runs on, Share with family (under More on the kit page) does the same with buttons: Turn on sharing, New code, Turn off sharing. Either way the running kit starts or stops sharing at once, and it stays that way at the next start. Phones and laptops that come in with the code can't change it.
+On the computer the kit runs on, Share with family (under More on the kit page) does the same with buttons: Turn on sharing, New code, Turn off sharing, and a Let family edit notes and pins box. Either way the running kit starts or stops sharing at once, and it stays that way at the next start. Phones and laptops that come in with the code can't change it.
 
 `bash "Open Tinfoil Kit.command" --share` (`& ".\Open Tinfoil Kit for Windows.bat" --share` on Windows) shares it just this once.
 
@@ -38,7 +39,7 @@ On the computer the kit runs on, Share with family (under More on the kit page) 
 
 ## Good to know
 
-- Every device sees the same notes (Notes) and map pins, and can change them: anyone with the code can read them.
+- Every device sees the same notes (Notes) and map pins, and anyone with the code can read them. Only the computer the kit runs on can change them, until the person lets family edit (`./kit share edits on`).
 - It's plain HTTP inside the home network: share it on the person's own Wi-Fi or hotspot, never a public one.
 - Only devices with home network addresses get in, and each gets 10 wrong codes per 10 minutes. Anyone with the code, or a link from Share with family, gets in from the home network: `./kit share new-code` turns old links off and signs every device out.
 - The gate listens on port 8000 (`share_port` in data/kit.json). Every server behind it listens only on 127.0.0.1.

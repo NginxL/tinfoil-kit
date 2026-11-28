@@ -329,8 +329,12 @@ with sync_playwright() as p:
             invite,
         )
         check(
-            "shared: this computer's page can change the code or turn sharing off",
-            host.is_visible("#newCodeBtn") and host.is_visible("#shareOffBtn") and host.is_hidden("#shareOnBtn"),
+            "shared: this computer's page can change the code, turn sharing off, or let family edit notes and pins",
+            host.is_visible("#newCodeBtn")
+            and host.is_visible("#shareOffBtn")
+            and host.is_hidden("#shareOnBtn")
+            and host.is_visible("#shareEdits")
+            and not host.is_checked("#shareEdits"),
         )
         host.wait_for_function("document.getElementById('shareQr').naturalWidth > 0", timeout=10000)
         host.screenshot(path=os.path.join(SHOTS, "shot_share_invite.png"))
@@ -370,7 +374,10 @@ with sync_playwright() as p:
         open_tab(p3, "notes")
         p3.wait_for_function(f"document.getElementById('notesText').value === {json.dumps(NOTES)}", timeout=10000)
         check(
-            "shared: a phone has the same notes, through the gate", "saved in the kit" in p3.inner_text("#notesWhere")
+            "shared: a phone reads the same notes, through the gate, and can't change them",
+            p3.evaluate("document.getElementById('notesText').readOnly")
+            and "Only the computer the kit runs on can change" in p3.inner_text("#notesWhere"),
+            p3.inner_text("#notesWhere"),
         )
         open_tab(p3, "share")
         check(

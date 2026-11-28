@@ -750,7 +750,8 @@
         background: var(--panel);
       }
       #copy input[type="radio"],
-      #copy input[type="checkbox"] {
+      #copy input[type="checkbox"],
+      #share input[type="checkbox"] {
         flex: none;
         width: 20px;
         height: 20px;
@@ -789,14 +790,16 @@
       .copy-parts .copy-check {
         margin: 0;
       }
-      .copy-check {
+      .copy-check,
+      .share-check {
         display: flex;
         align-items: flex-start;
         gap: 10px;
         margin: 10px 0;
         cursor: pointer;
       }
-      .copy-check > span {
+      .copy-check > span,
+      .share-check > span {
         flex: 1;
       }
       .copy-meter {
@@ -1524,7 +1527,8 @@
             <h2>Pins</h2>
             <ul id="pinList"></ul>
             <p class="note">
-              Click the map to see its coordinates or pin a place, like where the family meets.
+              Click the map to see its coordinates.
+              <span id="pinHint">Pin a place there, like where the family meets.</span>
               <span id="pinsWhere"></span>
             </p>
             <p class="note" id="mapStatus"></p>
@@ -1583,6 +1587,10 @@
           <p class="note">
             A new code turns old links off and signs every device out. Turned off, the kit is on this computer only.
           </p>
+          <label class="share-check">
+            <input id="shareEdits" type="checkbox" />
+            <span>Let family edit notes and pins. Otherwise they can only read them.</span>
+          </label>
         </div>
         <p id="shareNotHere" class="note" hidden>
           Only the computer the kit runs on can turn sharing off or change the code.
@@ -3198,6 +3206,8 @@
           // Set by the kit's gate when the page comes through it, sharing the kit on the home network. Then
           // the AI and the map servers are paths on this same address, behind the access code.
           var GATE = window.KIT_GATE || null;
+          // Another device reads the notes, pins and home, and changes them only once the computer lets family edit
+          var mayEdit = !GATE || Boolean(GATE.edits);
           if (!GATE && location.hostname === "localhost") {
             // the AI only accepts requests from 127.0.0.1
             location.replace(location.href.replace("//localhost", "//127.0.0.1"));
@@ -3648,6 +3658,7 @@
             $("shareControls").hidden = !shared || !(s && s.canChange) || Boolean(GATE);
             $("shareNotHere").hidden = !GATE;
             $("shareSay").textContent = (s && s.note) || "";
+            $("shareEdits").checked = Boolean(s && s.edits);
             if (!on) return;
             $("shareAddr").textContent = s.address;
             $("shareCode").textContent = s.code;
@@ -3675,9 +3686,14 @@
                   if (body.newCode)
                     $("shareSay").textContent =
                       "New code made. Text the new message to everyone who should get back in.";
+                  if ("edits" in body)
+                    $("shareSay").textContent = body.edits
+                      ? "Family can edit notes and pins now."
+                      : "Only this computer can change notes and pins now.";
                   if ($(then).offsetParent) $(then).focus(); // where the next step is, the button pressed being gone
                 },
                 function (e) {
+                  if ("edits" in body) $("shareEdits").checked = !body.edits;
                   $("shareSay").textContent = e.status
                     ? e.message
                     : "The kit didn't answer. Close its window and open it again.";
@@ -3695,6 +3711,9 @@
             $(a[0]).addEventListener("click", function () {
               setShare(a[1], a[2]);
             });
+          });
+          $("shareEdits").addEventListener("change", function () {
+            setShare({ edits: $("shareEdits").checked }, "shareEdits");
           });
           // The status panel and More: one open at a time, and a click elsewhere or Escape closes it
           var pops = [
@@ -4129,7 +4148,14 @@
           function notesSay(msg) {
             if ($("notesStatus").textContent !== msg) $("notesStatus").textContent = msg;
           }
+          if (!mayEdit) {
+            notesBox.readOnly = true;
+            notesBox.removeAttribute("placeholder");
+          }
           function notesWhere(why) {
+            if (!mayEdit)
+              return ($("notesWhere").textContent =
+                "Only the computer the kit runs on can change these notes. It can let family edit them, in Share with family.");
             $("notesWhere").textContent = notes.up
               ? "They're saved in the kit's data folder, as notes.txt, which updates never touch."
               : "They're saved in this browser for now" +
@@ -4138,6 +4164,7 @@
           }
           function typedNotes() {
             // what was typed while the kit couldn't keep the notes: the text, and the version it began from
+            if (!mayEdit) return null;
             var n = fromBrowser("notes");
             return n && typeof n.text === "string" ? n : null;
           }
@@ -4177,6 +4204,7 @@
           }
           async function saveNotes() {
             clearTimeout(notes.timer);
+            if (!mayEdit) return;
             if (notes.busy) return (notes.again = true);
             if (!$("notesConflict").hidden) return;
             var text = notesBox.value;
@@ -4250,12 +4278,14 @@
           var placesUp = false,
             homeSaved = null;
           function placesWhere(why) {
+            if (!mayEdit)
+              return ($("pinsWhere").textContent = "Only the computer the kit runs on can change pins and home.");
             $("pinsWhere").textContent = placesUp
               ? "Pins and home are saved in the kit."
               : "Pins and home are saved in this browser for now" + (why ? " (" + why + ")" : "") + ".";
           }
           function browserPins() {
-            var a = fromBrowser("pins");
+            var a = mayEdit && fromBrowser("pins");
             return Array.isArray(a)
               ? a.filter(function (p) {
                   return p && p.id && p.name && isFinite(p.lat) && isFinite(p.lon);
@@ -4299,7 +4329,7 @@
               });
               for (var i = 0; i < mine.length; i++)
                 got = await dataApi("PUT", "/places/pins/" + encodeURIComponent(mine[i].id), pinBody(mine[i]));
-              var h = fromBrowser("home");
+              var h = mayEdit && fromBrowser("home");
               if (h && !got.home && isFinite(h.lat) && isFinite(h.lon))
                 got = await dataApi("PUT", "/places/home", homeBody(h));
               forget("pins");
@@ -4614,7 +4644,10 @@
               .join("");
           }
           function btns(list) {
-            return '<div class="popup-btns">' + buttons(list) + "</div>";
+            var shown = list.filter(function (b) {
+              return mayEdit || ["pin", "home", "edit", "del"].indexOf(b[0]) < 0; // what changes pins and home
+            });
+            return '<div class="popup-btns">' + buttons(shown) + "</div>";
           }
           function popupEl(html) {
             var el = document.createElement("div");
@@ -5360,6 +5393,7 @@
               if (ev.key === "Enter") runDirections();
             });
             $("dirGo").addEventListener("click", runDirections);
+            $("setHome").hidden = $("pinHint").hidden = !mayEdit;
             $("setHome").addEventListener("click", function (ev) {
               ev.preventDefault();
               if (!map) return;

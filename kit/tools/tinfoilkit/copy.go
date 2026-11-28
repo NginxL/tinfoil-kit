@@ -1284,8 +1284,10 @@ func copyData(root string, cfg *obj, work string, ch *copyChoice, c *copier, d *
 			set = append(set, [2]any{k, nil})
 		}
 	}
-	if truthy(cfg.child("settings").get("share_on_network")) { // someone else's home network
-		set = append(set, [2]any{"share_on_network", false})
+	for _, k := range []string{"share_on_network", "share_edits"} { // someone else's home network, and family
+		if truthy(cfg.child("settings").get(k)) {
+			set = append(set, [2]any{k, false})
+		}
 	}
 	if def := pyStr(cfg.child("settings").get("default_model")); len(models) > 0 && !contains(models, def) {
 		set = append(set, [2]any{"default_model", models[0]})

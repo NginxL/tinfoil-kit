@@ -151,8 +151,8 @@ func TestShareDetails(t *testing.T) {
 	s := n.share(true)
 	qr, _ := s["qr"].(string)
 	if s["shared"] != true || s["address"] != fmt.Sprintf("http://192.168.1.20:%d", port) || s["code"] != "4821 7736" ||
-		!strings.HasPrefix(qr, "<svg") {
-		t.Errorf("the gate running: its address on the home network, the code and the QR code: %v", s)
+		!strings.HasPrefix(qr, "<svg") || s["edits"] != false {
+		t.Errorf("the gate running: its address on the home network, the code, the QR code, and family can't edit: %v", s)
 	}
 	g := &gate{port: 8000}
 	for host, want := range map[string]string{

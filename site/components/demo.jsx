@@ -1302,6 +1302,7 @@ const QR_PATH = SHARE.qr
   .join("");
 
 function SharePanel({ shared, setShared, say }) {
+  const [edits, setEdits] = useState(false);
   const next = useRef(""); // the button to focus once the page changes, as the one pressed is gone
   useEffect(() => {
     if (next.current) document.getElementById(next.current).focus();
@@ -1369,6 +1370,21 @@ function SharePanel({ shared, setShared, say }) {
           <p className="kd-note kd-tight">
             A new code turns old links off and signs every device out. Turned off, the kit is on this computer only.
           </p>
+          <label className="kd-check">
+            <input
+              type="checkbox"
+              checked={edits}
+              onChange={(e) => {
+                setEdits(e.target.checked);
+                say(
+                  e.target.checked
+                    ? "Family can edit notes and pins now."
+                    : "Only this computer can change notes and pins now.",
+                );
+              }}
+            />
+            <span>Let family edit notes and pins. Otherwise they can only read them.</span>
+          </label>
         </>
       ) : (
         <>

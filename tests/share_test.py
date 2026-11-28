@@ -236,11 +236,11 @@ try:
     gate_info = data.split(b"window.KIT_GATE = ")[1].split(b";</script>")[0] if b"KIT_GATE" in data else b"{}"
     info = json.loads(gate_info)
     check(
-        "gate: the kit page comes through, told it's shared, with the address and the code",
+        "gate: the kit page comes through, told it's shared, with the address, the code, and that it can't edit",
         r.status == 200
         and data.startswith(b"<!doctype html><html><head><script>window.KIT_GATE")
         and b"the kit page" in data
-        and info == {"address": f"http://192.168.1.20:{gport}", "code": "4821 7736"},
+        and info == {"address": f"http://192.168.1.20:{gport}", "code": "4821 7736", "edits": False},
         data[:120],
     )
     up = Upstream.seen[-1][3] if Upstream.seen else {}
@@ -346,15 +346,39 @@ try:
     check("gate: a server that isn't up yet says so", r.status == 502 and b"isn't running yet" in data)
     (kit / "data" / "notes.txt").unlink(missing_ok=True)
     phone = {**signed, "Content-Type": "application/json", "Origin": f"http://192.168.1.20:{gport}"}
-    r, data, _ = req("PUT", "/data/notes", json.dumps({"text": "Written on a phone", "version": ""}).encode(), phone)
-    r2, data2, _ = req("GET", "/data/places", headers=signed)
+    note = json.dumps({"text": "Written on a phone", "version": ""}).encode()
+    pin = json.dumps({"name": "Meeting place", "lat": 40.7, "lon": -74}).encode()
+    r, data, _ = req("PUT", "/data/notes", note, phone)
+    r2, data2, _ = req("PUT", "/data/places/pins/meet", pin, phone)
+    r3, data3, _ = req("DELETE", "/data/places/pins/meet", headers=phone)
+    r4, data4, _ = req("GET", "/data/places", headers=signed)
     check(
-        "gate: /data/ keeps a phone's notes and pins in the kit's data folder",
-        r.status == 200
-        and (kit / "data" / "notes.txt").read_text(encoding="utf-8") == "Written on a phone"
-        and json.loads(data2) == {"home": None, "pins": []},
-        f"{r.status} {data} {data2}",
+        "gate: a phone reads the notes and pins, and can't change them",
+        [r.status, r2.status, r3.status, r4.status] == [403, 403, 403, 200]
+        and b"let family edit" in data
+        and not (kit / "data" / "notes.txt").exists()
+        and json.loads(data4) == {"home": None, "pins": []},
+        f"{r.status} {data} {r2.status} {r3.status} {data4}",
     )
+    c = http.client.HTTPConnection("127.0.0.1", nport, timeout=20)
+    c.request("PUT", "/notes", note, {"Content-Type": "application/json", "tinfoilkit-gate": "1"})
+    r = c.getresponse()
+    check("gate: ...and the notes server turns away a save the gate passed on, too", r.status == 403, str(r.status))
+    c.close()
+    (kit / "data" / "kit.json").write_text('{"settings": {"share_edits": true}}')
+    r, data, _ = req("PUT", "/data/notes", note, phone)
+    r2, data2, _ = req("PUT", "/data/places/pins/meet", pin, phone)
+    r3, data3, _ = req("GET", "/", headers=signed)
+    check(
+        "gate: once the computer lets family edit, /data/ keeps a phone's notes and pins in the kit's data folder",
+        r.status == 200
+        and r2.status == 200
+        and (kit / "data" / "notes.txt").read_text(encoding="utf-8") == "Written on a phone"
+        and [p["name"] for p in json.loads(data2)["pins"]] == ["Meeting place"]
+        and b'"edits": true' in data3,
+        f"{r.status} {data} {r2.status} {data2}",
+    )
+    (kit / "data" / "kit.json").unlink()
     r, data, _ = req("GET", "/data/notes")
     check("gate: and only with the access code", r.status == 401, str(r.status))
     r, data, _ = req("GET", "/_kit/qr.svg", headers=signed)
@@ -488,6 +512,22 @@ try:
     )
     rc, out = kit_cmd("share", "on", "--code", "123")
     check("./kit share: refuses a code that's too short", rc != 0 and "6 to 64" in out)
+    before = mine.read_text()
+    rc, out = kit_cmd("share", "edits", "on")
+    changed = [(a, b) for a, b in zip(before.splitlines(), mine.read_text().splitlines()) if a != b]
+    check(
+        "./kit share edits on: family may change the notes and pins, and nothing else in kit.json changes",
+        rc == 0 and changed == [('    "share_edits": false,', '    "share_edits": true,')] and "can change" in out,
+        f"{changed} {out}",
+    )
+    rc, out = kit_cmd("share")
+    check("./kit share: says family can change the notes and pins", "can change the notes and pins" in out, out)
+    rc, out = kit_cmd("share", "edits")
+    check("./kit share edits: asks for on or off", rc != 0 and "share edits on" in out, out)
+    rc, out = kit_cmd("share", "edits", "off")
+    check(
+        "./kit share edits off", rc == 0 and '"share_edits": false' in mine.read_text() and "only this computer" in out
+    )
     rc, out = kit_cmd("share", "off")
     check("./kit share off", rc == 0 and '"share_on_network": false' in mine.read_text())
 
@@ -685,6 +725,28 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
     )
     r5, _, _ = req("GET", "/data/notes", headers=signed_in)
     check("launcher: devices signed in before stay signed in", r5.status == 200, str(r5.status))
+
+    def phone_saves():
+        body = json.dumps({"text": "From a phone", "version": ""}).encode()
+        return req("PUT", "/data/notes", body, {**signed_in, "Content-Type": "application/json"})[0].status
+
+    before = phone_saves()
+    status, answer = put_share({"edits": True})
+    check(
+        "launcher: Let family edit notes and pins: a phone saves notes once it's ticked, not before",
+        before == 403
+        and status == 200
+        and answer.get("edits") is True
+        and json.loads(mine.read_text())["settings"]["share_edits"] is True
+        and phone_saves() == 200,
+        f"{before} {status} {answer}",
+    )
+    status, answer = put_share({"edits": False})
+    check(
+        "launcher: ...and not once it's unticked",
+        status == 200 and answer.get("edits") is False and phone_saves() == 403,
+        f"{status} {answer}",
+    )
     status, answer = put_share({"newCode": True})
     code = json.loads((k2 / "data" / ".kit" / "share.json").read_text())["code"]
     r6, _, _ = req("GET", "/data/notes", headers=signed_in)
