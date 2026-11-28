@@ -8,8 +8,10 @@ import { Group, Pill, Row } from "@/components/group";
 import { catalog } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
+import { useFakes } from "@/kit/qa";
 import { percent, statusLine } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
+import { ManualLibrary, NightLibrary, type Shelf } from "@/screens/looks";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -63,6 +65,20 @@ export function Library() {
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const getting = mine.filter(([, it]) => it.status !== "ready");
   const ready = mine.filter(([, it]) => it.status === "ready");
+  const look = useFakes().look;
+
+  if (look) {
+    const shelf: Shelf = {
+      getting,
+      ready,
+      title: (id) => byId.get(id)!.title,
+      line: (it) => statusLine(it, onWifi, cellular),
+      open: (id) => router.push({ pathname: "/book/[id]", params: { id } }),
+      retry: (id) => store.retry(id),
+      hold: offer,
+    };
+    return look === "manual" ? <ManualLibrary {...shelf} /> : <NightLibrary {...shelf} />;
+  }
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">

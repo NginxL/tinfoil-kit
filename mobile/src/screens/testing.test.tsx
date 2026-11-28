@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
-import { Alert } from "react-native";
+import { Alert, Appearance } from "react-native";
 
 import { catalog } from "@/kit/catalog";
 import { fake, faked, tapper } from "@/kit/qa";
@@ -38,7 +38,7 @@ const [one, two] = catalog;
 
 afterEach(async () => {
   mockRemoved.length = mockEmptied.length = 0;
-  fake({ ai: undefined, full: false, failing: false });
+  fake({ ai: undefined, full: false, failing: false, look: undefined });
   await act(async () => store.startOver(false));
   jest.restoreAllMocks();
 });
@@ -72,6 +72,21 @@ test("it says what the build is, and pretends what the menu says", async () => {
   expect(faked().full).toBe(true);
   await user.press(screen.getByText("As it is"));
   expect(faked().ai).toBeUndefined();
+});
+
+test("it picks the Library's look; B, dark first, turns the app dark until another is picked", async () => {
+  const scheme = jest.spyOn(Appearance, "setColorScheme").mockImplementation(() => {});
+  await render(<Testing />);
+  const user = userEvent.setup();
+  await user.press(screen.getByTestId("look-manual"));
+  expect(faked().look).toBe("manual");
+  expect(scheme).toHaveBeenLastCalledWith("unspecified");
+  await user.press(screen.getByTestId("look-night"));
+  expect(faked().look).toBe("night");
+  expect(scheme).toHaveBeenLastCalledWith("dark");
+  await user.press(screen.getByTestId("look-built"));
+  expect(faked().look).toBeUndefined();
+  expect(scheme).toHaveBeenLastCalledWith("unspecified");
 });
 
 test("reset everything, once you say so, leaves the phone as a fresh install has it", async () => {

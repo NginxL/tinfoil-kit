@@ -194,6 +194,22 @@ appId: com.tinfoilkit.app
     repeat: 7
     delay: 150
     label: "The testing menu: seven taps on This phone"
+# The Library's other two looks, from the first mock-up, picked in the menu
+- tapOn:
+    id: "look-manual"
+    label: "The Library's look A: Manual pages"
+- tapOn: "Library"
+- takeScreenshot: 15-look-a
+- tapOn: "Get more"
+- tapOn:
+    id: "look-night"
+    label: "The Library's look B: Night ink, dark first"
+- tapOn: "Library"
+- takeScreenshot: 16-look-b
+- tapOn: "Get more"
+- tapOn:
+    id: "look-built"
+    label: "The Library's look C, as built"
 - scrollUntilVisible:
     element:
       id: "reset-all"

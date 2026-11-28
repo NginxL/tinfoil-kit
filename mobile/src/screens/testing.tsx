@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import { Directory, Paths } from "expo-file-system";
 import { Stack } from "expo-router";
-import { Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "react-native";
+import { Alert, Appearance, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "react-native";
 
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
@@ -20,6 +20,19 @@ const AI: [Fakes["ai"], string][] = [
   ["downloading", "Downloading"],
   ["none", "None on this phone"],
 ];
+
+// The first mock-up's three directions for the Library, to pick one on a phone
+const LOOKS: [Fakes["look"], string, string][] = [
+  ["manual", "A. Manual pages", "Paper, ink outlines, hard shadows, orange labels"],
+  ["night", "B. Night ink", "Dark first, one big orange block for what's downloading"],
+  [undefined, "C. Native, inked", "Grouped lists on paper, orange the only accent: as built"],
+];
+
+// B is dark first: the whole app turns dark with it, and back to the phone's own setting after
+function pickLook(look: Fakes["look"]) {
+  fake({ look });
+  Appearance.setColorScheme(look === "night" ? "dark" : "unspecified");
+}
 
 const stand = process.env.EXPO_PUBLIC_KIWIX_CATALOG;
 
@@ -81,6 +94,18 @@ export function Testing() {
           title="Downloads from"
           detail={stand ? `Stand-ins at ${new URL(stand).host}` : "The internet: Kiwix, Protomaps and kits"}
         />
+      </Group>
+      <Group label="The Library's look" footer="Only the Library changes, and B turns the whole app dark.">
+        {LOOKS.map(([value, title, detail]) => (
+          <Row
+            key={title}
+            testID={`look-${value ?? "built"}`}
+            title={title}
+            detail={detail}
+            right={fakes.look === value ? <Icon name="ready" color={c.accent} /> : undefined}
+            onPress={() => pickLook(value)}
+          />
+        ))}
       </Group>
       <Group
         label="The phone's AI"

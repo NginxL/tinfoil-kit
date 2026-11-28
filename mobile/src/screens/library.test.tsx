@@ -3,6 +3,7 @@ import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
 
 import { starter } from "@/kit/catalog";
+import { fake } from "@/kit/qa";
 import { store } from "@/kit/store";
 
 import { Library } from "./library";
@@ -68,4 +69,39 @@ test("on a phone's hotspot, which expo-network calls Wi-Fi, a book says it waits
   mockMetered = true;
   await rerender(<Library />);
   expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 400 MB")).toBeOnTheScreen();
+});
+
+test("the testing menu's other looks show the same books, and keep tap and touch and hold", async () => {
+  const [a, b] = starter;
+  await act(async () => {
+    store.queue(a.id);
+    store.update(a.id, { status: "ready", file: "a.zim", received: 5e8, total: 5e8 });
+    store.queue(b.id);
+    store.update(b.id, { status: "downloading", received: 1e8, total: 4e8 });
+  });
+  mockMetered = false;
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const user = userEvent.setup();
+
+  await act(async () => fake({ look: "manual" }));
+  const { rerender } = await render(<Library />);
+  expect(screen.getByText("Search everything offline")).toBeOnTheScreen();
+  expect(screen.getByText("Downloading")).toBeOnTheScreen();
+  expect(screen.getByText("100 MB of 400 MB")).toBeOnTheScreen();
+  expect(screen.getByText("Ready · 500 MB")).toBeOnTheScreen();
+  await user.longPress(screen.getByTestId(`ready-${a.id}`));
+  expect(alert.mock.calls.at(-1)![0]).toBe(a.title);
+
+  await act(async () => fake({ look: "night" }));
+  await rerender(<Library />);
+  expect(screen.getByTestId("night-now")).toHaveTextContent(`Downloading${b.title}100 MB of 400 MB`);
+  expect(screen.getByTestId(`getting-${b.id}`)).toHaveTextContent(`${b.title}25%`);
+  expect(screen.getByTestId(`ready-${a.id}`)).toHaveTextContent(`${a.title}Ready`);
+  await user.longPress(screen.getByTestId(`getting-${b.id}`));
+  expect(alert.mock.calls.at(-1)![0]).toBe(`Stop downloading ${b.title}?`);
+
+  await act(async () => fake({ look: undefined }));
+  await rerender(<Library />);
+  expect(screen.queryByText("Search everything offline")).toBeNull();
+  expect(screen.getByText("On this phone")).toBeOnTheScreen();
 });
