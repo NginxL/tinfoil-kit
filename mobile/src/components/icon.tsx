@@ -69,6 +69,11 @@ export const icons = {
   gas: { ios: "fuelpump.fill", android: "local_gas_station", web: "local_gas_station" },
   grocery: { ios: "cart.fill", android: "local_grocery_store", web: "local_grocery_store" },
   hardware: { ios: "hammer.fill", android: "hardware", web: "hardware" },
+  // The needs a disaster brings, which the downloads are sorted by
+  power: { ios: "bolt.fill", android: "bolt", web: "bolt" },
+  wrench: { ios: "wrench.and.screwdriver.fill", android: "build", web: "build" },
+  radio: { ios: "radio.fill", android: "radio", web: "radio" },
+  school: { ios: "graduationcap.fill", android: "school", web: "school" },
   // A route's turns
   depart: { ios: "location.north.fill", android: "navigation", web: "navigation" },
   straight: { ios: "arrow.up", android: "straight", web: "straight" },

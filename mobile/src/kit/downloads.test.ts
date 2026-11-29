@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 import type { BookOptions, BookState } from "../../modules/kit-files";
 
-import { catalog } from "./catalog";
+import { catalog, lookFor } from "./catalog";
 import { createDownloads, type Phone } from "./downloads";
 import { fake } from "./qa";
 import { createStore } from "./store";
 
 const [a, b, c] = catalog;
 const SUM = "ab".repeat(32);
-const zim = (id: string) => `${catalog.find((x) => x.id === id)!.editions[0]}_2026-10.zim`;
+const zim = (id: string) => `${lookFor(catalog.find((x) => x.id === id)!)[0]}_2026-10.zim`;
 
 // The phone's downloader and its records: what it has is what books() lists, until stopped or forgotten.
 function fakePhone() {
@@ -98,7 +98,7 @@ test("a book downloads over Wi-Fi only, then the phone checks it and puts it on 
   expect(o).toMatchObject({
     book: a.id,
     title: a.title,
-    url: `https://k/${a.editions[0]}.zim`,
+    url: `https://k/${lookFor(a)[0]}.zim`,
     incoming: `/docs/library/incoming/${zim(a.id)}`,
     path: `/docs/library/${zim(a.id)}`,
     sha256: SUM,

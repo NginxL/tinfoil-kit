@@ -16,6 +16,7 @@ export type Item = {
   sha256?: string; // what it adds up to: what Kiwix says, or for a copy, what the phone worked out as it came
   task?: string; // the phone's download of it
   error?: string;
+  edition?: string; // Kiwix's name for the size picked on the book's page, when it isn't the one the phone gets
   from?: KitFile; // copied from the kit at home, not downloaded from Kiwix
   // A copy, from a file, another phone or the kit at home, not checked yet against what Kiwix publishes, or checked and
   // not the same. Once it is, it's as good as a download.
@@ -45,6 +46,8 @@ export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend";
 export type State = {
   welcomed: boolean; // past the first slides
   noTryIt?: boolean; // the try-it card put away with Not now
+  // The download guide: opens by itself once the first slides are done, then is put off till later, or done with
+  guide?: "open" | "later" | "done";
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
   quiet?: boolean; // directions show each turn without saying it
   items: Record<string, Item>;
@@ -100,14 +103,25 @@ export function createStore(storage: Storage) {
     welcome(ids: string[]) {
       const items = { ...state.items };
       for (const id of ids) items[id] ??= { status: "queued", received: 0, total: 0 };
-      set({ ...state, welcomed: true, items });
+      set({ ...state, welcomed: true, items, guide: state.guide ?? "open" });
+    },
+    setGuide(guide: "later" | "done") {
+      set({ ...state, guide });
     },
     skipTryIt() {
       set({ ...state, noTryIt: true });
     },
-    queue(id: string) {
+    queue(id: string, edition?: string) {
       if (state.items[id]) return;
-      set({ ...state, items: { ...state.items, [id]: { status: "queued", received: 0, total: 0 } } });
+      const item: Item = { status: "queued", received: 0, total: 0, ...(edition && { edition }) };
+      set({ ...state, items: { ...state.items, [id]: item } });
+    },
+    // Several books at once, such as the guide's: each in the size picked for it, if one was
+    queueAll(ids: string[], picked: Record<string, string> = {}) {
+      const items = { ...state.items };
+      for (const id of ids)
+        items[id] ??= { status: "queued", received: 0, total: 0, ...(picked[id] && { edition: picked[id] }) };
+      set({ ...state, items });
     },
     // A copy of a book that's on the phone already, such as one added from a file
     added(id: string, file: string, bytes: number, sha256?: string) {
@@ -207,7 +221,7 @@ export function createStore(storage: Storage) {
     // The testing menu's: the first slides and the try-it card again, keeping what's on the phone, or all as a fresh
     // install has it
     startOver(keep: boolean) {
-      set(keep ? { ...state, welcomed: false, noTryIt: undefined } : initial);
+      set(keep ? { ...state, welcomed: false, noTryIt: undefined, guide: undefined } : initial);
     },
   };
 }

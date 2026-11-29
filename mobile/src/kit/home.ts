@@ -14,7 +14,7 @@ import { Platform } from "react-native";
 
 import { kitRequest } from "../../modules/kit-files";
 
-import { catalog, editions } from "./catalog";
+import { catalog } from "./catalog";
 import { places, type Place } from "./places";
 import type { Box } from "./pmtiles";
 import { faked } from "./qa";
@@ -218,7 +218,7 @@ function refused(kit: Pick<HomeKit, "phone" | "key">, answer: Answer): KitError 
     : new KitError("tries", "Too many tries. Wait a few minutes, then try again.");
 }
 
-const byEdition = new Map(catalog.flatMap((b) => editions(b.id).map((e) => [e, b.id] as const)));
+const byEdition = new Map(catalog.flatMap((b) => b.editions.map((e) => [e, b.id] as const)));
 
 // Which of the phone's books a kit's book is: the same one, or another edition of it (the kit may have Wikipedia with
 // pictures, the phone's own is the smallest). Undefined for a book this version of the app doesn't know.

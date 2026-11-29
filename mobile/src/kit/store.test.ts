@@ -34,6 +34,7 @@ test("the first screen queues the try-it kit, and every change is saved", async 
   await again.load();
   expect(again.get()).toEqual({
     welcomed: true,
+    guide: "open", // the download guide opens next
     cellular: true,
     items: { a: { status: "ready", received: 10, total: 10 } },
   });
@@ -74,4 +75,20 @@ test("a new place's map brings its directions, and stopping it stops them; the s
   expect(s.get().roadsDownload).toMatchObject({ place: "a" });
   s.getMap("b"); // another place: its directions, in place of these
   expect(s.get().roadsDownload).toMatchObject({ place: "b" });
+});
+
+test("the guide's books come in one go, each in the size picked, keeping any already there", async () => {
+  const s = createStore(memory());
+  await s.load();
+  s.queue("a");
+  s.update("a", { status: "ready" });
+  s.queueAll(["a", "b", "c"], { b: "b_maxi" });
+  expect(s.get().items).toEqual({
+    a: { status: "ready", received: 0, total: 0 },
+    b: { status: "queued", received: 0, total: 0, edition: "b_maxi" },
+    c: { status: "queued", received: 0, total: 0 },
+  });
+  s.setGuide("done");
+  s.startOver(true);
+  expect(s.get().guide).toBeUndefined();
 });

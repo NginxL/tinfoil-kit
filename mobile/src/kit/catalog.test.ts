@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { buildCatalog, bytesOf, catalog, editions, starter } from "./catalog";
+import { book, buildCatalog, bytesIn, bytesOf, catalog, editions, lookFor, starter } from "./catalog";
 
 test("a phone looks for the smallest edition first", () => {
   expect(editions("wikipedia_en_all_maxi")).toEqual([
@@ -32,4 +32,24 @@ test("the real catalog has the try-it books and no AI models", () => {
   expect(starter.map((b) => b.id)).toContain("zimgit-water_en");
   expect(bytesOf(starter)).toBeGreaterThan(1e8);
   expect(bytesOf(starter)).toBeLessThan(3e9);
+});
+
+test("Wikipedia comes as its best articles in full, and any other size Kiwix has can be picked", () => {
+  const w = book("wikipedia_en_all_maxi")!;
+  expect(w.edition).toBe("wikipedia_en_top_nopic");
+  expect(w.bytes).toBe(2.7e9);
+  expect(lookFor(w)).toEqual(["wikipedia_en_top_nopic"]);
+  expect(lookFor(w, "wikipedia_en_all_maxi")).toEqual(["wikipedia_en_all_maxi"]);
+  expect(lookFor(w, "something_else")).toEqual(["wikipedia_en_top_nopic"]); // not one of its sizes
+  expect(bytesIn(w, "wikipedia_en_all_mini")).toBe(14.4e9);
+  // a kit's or a file's copy is Wikipedia in any of its sizes
+  expect(w.editions).toEqual(expect.arrayContaining(["wikipedia_en_all_maxi", "wikipedia_en_top_maxi"]));
+  expect(w.options.map((o) => o.bytes)).toEqual([...w.options.map((o) => o.bytes)].sort((a, b) => a - b));
+});
+
+test("the other books in several sizes get the smallest, and every book's size is known", () => {
+  expect(book("wikibooks_en_all_maxi")).toMatchObject({ edition: "wikibooks_en_all_nopic", bytes: 3.5e9 });
+  expect(book("energypedia_en_all_nopic")!.editions).toContain("energypedia_en_all_maxi");
+  expect(book("mdwiki_en_all_maxi")!.options).toHaveLength(1); // Kiwix publishes WikiMed with pictures only
+  for (const b of catalog) expect(b.bytes).toBeGreaterThan(0);
 });

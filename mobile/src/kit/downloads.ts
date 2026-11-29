@@ -20,7 +20,7 @@ import {
 } from "../../modules/kit-files";
 
 import { closeBook } from "@/kit/books";
-import { catalog } from "@/kit/catalog";
+import { catalog, lookFor } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { FORGOTTEN, fileName, fileUrl, headers } from "@/kit/home";
 import { checksum, findFile, ZIM, type ZimFile } from "@/kit/kiwix";
@@ -152,7 +152,7 @@ export function createDownloads(store: Store, phone: Phone) {
     if (!book) return; // not in this version of the app
     busy.add(id);
     try {
-      const got = await source(id, book.editions);
+      const got = await source(id, lookFor(book, store.get().items[id]?.edition));
       if (typeof got === "string") return store.update(id, { status: "failed", error: got });
       const { items } = store.get();
       if (items[id]?.status !== "queued") return; // removed while looking
