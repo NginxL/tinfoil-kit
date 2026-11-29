@@ -19,6 +19,9 @@ on:
       screens_of:
         description: The ID of an earlier store run whose screens to print again, taking none
         default: ""
+      emulator:
+        description: How the Android emulator draws (its -gpu and -feature options)
+        default: -gpu swiftshader_indirect
 permissions:
   contents: read
 env:
@@ -179,6 +182,8 @@ jobs:
       # A Pixel 7 (1080 x 2400) on Wi-Fi, with its status bar in demo mode: 9:41, full bars and battery, no notifications
       - name: Start an Android emulator
         timeout-minutes: 15
+        env:
+          DRAWING: ${{ inputs.emulator }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -189,9 +194,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$tools/sdkmanager" --install platform-tools emulator "$img" > /dev/null
           echo no | "$tools/avdmanager" create avd -n store -k "$img" --device pixel_7
-          # Not swangle_indirect, where the app doesn't start
+          # On swiftshader_indirect MapLibre draws no symbols: no place names, icons or location dot
           "$ANDROID_HOME/emulator/emulator" -avd store -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            $DRAWING > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
           until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
             kill -0 "$emulator" 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
@@ -231,7 +236,8 @@ jobs:
           demo clock -e hhmm 0941
           demo battery -e level 100 -e plugged false
           demo network -e wifi show -e level 4 -e fully true
-          demo network -e mobile show -e datatype none -e level 4 -e fully true
+          # No mobile network: "datatype none" still showed 3G
+          demo network -e mobile hide
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
