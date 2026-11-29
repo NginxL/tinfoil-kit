@@ -168,7 +168,7 @@ const words2026 = real && join(real, "testwords_en_2026-03.json");
 
 (real && existsSync(real) ? test : test.skip)("libzim's index of a small book", () => {
   const med = Fulltext.of(open("testmed_en_all_maxi_2026-01.zim"))!;
-  expect(med.pages).toBe(3);
+  expect(med.pages).toBe(4); // with Storage, whose page keeps its list as zimgit's books do
   expect(med.metadata("language")).toBe("eng");
   const titles = (q: string) => med.search(q).map((e) => e.title);
   expect(titles("dark urine")).toEqual(["Dehydration"]);
