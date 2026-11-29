@@ -367,7 +367,10 @@ def run(platform, app):
         problem = recording_problem(platform)
         if not problem or code or attempt == 2:
             break
+        log = drive.VIDEO / f"{platform}.recorder.log"
+        said = log.read_text(encoding="utf-8", errors="replace")[-800:].strip() if log.exists() else ""
         print(f"(the recording broke: {problem}. The test passed: it runs again, to film it)", flush=True)
+        print(f"(the recorder's last words: {said or 'none'})", flush=True)
     results = OUTPUT / "results.json"
     data = json.loads(results.read_text(encoding="utf-8")) if results.exists() else {"parts": [], "shots": {}}
     data.update(recording=problem, filmed_again=attempt == 2)

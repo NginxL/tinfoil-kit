@@ -523,11 +523,13 @@ class Parts:
                 quick = 0
                 continue
             # Mostly the emulator dropping off adb for a moment, which the test goes on after: so does its recording,
-            # from a new part. A recorder that fails at once, three times in a row, won't start at all.
+            # from a new part. One that fails at once can be on a connection still settling, so the next waits a little
+            # longer each time; five in a row, and it won't start at all.
             quick = quick + 1 if time.time() - began < 10 else 0
-            if quick == 3 or not self.back():
+            if quick == 5 or not self.back():
                 self.returncode = code
                 return
+            self.done.wait(5 * quick)
 
     def back(self):
         """After a drop: whether the emulator answers again within a minute. Then the recorder is stopped if it's still
