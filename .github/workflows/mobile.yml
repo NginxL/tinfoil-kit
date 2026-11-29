@@ -5,10 +5,10 @@ name: phone app
 # runners cost nothing for a public repo. Signing and the stores come later, from a workflow of their own.
 on:
   pull_request:
-    paths: ["mobile/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
   push:
     branches: [main]
-    paths: ["mobile/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
   workflow_dispatch:
     inputs:
       map_sizes:
