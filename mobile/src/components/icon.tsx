@@ -37,6 +37,8 @@ export const icons = {
   shelter: { ios: "tent.fill", android: "camping", web: "camping" },
   fire: { ios: "flame.fill", android: "local_fire_department", web: "local_fire_department" },
   document: { ios: "doc.text.fill", android: "description", web: "description" },
+  video: { ios: "play.rectangle.fill", android: "smart_display", web: "smart_display" },
+  picture: { ios: "photo.fill", android: "image", web: "image" },
 } satisfies Record<string, Names>;
 
 export function Icon({ name, color, size = 18 }: { name: keyof typeof icons; color: string; size?: number }) {

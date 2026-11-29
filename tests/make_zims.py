@@ -96,6 +96,103 @@ class Page(Item):
         return {Hint.FRONT_ARTICLE: True}
 
 
+class File(Item):
+    """A file the pages use, such as a collection's documents and its list of them: not a page of its own"""
+
+    def __init__(self, path, mimetype, data, title=""):
+        super().__init__()
+        self.path, self.mimetype, self.data, self.title = path, mimetype, data, title
+
+    def get_path(self):
+        return self.path
+
+    def get_title(self):
+        return self.title
+
+    def get_mimetype(self):
+        return self.mimetype
+
+    def get_contentprovider(self):
+        return StringProvider(self.data)
+
+    def get_hints(self):
+        # documents stored as they are, as Kiwix's books keep PDFs, so they can be read straight from the file
+        return {Hint.FRONT_ARTICLE: False, Hint.COMPRESS: self.mimetype.startswith("text/")}
+
+
+def pdf(title, lines):
+    """A one-page PDF with a heading and a few lines, as small as a real one can be"""
+
+    def text(s):
+        return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    moves = "".join(f" 0 {-34 if i == 0 else -20} Td ({text(t)}) Tj" for i, t in enumerate(lines))
+    stream = f"BT /F1 24 Tf 72 700 Td ({text(title)}) Tj /F1 13 Tf{moves} ET".encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> "
+        b"/Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(
+        b"%010d 00000 n \n" % o for o in offsets
+    )
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+
+
+# As nautilus makes most of the try-it books (zimgit-*): a home page that a script fills in from its list of documents,
+# database.js, as Python writes a list, and the documents under files/
+KNOTS = [
+    ("Bowline", "A fixed loop at the end of a rope that won't slip or jam.", "Camp Leaders' Handbook", ["bowline.pdf"]),
+    ("Clove hitch", "Ties a rope to a post or a tree in seconds.", "Forest Ranger's Guide", ["clove-hitch.pdf"]),
+    (
+        "Taut-line hitch",
+        "A loop you can slide to tighten tent lines and tarps.",
+        "Outdoor Skills Program",
+        ["taut-line-hitch.pdf", "taut-line-hitch-es.pdf"],
+    ),
+    ("Sheet bend", "Joins two ropes of different thickness.", "Mountain Rescue Field Guide", ["sheet-bend.pdf"]),
+]
+
+
+def build_collection():
+    fname = "testknots_en_2026-04.zim"
+    with Creator(fname).config_indexing(True, "eng") as c:
+        c.set_mainpath("home")
+        for k, v in {
+            "Name": "testknots_en",
+            "Title": "Test Knots",
+            "Language": "eng",
+            "Creator": "test",
+            "Publisher": "test",
+            "Date": "2026-04-01",
+            "Description": "Guides to tying knots, for camping and rescue",
+        }.items():
+            c.add_metadata(k, v)
+        c.add_illustration(png48(), 48)
+        c.add_item(
+            Page(
+                "home",
+                "Test Knots",
+                '<html><head><title>Test Knots</title><script src="database.js"></script></head>'
+                "<body><h1>Test Knots</h1><p>Loading…</p></body></html>",
+            )
+        )
+        docs = [{"_id": f"{i:05}", "ti": t, "dsc": d, "aut": a, "fp": f} for i, (t, d, a, f) in enumerate(KNOTS)]
+        c.add_item(File("database.js", "text/javascript", f"var DATABASE = {docs!r};\n"))
+        for title, about, by, files in KNOTS:
+            for f in files:
+                c.add_item(File(f"files/{f}", "application/pdf", pdf(title, [about, by]), f))
+    print("built", fname)
+
+
 def png48():
     raw = b"".join(b"\x00" + b"\x1f\x5f\x8b\xff" * 48 for _ in range(48))
 
@@ -193,4 +290,5 @@ if __name__ == "__main__":
     build("testmed_en_all_maxi", "2026-01")
     build("testsurvival_en", "2026-02")
     build("testsurvival_en", "2026-05", extra="<p>Updated edition.</p>")
+    build_collection()
     build_words()

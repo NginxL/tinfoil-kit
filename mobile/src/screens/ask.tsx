@@ -40,9 +40,10 @@ type Results = {
 
 const since = (started: number) => ((Date.now() - started) / 1000).toFixed(1);
 
-// The documents a book's page view shows: pages and pictures, and on iOS PDFs. Others open in another app.
+// The documents a book's page view shows: pages and pictures. Others, PDFs among them, open in iOS's Quick Look, which
+// shares and prints them, or in another app on Android.
 const SHOWN = /^(html?|png|jpe?g|gif|webp|svg|txt)$/;
-const shown = (file?: string) => !file || SHOWN.test(file) || (Platform.OS === "ios" && file === "pdf");
+const shown = (file?: string) => !file || SHOWN.test(file);
 
 // Questions to start with, offered for the books whose ids match: each one's words are in those books
 const TRY: { question: string; icon: keyof typeof icons; books: RegExp }[] = [
@@ -171,7 +172,7 @@ export function Ask() {
     }, 50);
   }
 
-  // A passage opens its page in the book, and a document the book can't show opens in another app
+  // A passage opens its page in the book, and a document in the phone's own viewer
   function open(p: Passage) {
     const it = items[p.book];
     if (shown(p.file) || !it?.file)

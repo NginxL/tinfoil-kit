@@ -269,7 +269,8 @@ export function database(js: string): Doc[] {
 
 const collections = new WeakMap<Zim, Doc[]>();
 
-function documents(zim: Zim): Doc[] {
+// A collection's documents, or none for any other book
+export function documents(zim: Zim): Doc[] {
   let docs = collections.get(zim);
   if (docs) return docs;
   docs = [];

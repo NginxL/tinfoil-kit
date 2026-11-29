@@ -14,6 +14,7 @@ executionOrder:
     - ask
     - ask-ai
     - reading
+    - collection
     - hard-cases
     - share
     - tips

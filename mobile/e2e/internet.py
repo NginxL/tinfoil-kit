@@ -2,7 +2,7 @@
 
 Kiwix: every book the app asks for is published with its SHA-256, behind a redirect to a mirror the way
 download.kiwix.org answers. Given a folder of the test books tests/make_zims.py makes, each is one of those (the
-medical one for medical books); otherwise a small file.
+medical one for medical books, the collection of documents for knots); otherwise a small file.
 
 Protomaps: given a folder from src/kit/protomaps.test.ts (E2E_MAP), its piece of the world map, answering range
 requests as build.protomaps.com does, and the kit page's fonts and icons.
@@ -87,9 +87,11 @@ def kit_map() -> dict | None:
 
 def content(file: str) -> bytes:
     if BOOKS:
-        return (
-            BOOKS / ("testmed_en_all_maxi_2026-01.zim" if "medic" in file else "testsurvival_en_2026-05.zim")
-        ).read_bytes()
+        if "medic" in file:
+            return (BOOKS / "testmed_en_all_maxi_2026-01.zim").read_bytes()
+        if "knots" in file:
+            return (BOOKS / "testknots_en_2026-04.zim").read_bytes()
+        return (BOOKS / "testsurvival_en_2026-05.zim").read_bytes()
     return (file.encode() + b"\n") * 4000  # a few hundred KB, so the app shows some progress
 
 

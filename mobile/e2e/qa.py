@@ -47,6 +47,7 @@ PARTS = {
     "ask": "Ask",
     "ask-ai": "The phone's AI",
     "reading": "Reading a book",
+    "collection": "A collection of documents",
     "hard-cases": "Hard cases",
     "share": "Share with a phone",
     "tips": "The tip jar",

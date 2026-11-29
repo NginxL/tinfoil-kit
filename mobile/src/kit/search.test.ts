@@ -3,7 +3,7 @@ import { expect, test } from "@jest/globals";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { chunks, database, keywords, search, text, type Book } from "./search";
+import { chunks, database, documents, keywords, search, text, type Book } from "./search";
 import { book, type Item } from "./test-zim";
 import { Zim, type Source } from "./zim";
 
@@ -95,6 +95,22 @@ const real = process.env.ZIM_FIXTURES;
   expect(bleach[0]).toMatchObject({ title: "Water purification", page: "/Water_purification" });
   expect(bleach[0].text).toContain("8 drops");
   expect(search("signs of dehydration", books)[0].text).toContain("dark urine");
+});
+
+// A collection libzim made as nautilus does, its list of documents as Python writes it
+const knots = real && join(real, "testknots_en_2026-04.zim");
+(knots && existsSync(knots) ? test : test.skip)("a collection libzim made", () => {
+  const bytes = new Uint8Array(readFileSync(knots!));
+  const zim = new Zim({ size: bytes.length, read: (o, n) => bytes.subarray(o, o + n) });
+  const docs = documents(zim);
+  expect(docs.map((d) => d.title)).toEqual(["Bowline", "Clove hitch", "Taut-line hitch", "Sheet bend"]);
+  expect(docs[0]).toMatchObject({
+    text: "A fixed loop at the end of a rope that won't slip or jam.",
+    by: "Camp Leaders' Handbook",
+  });
+  expect(docs[2].files).toEqual(["taut-line-hitch.pdf", "taut-line-hitch-es.pdf"]);
+  const found = search("How do I tie a rope to a tree?", [{ id: "knots", title: "Knots", zim: () => zim }]);
+  expect(found[0]).toMatchObject({ title: "Clove hitch", page: "/files/clove-hitch.pdf", file: "pdf" });
 });
 
 // As nautilus makes Kiwix's zimgit books: a home page that a script fills from database.js, the raw template it was

@@ -160,7 +160,8 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: reading
 
-# The books' own first pages: the first in the Library, one in the middle, and the last, clear of iOS's tab bar
+# The books' own lists of documents, as collections open: the first in the Library, one in the middle, and the last,
+# clear of iOS's tab bar
 - launchApp
 - extendedWaitUntil:
     visible: "Settings"
@@ -170,7 +171,7 @@ appId: com.tinfoilkit.app
     id: "ready-zimgit-medicine_en"
 - extendedWaitUntil:
     visible:
-      id: "book-home"
+      id: "collection"
     timeout: 60000
     optional: true
 - waitForAnimationToEnd:
@@ -191,7 +192,7 @@ appId: com.tinfoilkit.app
     optional: true
 - extendedWaitUntil:
     visible:
-      id: "book-home"
+      id: "collection"
     timeout: 60000
     optional: true
 - waitForAnimationToEnd:
@@ -210,7 +211,7 @@ appId: com.tinfoilkit.app
     optional: true
 - extendedWaitUntil:
     visible:
-      id: "book-home"
+      id: "collection"
     timeout: 60000
     optional: true
 - waitForAnimationToEnd:

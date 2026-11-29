@@ -109,12 +109,14 @@ final class BookView: ExpoView, WKNavigationDelegate, WKUIDelegate {
     }
   }
 
-  // A file the web view can't show (an e-book, a document) goes to the app, which opens it in another app
+  // A file the web view can't show (an e-book, a document) goes to the app, which opens it in another app, and so does
+  // a PDF: Quick Look shows it better, and shares and prints it
   func webView(
     _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
   ) {
-    if response.isForMainFrame, !response.canShowMIMEType, let url = response.response.url {
+    let pdf = response.response.mimeType?.lowercased() == "application/pdf"
+    if response.isForMainFrame, !response.canShowMIMEType || pdf, let url = response.response.url {
       decisionHandler(.cancel)
       onOpen(["url": url.absoluteString, "mime": response.response.mimeType ?? ""])
     } else {

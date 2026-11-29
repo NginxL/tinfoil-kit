@@ -1,10 +1,12 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   BackHandler,
   Easing,
+  FlatList,
   Linking,
   Platform,
   Pressable,
@@ -17,14 +19,16 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { bookView, type BookViewHandle, type Page } from "../../modules/kit-files";
-import { Group, Row } from "@/components/group";
+import { Group, Label, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { HeaderButton } from "@/components/tab-stack";
 import { address, answer, host, openBook, origin, parse, preview } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
+import { size } from "@/kit/format";
 import { Fulltext } from "@/kit/fulltext";
+import { documents, type Doc } from "@/kit/search";
 import { useKit } from "@/kit/store";
 import type { Entry, Zim } from "@/kit/zim";
 import { column, radius, space, useColors, useStill } from "@/theme";
@@ -63,10 +67,19 @@ function open(file: string | undefined): { zim?: Zim; error?: string } {
   }
 }
 
+// A file a page view can't show, copied out of the book for iOS's Quick Look or another app to open. `path` as parse()
+// gives it.
+async function openFile(zim: Zim, file: string, path: string, mime?: string, title?: string) {
+  try {
+    if (await preview(zim, file, path, mime, title)) return;
+  } catch {} // no app for it
+  Alert.alert("This file can't be opened", "No app on this phone opens this kind of file.");
+}
+
 // Reading a book, from its home page or the page Ask found. Its pages are in a page view that asks this screen for
 // every file it needs; search finds pages by title, and the toolbar goes back and forward in the book and to its home
-// page. Its back button names the tab it was opened from.
-export function Reader({ id, page: first, back }: { id: string; page?: string; back: string }) {
+// page. Its back button names the tab it was opened from. A collection of documents opens at its list of them.
+export function Reader({ id, page: first, back }: { id: string; page?: string; back?: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const item = useKit().items[id];
@@ -84,6 +97,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   const [opened, setOpened] = useState(false); // the first page has come in
 
   const zim = book.zim;
+  const docs = useMemo(() => (zim && !first ? safely(() => documents(zim), []) : []), [zim, first]);
   const main = useMemo(() => safely(() => zim?.mainPage(), undefined), [zim]);
   const home = `${origin(id)}${zim && main ? address(zim, main) : "/"}`;
   const typed = query.trim();
@@ -130,6 +144,9 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
     return () => sub.remove();
   }, [searching, page?.back]);
 
+  if (zim && file && docs.length)
+    return <Collection id={id} name={name} back={back} zim={zim} file={file} docs={docs} />;
+
   if (!zim || !file || !BookView) {
     return (
       <View style={[styles.empty, { backgroundColor: c.plain }]}>
@@ -162,15 +179,10 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
     }
   }
 
-  // A file the page view can't show: copied out of the book for another app, or iOS's Quick Look, to open
-  async function show(url: string, mime: string) {
+  // A file the page view can't show, or a PDF, which iOS's Quick Look shows better, and shares and prints
+  function show(url: string, mime: string) {
     const at = parse(url);
-    if (!at || !zim || !file) return;
-    try {
-      await preview(zim, file, at.path, mime);
-    } catch {
-      Alert.alert("This file can't be opened", "No app on this phone opens this kind of file.");
-    }
+    if (at && zim && file) void openFile(zim, file, at.path, mime);
   }
 
   function leave(url: string) {
@@ -216,7 +228,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
             setPage(p);
           }}
           onLeave={(e) => leave(e.nativeEvent.url)}
-          onOpen={(e) => void show(e.nativeEvent.url, e.nativeEvent.mime)}
+          onOpen={(e) => show(e.nativeEvent.url, e.nativeEvent.mime)}
         />
         {!opened ? (
           // Until then the book's name on paper, and the bar that runs while something's on its way, instead of the
@@ -335,6 +347,203 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   );
 }
 
+// What a document is, from its file's name, and its size as people read it, down to kilobytes for the small ones
+const kindOf = (file: string) => /\.(\w{1,5})$/.exec(file)?.[1].toUpperCase() ?? "";
+const weight = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : size(bytes));
+const VIDEO = /^(MP4|M4V|MOV|WEBM|OGV)$/;
+const PICTURE = /^(PNG|JPE?G|GIF|WEBP|HEIC|SVG)$/;
+
+// Words as typed and as written, alike: lower case, without accents
+function fold(text: string): string {
+  const lower = text.toLowerCase();
+  try {
+    return lower.normalize("NFD").replace(/\p{M}/gu, "");
+  } catch {
+    return lower;
+  }
+}
+
+type Item = { key: string; title: string; text: string; meta: string; kind: string; entry: Entry; words: string };
+
+// A collection of documents, as nautilus makes them (most of the try-it books): the phone's own list of them, searched
+// as it's typed, instead of the home page a script fills in. A document opens in iOS's Quick Look, which shares and
+// prints it, or in another app on Android; a page, in the book. One row for each file: a document can have several,
+// such as each language's.
+function Collection({
+  id,
+  name,
+  back,
+  zim,
+  file,
+  docs,
+}: {
+  id: string;
+  name: string;
+  back?: string;
+  zim: Zim;
+  file: string;
+  docs: Doc[];
+}) {
+  const c = useColors();
+  const [typed, setTyped] = useState("");
+  const [opening, setOpening] = useState<string>();
+  const about = useMemo(() => safely(() => zim.metadata("Description")?.trim() ?? "", ""), [zim]);
+  const items = useMemo(() => {
+    const all: Item[] = [];
+    for (const doc of docs)
+      for (const f of doc.files) {
+        const entry = safely(() => zim.find(zim.content, `files/${f}`), undefined);
+        if (!entry) continue; // listed, but not in the book
+        const bytes = safely(() => zim.locate(zim.follow(entry))?.length, undefined);
+        const several = doc.files.length > 1 ? f.split("/").pop() : "";
+        all.push({
+          key: f,
+          title: doc.title,
+          text: doc.text,
+          meta: [several, doc.by, bytes ? weight(bytes) : ""].filter(Boolean).join(" · "),
+          kind: kindOf(f),
+          entry,
+          words: fold(`${doc.title}\n${doc.text}\n${doc.by}\n${f}`),
+        });
+      }
+    return all;
+  }, [docs, zim]);
+  const shown = useMemo(() => {
+    const words = fold(typed).split(/\s+/).filter(Boolean);
+    return words.length ? items.filter((it) => words.every((w) => it.words.includes(w))) : items;
+  }, [items, typed]);
+  const count = `${items.length} ${items.length === 1 ? "document" : "documents"}`;
+
+  function open(it: Item) {
+    if (opening) return;
+    const entry = safely(() => zim.follow(it.entry), it.entry);
+    if (entry.mime.startsWith("text/html"))
+      return router.push({ pathname: "/book/[id]", params: { id, page: address(zim, entry), from: "book" } });
+    setOpening(it.key);
+    // Once its spinner is up: copying a big file out of the book takes a moment
+    setTimeout(() => {
+      const path = decodeURIComponent(address(zim, it.entry).slice(1));
+      void openFile(zim, file, path, entry.mime, it.title).finally(() => setOpening(undefined));
+    }, 50);
+  }
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: name,
+          headerBackTitle: back,
+          headerSearchBarOptions: {
+            placeholder: `Search ${count}`,
+            hideWhenScrolling: false,
+            tintColor: c.accent,
+            // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
+            ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
+            onChangeText: (e) => setTyped(e.nativeEvent.text),
+          },
+        }}
+      />
+      <FlatList
+        testID="collection"
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[column, styles.docs]}
+        data={shown}
+        keyExtractor={(it) => it.key}
+        ListHeaderComponent={
+          shown.length ? (
+            <>
+              {about && !typed.trim() ? <Text style={[styles.about, { color: c.mute }]}>{about}</Text> : null}
+              <Label text={typed.trim() ? `${shown.length} of ${count}` : count} />
+            </>
+          ) : undefined
+        }
+        renderItem={({ item, index }) => (
+          <DocRow
+            item={item}
+            first={index === 0}
+            last={index === shown.length - 1}
+            busy={opening === item.key}
+            onPress={() => open(item)}
+          />
+        )}
+        ListEmptyComponent={
+          <Group>
+            <Row title="No document has these words" detail="Try other words." />
+          </Group>
+        }
+      />
+    </>
+  );
+}
+
+// A document's row: a page with its kind on it, its title, what it's about, and its authors and size. iOS's grouped
+// list, or Android's cards, one each, close to the next.
+function DocRow({
+  item,
+  first,
+  last,
+  busy,
+  onPress,
+}: {
+  item: Item;
+  first: boolean;
+  last: boolean;
+  busy: boolean;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  const android = Platform.OS === "android";
+  const corner = (end: boolean) => (end ? radius.group : android ? radius.between : 0);
+  const icon = VIDEO.test(item.kind) ? "video" : PICTURE.test(item.kind) ? "picture" : "document";
+  return (
+    <View
+      style={[
+        styles.docCard,
+        {
+          backgroundColor: c.cell,
+          marginTop: first || !android ? 0 : 2,
+          borderTopLeftRadius: corner(first),
+          borderTopRightRadius: corner(first),
+          borderBottomLeftRadius: corner(last),
+          borderBottomRightRadius: corner(last),
+        },
+      ]}
+    >
+      {first || android ? null : <View style={[styles.docLine, { backgroundColor: c.line }]} />}
+      <Pressable
+        testID={`doc-${item.key}`}
+        accessibilityRole="button"
+        accessibilityState={{ busy }}
+        onPress={onPress}
+        android_ripple={{ color: c.pressed }}
+        style={({ pressed }) => [styles.doc, pressed && !android && { backgroundColor: c.pressed }]}
+      >
+        <View style={[styles.sheet, { backgroundColor: c.tint }]}>
+          {busy ? <ActivityIndicator size="small" color={c.onTint} /> : <Icon name={icon} color={c.onTint} size={18} />}
+          {item.kind ? <Text style={[styles.kind, { color: c.onTint }]}>{item.kind}</Text> : null}
+        </View>
+        <View style={styles.docText}>
+          <Text style={[styles.docTitle, { color: c.ink }]} numberOfLines={3}>
+            {item.title}
+          </Text>
+          {item.text ? (
+            <Text style={[styles.docAbout, { color: c.mute }]} numberOfLines={2}>
+              {item.text}
+            </Text>
+          ) : null}
+          {item.meta ? (
+            <Text style={[styles.docMeta, { color: c.mute }]} numberOfLines={1}>
+              {item.meta}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
 // While another page of the book comes in, a thin bar runs along the top, as in a browser
 function Loading() {
   const c = useColors();
@@ -425,4 +634,32 @@ const styles = StyleSheet.create({
   loading: { position: "absolute", top: 0, left: 0, right: 0, height: 3, overflow: "hidden", pointerEvents: "none" },
   loadingBar: { height: 3 },
   none: { fontSize: 15, marginHorizontal: space.xl, marginTop: space.l },
+  docs: { paddingTop: space.s, paddingBottom: space.xl },
+  about: { fontSize: 15, lineHeight: 21, marginHorizontal: space.l + space.xs, marginBottom: space.l },
+  docCard: { marginHorizontal: space.l, overflow: "hidden", borderCurve: "continuous" },
+  docLine: { height: StyleSheet.hairlineWidth, marginLeft: space.l + 34 + space.m },
+  doc: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space.m,
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
+  },
+  sheet: {
+    width: 34,
+    height: 42,
+    borderRadius: 6,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1,
+  },
+  kind: { fontSize: 9, fontWeight: "700", letterSpacing: 0.3 },
+  docText: { flex: 1, gap: 2 },
+  docTitle: Platform.select({
+    android: { fontSize: 16, fontWeight: "500", lineHeight: 22 },
+    default: { fontSize: 17, fontWeight: "600", lineHeight: 22 },
+  }),
+  docAbout: { fontSize: Platform.OS === "android" ? 14 : 15, lineHeight: 20 },
+  docMeta: { fontSize: 13, lineHeight: 18 },
 });

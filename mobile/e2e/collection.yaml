@@ -1,0 +1,70 @@
+# A collection of documents, as most of the try-it books are: the phone's own list of them, searched as it's typed, and
+# a document opened in the phone's own viewer: iOS's Quick Look, or another app on Android, where the app says so when
+# the phone has none for it, as the emulator may not
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "A collection of documents opens at its own list of them"
+# The last book in the Library: to the end, where it clears iOS's see-through tab bar
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn:
+    id: "ready-zimgit-knots_en"
+- extendedWaitUntil:
+    visible:
+      id: "collection"
+    timeout: 30000
+- assertVisible: "Guides to tying knots, for camping and rescue"
+- assertVisible: "5 documents"
+- assertVisible: ".*Clove hitch.*"
+- takeScreenshot: collection
+# The search, in iOS's search bar (Android's is a button that opens one)
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Search 5 documents"
+          label: "Searched as it's typed: every word, in a title, what it's about or who wrote it"
+      - inputText: "hitch"
+      - assertVisible: "3 of 5 documents"
+      - assertVisible:
+          id: "doc-taut-line-hitch-es.pdf"
+      - assertNotVisible:
+          id: "doc-bowline.pdf"
+      - takeScreenshot: collection-search
+      - eraseText: 10
+      - inputText: "qwxzy"
+      - assertVisible: "No document has these words"
+      - eraseText: 10
+      - inputText: "rescue sheet"
+      - assertVisible: "1 of 5 documents"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "doc-sheet-bend.pdf"
+- tapOn:
+    id: "doc-sheet-bend.pdf"
+    label: "A document opens in the phone's own viewer"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 10000
+      - assertNotVisible: "This file can't be opened"
+      - takeScreenshot: collection-open
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 10000
+      - takeScreenshot: collection-open
+      - runFlow:
+          when:
+            visible: "This file can't be opened"
+          commands:
+            - tapOn: "OK"

@@ -116,9 +116,9 @@ export function extract(zim: Zim, file: string, path: string, dest: string): Ent
   }
 }
 
-// A file a page view can't show (a PDF on Android, an e-book), copied out of the book for iOS's Quick Look or another
-// app to open. `path` as parse() gives it.
-export async function preview(zim: Zim, file: string, path: string, mime = ""): Promise<boolean> {
+// A file a page view can't show (a PDF, an e-book), copied out of the book for iOS's Quick Look or another app to open,
+// under the title given, such as a collection's name for the document. `path` as parse() gives it.
+export async function preview(zim: Zim, file: string, path: string, mime = "", title = ""): Promise<boolean> {
   const base =
     path
       .split("/")
@@ -127,7 +127,7 @@ export async function preview(zim: Zim, file: string, path: string, mime = ""): 
   const dest = `${decodeURI(Paths.cache.uri.replace(/^file:\/\//, "")).replace(/\/$/, "")}/open/${base}`;
   const entry = extract(zim, file, path, dest);
   if (!entry) return false;
-  await new File(`file://${dest}`).preview({ title: entry.title, mimeType: mime || entry.mime });
+  await new File(`file://${dest}`).preview({ title: title || entry.title, mimeType: mime || entry.mime });
   return true;
 }
 
