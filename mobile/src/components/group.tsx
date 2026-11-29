@@ -1,6 +1,6 @@
 import { useNetworkState } from "expo-network";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
@@ -9,6 +9,7 @@ import { radius, space, useColors } from "@/theme";
 // Each platform's own lists: iOS's grouped sections, one rounded card with lines between its rows, and Android's
 // (Material 3), each row a card of its own, close to the next. The web preview takes iOS's.
 const android = Platform.OS === "android";
+const PICTURE = 40;
 
 // No internet, as the phone says, or as the testing menu pretends. Not known yet counts as online.
 export function useOffline(): boolean {
@@ -135,6 +136,7 @@ type RowProps = {
   title: string;
   detail?: string;
   icon?: keyof typeof icons;
+  picture?: string | null; // a bigger picture before the words, such as a book's own, or null for its icon that big
   accent?: boolean; // in orange, for what's happening now
   danger?: boolean; // in red, for what can't be undone
   warn?: boolean; // its detail in orange, for something to look at
@@ -148,11 +150,19 @@ type RowProps = {
 };
 
 export function Row(props: RowProps) {
-  const { title, detail, icon, accent, danger, warn, above, go, right, below, onPress, onLongPress, testID } = props;
+  const { title, detail, icon, picture, accent, danger, warn, above, go, right, below, onPress, onLongPress, testID } =
+    props;
   const c = useColors();
   const body = (
     <View style={styles.row}>
-      {icon ? (
+      {picture ? (
+        // on white, as a book's picture is drawn to be seen: some are see-through, and dark
+        <Image source={{ uri: picture }} style={styles.picture} accessibilityIgnoresInvertColors />
+      ) : picture === null ? (
+        <View style={[styles.picture, { backgroundColor: c.tint }]}>
+          <Icon name={icon ?? "book"} color={c.onTint} size={20} />
+        </View>
+      ) : icon ? (
         android ? (
           <Icon name={icon} color={accent ? c.accent : c.mute} size={24} />
         ) : (
@@ -187,9 +197,15 @@ export function Row(props: RowProps) {
   );
 }
 
-// A line under a row starts where its words do, past its tile
+// A line under a row starts where its words do, past its tile or picture
 const indent = (row: ReactNode) =>
-  isValidElement<{ icon?: unknown }>(row) && row.props.icon ? space.l + 29 + space.m : space.l;
+  !isValidElement<{ icon?: unknown; picture?: unknown }>(row)
+    ? space.l
+    : row.props.picture !== undefined
+      ? space.l + PICTURE + space.m
+      : row.props.icon
+        ? space.l + 29 + space.m
+        : space.l;
 
 export function Pill({ text }: { text: string }) {
   const c = useColors();
@@ -221,6 +237,15 @@ const styles = StyleSheet.create({
     minHeight: android ? 56 : 44,
     paddingHorizontal: space.l,
     paddingVertical: android ? space.m : 11,
+  },
+  picture: {
+    width: PICTURE,
+    height: PICTURE,
+    borderRadius: 8,
+    borderCurve: "continuous",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
   },
   tile: {
     width: 29,

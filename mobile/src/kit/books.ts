@@ -131,6 +131,20 @@ export async function preview(zim: Zim, file: string, path: string, mime = "", t
   return true;
 }
 
+// A book's file as the reader reads it, through a handle opened for it
+function source(path: string, handle: ReturnType<File["open"]>): Source {
+  const size = handle.size ?? 0;
+  const decoder = unzstd;
+  return {
+    size,
+    read(offset, length) {
+      handle.offset = offset;
+      return handle.readBytesSync(Math.max(0, Math.min(length, size - offset)));
+    },
+    unzstd: decoder && ((offset, length) => decoder(path, offset, length)),
+  };
+}
+
 // Books kept open while they're read, a few at a time
 const open = new Map<string, { zim: Zim; close(): void }>();
 
@@ -142,19 +156,9 @@ export function openBook(path: string): Zim {
     return known.zim;
   }
   const handle = new File(`file://${path}`).open(FileMode.ReadOnly);
-  const size = handle.size ?? 0;
-  const decoder = unzstd;
-  const source: Source = {
-    size,
-    read(offset, length) {
-      handle.offset = offset;
-      return handle.readBytesSync(Math.max(0, Math.min(length, size - offset)));
-    },
-    unzstd: decoder && ((offset, length) => decoder(path, offset, length)),
-  };
   let zim: Zim;
   try {
-    zim = new Zim(source);
+    zim = new Zim(source(path, handle));
   } catch (e) {
     handle.close();
     throw e;
@@ -166,6 +170,45 @@ export function openBook(path: string): Zim {
     open.delete(p);
   }
   return zim;
+}
+
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function base64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += DIGITS[n >> 18] + DIGITS[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? DIGITS[(n >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? DIGITS[n & 63] : "=";
+  }
+  return out;
+}
+
+// Each book's own picture, as a data address for an Image, or null for a book without one: read once, through a
+// handle of its own, so the books kept open for reading stay open. Only a PNG of a sensible size.
+const covers = new Map<string, string | null>();
+
+export function known(path: string): string | null | undefined {
+  return covers.get(path);
+}
+
+export function cover(path: string): string | null {
+  const seen = covers.get(path);
+  if (seen !== undefined) return seen;
+  let found: string | null = null;
+  try {
+    const handle = new File(`file://${path}`).open(FileMode.ReadOnly);
+    try {
+      const png = new Zim(source(path, handle)).illustration();
+      if (png && png.length < 1 << 16 && png[0] === 0x89 && png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47)
+        found = `data:image/png;base64,${base64(png)}`;
+    } finally {
+      handle.close();
+    }
+  } catch {} // a book that can't be read shows the book icon, and says what's wrong when it's opened
+  covers.set(path, found);
+  return found;
 }
 
 export function closeBook(path: string) {

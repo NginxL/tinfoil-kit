@@ -47,6 +47,17 @@ test("an older book: pages in A, pictures in I, the header's title list", () => 
   expect(zim.titles("fev").map((e) => e.title)).toEqual(["Fever"]);
 });
 
+test("a book's own picture: the sharper one where it has two, and an older book's favicon", () => {
+  const sharp = png.map((b) => 255 - b);
+  const one = { ns: "M", path: "Illustration_48x48@1", mime: "image/png", body: png };
+  expect(new Zim(book([...pages("C"), one])).illustration()).toEqual(png);
+  const two = { ns: "M", path: "Illustration_48x48@2", mime: "image/png", body: sharp };
+  expect(new Zim(book([...pages("C"), one, two])).illustration()).toEqual(sharp);
+  const favicon = { ns: "-", path: "favicon", mime: "image/png", body: png };
+  expect(new Zim(book([...pages("A"), favicon], { old: true })).illustration()).toEqual(png);
+  expect(new Zim(book(pages("C"))).illustration()).toBeUndefined();
+});
+
 test("a book's pages, as its list by title has them, and the files they're made from", () => {
   const zim = new Zim(
     book([
@@ -92,6 +103,9 @@ const real = process.env.ZIM_FIXTURES;
     expect(new Zim(native(source)).read(main)).toEqual(zim.read(main));
     expect(zim.metadata("Language")).toBe("eng");
     expect(zim.titles(main.title.slice(0, 3).toLowerCase())[0].path).toBe(main.path);
+    const picture = zim.illustration()!;
+    expect(utf8(picture.subarray(1, 4))).toBe("PNG");
+    expect(new DataView(picture.buffer, picture.byteOffset).getUint32(16)).toBe(96); // the sharp one, twice 48
   }
 });
 

@@ -1,11 +1,41 @@
 /// <reference types="node" />
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { address, answer, host, origin, parse } from "./books";
+import { address, answer, cover, host, known, origin, parse } from "./books";
 import { book, pages, png } from "./test-zim";
 import { utf8, Zim } from "./zim";
+
+// Books on the phone, by path, read through handles as expo-file-system gives them
+const mockDisk = new Map<string, Uint8Array>();
+const mockOpened: string[] = [];
+jest.mock("expo-file-system", () => ({
+  File: class {
+    mockPath: string;
+    constructor(address: string) {
+      this.mockPath = address.replace(/^file:\/\//, "");
+    }
+    open() {
+      const path = this.mockPath;
+      const bytes = mockDisk.get(path);
+      if (!bytes) throw new Error("No such file");
+      mockOpened.push(path);
+      return {
+        size: bytes.length,
+        offset: 0,
+        readBytesSync(n: number) {
+          return bytes.subarray(this.offset, this.offset + n);
+        },
+        close() {
+          mockOpened.splice(mockOpened.indexOf(path), 1);
+        },
+      };
+    }
+  },
+  FileMode: { ReadOnly: "r" },
+  Paths: { cache: { uri: "file:///cache/" } },
+}));
 
 const FILE = "/books/testmed.zim";
 const text = (a: ReturnType<typeof answer>) => ("body" in a ? utf8(a.body) : "");
@@ -75,4 +105,23 @@ const real = process.env.ZIM_FIXTURES && join(process.env.ZIM_FIXTURES, "testmed
   expect(text(answer(zim, real!, "Fever", true))).toContain("When to seek urgent help");
   expect(zim.titles("dehy").map((e) => address(zim, e))).toEqual(["/Dehydration"]);
   expect(text(answer(zim, real!, "Dehydration", true))).toContain("Oral rehydration solution");
+});
+
+test("each book's own picture, read once, through a handle closed once it's read", () => {
+  const whole = (src: ReturnType<typeof book>) => src.read(0, src.size);
+  const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 1, 2, 3]);
+  mockDisk.set("/books/a.zim", whole(book([...pages("C"), { ns: "M", path: "Illustration_48x48@1", body: picture }])));
+  mockDisk.set("/books/b.zim", whole(book(pages("C"))));
+  mockDisk.set("/books/c.zim", whole(book([...pages("C"), { ns: "M", path: "Illustration_48x48@1", body: png }])));
+
+  expect(known("/books/a.zim")).toBeUndefined();
+  expect(cover("/books/a.zim")).toBe("data:image/png;base64,iVBORw0KGgoBAgM=");
+  expect(known("/books/a.zim")).toBe("data:image/png;base64,iVBORw0KGgoBAgM=");
+  expect(cover("/books/b.zim")).toBeNull(); // none: the book's icon
+  expect(cover("/books/c.zim")).toBeNull(); // not a PNG
+  expect(cover("/books/gone.zim")).toBeNull();
+  expect(mockOpened).toEqual([]);
+
+  mockDisk.delete("/books/a.zim"); // read once: the file isn't read again
+  expect(cover("/books/a.zim")).toBe("data:image/png;base64,iVBORw0KGgoBAgM=");
 });

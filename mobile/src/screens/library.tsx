@@ -1,6 +1,7 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
 import { router } from "expo-router";
 import { shareAsync } from "expo-sharing";
+import { useEffect, useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react-native";
 
 import { useMetered } from "../../modules/kit-files";
@@ -8,6 +9,7 @@ import { Button } from "@/components/button";
 import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Progress } from "@/components/progress";
 import { HeaderButton } from "@/components/tab-stack";
+import { cover, known } from "@/kit/books";
 import { bytesOf, catalog, starter } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
@@ -117,6 +119,26 @@ function TipCard() {
   );
 }
 
+// Each book's own picture, by its file's name, read from the file once the list is up, a book at a time
+function useCovers(files: string[]): Record<string, string | null> {
+  const path = (file: string) => `${libraryPath()}/${file}`;
+  const [found, setFound] = useState(() => {
+    const all: Record<string, string | null> = {};
+    for (const f of files) {
+      const seen = known(path(f));
+      if (seen !== undefined) all[f] = seen;
+    }
+    return all;
+  });
+  const next = files.find((f) => !(f in found));
+  useEffect(() => {
+    if (!next) return;
+    const later = setTimeout(() => setFound((all) => ({ ...all, [next]: cover(path(next)) })), 0);
+    return () => clearTimeout(later);
+  }, [next]);
+  return found;
+}
+
 // The books on their way, then the ones on this phone, as the phone's own lists
 export function Library() {
   const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
@@ -129,6 +151,7 @@ export function Library() {
   const getting = mine.filter(([, it]) => it.status !== "ready");
   const ready = mine.filter(([, it]) => it.status === "ready");
   const waiting = !onWifi && !cellular;
+  const covers = useCovers(ready.map(([, it]) => it.file ?? "").filter(Boolean));
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
@@ -181,6 +204,7 @@ export function Library() {
               key={id}
               testID={`ready-${id}`}
               icon="book"
+              picture={it.file ? (covers[it.file] ?? null) : null}
               title={byId.get(id)!.title}
               detail={statusLine(it, onWifi, cellular)}
               warn={it.copy === "differs"}

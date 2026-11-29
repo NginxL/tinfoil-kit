@@ -176,7 +176,7 @@ def build_collection():
             "Description": "Guides to tying knots, for camping and rescue",
         }.items():
             c.add_metadata(k, v)
-        c.add_illustration(png48(), 48)
+        illustrate(c, "testknots_en")
         c.add_item(
             Page(
                 "home",
@@ -193,18 +193,62 @@ def build_collection():
     print("built", fname)
 
 
-def png48():
-    raw = b"".join(b"\x00" + b"\x1f\x5f\x8b\xff" * 48 for _ in range(48))
+# Each book's own picture, as real ones have: white on a colour, sharp at twice the size too
+PICTURES = {
+    "testmed_en_all_maxi": ("cross", (0xC8, 0x3A, 0x32)),
+    "testsurvival_en": ("tent", (0x2E, 0x6B, 0x3A)),
+    "testknots_en": ("ring", (0x1F, 0x5F, 0x8B)),
+    "testwords_en": ("lines", (0x6A, 0x4C, 0x93)),
+}
+
+
+def inside(glyph, x, y):
+    if glyph == "cross":
+        return (abs(x - 0.5) < 0.1 and abs(y - 0.5) < 0.29) or (abs(y - 0.5) < 0.1 and abs(x - 0.5) < 0.29)
+    if glyph == "tent":  # a tent with its door open
+        tent = 0.24 < y < 0.76 and abs(x - 0.5) < (y - 0.24) * 0.6
+        return tent and not (y > 0.5 and abs(x - 0.5) < (y - 0.5) * 0.4)
+    if glyph == "ring":
+        return 0.17 < ((x - 0.5) ** 2 + (y - 0.5) ** 2) ** 0.5 < 0.29
+    return any(abs(y - r) < 0.045 and 0.26 < x < end for r, end in ((0.34, 0.74), (0.5, 0.74), (0.66, 0.6)))
+
+
+def picture(name, px):
+    glyph, colour = PICTURES[name]
+    n = 4  # samples a side in each pixel, for smooth edges
+    rows = []
+    for j in range(px):
+        row = bytearray(b"\x00")
+        for i in range(px):
+            back = ink = 0
+            for sj in range(n):
+                for si in range(n):
+                    x, y = (i + (si + 0.5) / n) / px, (j + (sj + 0.5) / n) / px
+                    dx, dy = max(0.16 - x, 0, x - 0.84), max(0.16 - y, 0, y - 0.84)
+                    if dx * dx + dy * dy < 0.16**2:
+                        back += 1
+                        ink += inside(glyph, x, y)
+            if not back:
+                row += b"\x00\x00\x00\x00"
+                continue
+            mix = [round(c + (255 - c) * ink / back) for c in colour]
+            row += bytes([*mix, round(255 * back / n / n)])
+        rows.append(bytes(row))
 
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
 
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 48, 48, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", px, px, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"".join(rows)))
         + chunk(b"IEND", b"")
     )
+
+
+def illustrate(c, name):
+    c.add_illustration(picture(name, 48), 48)
+    c.add_illustration(picture(name, 96), 48, 48, 2.0)
 
 
 def build(prefix, date, extra=""):
@@ -222,7 +266,7 @@ def build(prefix, date, extra=""):
             "Description": f"{title} for testing{extra}",
         }.items():
             c.add_metadata(k, v)
-        c.add_illustration(png48(), 48)
+        illustrate(c, prefix)
         for path, (t, body) in pages.items():
             c.add_item(
                 Page(path, t, f"<html><head><title>{t}</title></head><body><h1>{t}</h1>{body}{extra}</body></html>")
@@ -260,6 +304,7 @@ def build_words():
             "Description": "Pages of words for testing",
         }.items():
             c.add_metadata(k, v)
+        illustrate(c, "testwords_en")
         pages = [("Test_words", "Test words", "Pages of words, for testing search.")]
         for i in range(2500):
             title = " ".join(rng.choices(words, weights, k=rng.randint(1, 3))).capitalize()

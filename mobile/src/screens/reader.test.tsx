@@ -25,6 +25,7 @@ jest.mock("@/kit/books", () => ({
   origin: (id: string) => `zim://${id}`,
   address: (_: unknown, entry: { path: string }) => `/${entry.path.split("/").map(encodeURIComponent).join("/")}`,
   preview: (...args: unknown[]) => mockPreview(...args),
+  cover: () => null,
 }));
 jest.mock("@/kit/fulltext", () => ({ Fulltext: { of: () => undefined } }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));

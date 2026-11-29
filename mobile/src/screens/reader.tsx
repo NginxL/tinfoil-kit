@@ -7,6 +7,7 @@ import {
   BackHandler,
   Easing,
   FlatList,
+  Image,
   Linking,
   Platform,
   Pressable,
@@ -23,7 +24,7 @@ import { Group, Label, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { HeaderButton } from "@/components/tab-stack";
-import { address, answer, host, openBook, origin, parse, preview } from "@/kit/books";
+import { address, answer, cover, host, openBook, origin, parse, preview } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
 import { size } from "@/kit/format";
@@ -97,6 +98,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   const [opened, setOpened] = useState(false); // the first page has come in
 
   const zim = book.zim;
+  const picture = useMemo(() => (file ? cover(file) : null), [file]);
   const docs = useMemo(() => (zim && !first ? safely(() => documents(zim), []) : []), [zim, first]);
   const main = useMemo(() => safely(() => zim?.mainPage(), undefined), [zim]);
   const home = `${origin(id)}${zim && main ? address(zim, main) : "/"}`;
@@ -145,7 +147,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   }, [searching, page?.back]);
 
   if (zim && file && docs.length)
-    return <Collection id={id} name={name} back={back} zim={zim} file={file} docs={docs} />;
+    return <Collection id={id} name={name} back={back} zim={zim} file={file} docs={docs} picture={picture} />;
 
   if (!zim || !file || !BookView) {
     return (
@@ -231,14 +233,15 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
           onOpen={(e) => show(e.nativeEvent.url, e.nativeEvent.mime)}
         />
         {!opened ? (
-          // Until then the book's name on paper, and the bar that runs while something's on its way, instead of the
-          // page view's blank white
+          // Until then the book's picture and name on paper, and the bar that runs while something's on its way,
+          // instead of the page view's blank white
           <View
             testID="book-opening"
             accessible
             accessibilityLabel={`Opening ${name}`}
             style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: c.plain }]}
           >
+            {picture ? <Image source={{ uri: picture }} style={styles.coverPicture} /> : null}
             <Text style={[styles.coverTitle, { color: c.ink }]}>{name}</Text>
             <View style={styles.coverBar}>
               <Progress moving />
@@ -376,6 +379,7 @@ function Collection({
   zim,
   file,
   docs,
+  picture,
 }: {
   id: string;
   name: string;
@@ -383,6 +387,7 @@ function Collection({
   zim: Zim;
   file: string;
   docs: Doc[];
+  picture: string | null;
 }) {
   const c = useColors();
   const [typed, setTyped] = useState("");
@@ -454,7 +459,12 @@ function Collection({
         ListHeaderComponent={
           shown.length ? (
             <>
-              {about && !typed.trim() ? <Text style={[styles.about, { color: c.mute }]}>{about}</Text> : null}
+              {(about || picture) && !typed.trim() ? (
+                <View style={styles.aboutRow}>
+                  {picture ? <Image source={{ uri: picture }} style={styles.aboutPicture} /> : null}
+                  {about ? <Text style={[styles.about, { color: c.mute }]}>{about}</Text> : null}
+                </View>
+              ) : null}
               <Label text={typed.trim() ? `${shown.length} of ${count}` : count} />
             </>
           ) : undefined
@@ -629,13 +639,29 @@ const styles = StyleSheet.create({
   },
   cancel: { fontSize: 17 },
   cover: { alignItems: "center", justifyContent: "center", padding: space.xl },
+  coverPicture: {
+    width: 64,
+    height: 64,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    backgroundColor: "#FFFFFF",
+    marginBottom: space.l,
+  },
   coverTitle: { fontSize: 22, fontWeight: "700", textAlign: "center" },
   coverBar: { width: "60%", maxWidth: 240 },
   loading: { position: "absolute", top: 0, left: 0, right: 0, height: 3, overflow: "hidden", pointerEvents: "none" },
   loadingBar: { height: 3 },
   none: { fontSize: 15, marginHorizontal: space.xl, marginTop: space.l },
   docs: { paddingTop: space.s, paddingBottom: space.xl },
-  about: { fontSize: 15, lineHeight: 21, marginHorizontal: space.l + space.xs, marginBottom: space.l },
+  aboutRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.m,
+    marginHorizontal: space.l + space.xs,
+    marginBottom: space.l,
+  },
+  aboutPicture: { width: 48, height: 48, borderRadius: 10, borderCurve: "continuous", backgroundColor: "#FFFFFF" },
+  about: { flex: 1, fontSize: 15, lineHeight: 21 },
   docCard: { marginHorizontal: space.l, overflow: "hidden", borderCurve: "continuous" },
   docLine: { height: StyleSheet.hairlineWidth, marginLeft: space.l + 34 + space.m },
   doc: {

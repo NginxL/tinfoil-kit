@@ -198,6 +198,14 @@ export class Zim {
     return e && utf8(this.read(e));
   }
 
+  // The book's own picture, as Kiwix shows it in its library: a PNG 48 points square, twice that for sharp screens
+  // where the book has one, or the favicon of a book from before 2021
+  illustration(): Uint8Array | undefined {
+    const e =
+      this.find("M", "Illustration_48x48@2") ?? this.find("M", "Illustration_48x48@1") ?? this.find("-", "favicon");
+    return e && this.read(e);
+  }
+
   private clusterAt(cluster: number): number {
     if (cluster >= this.clusters) throw new Error("The book is damaged");
     return this.u64(this.clusterPtr + 8 * cluster);
