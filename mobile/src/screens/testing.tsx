@@ -183,7 +183,7 @@ export function Testing() {
         />
         <Row
           title="No internet"
-          detail="Every tab looks as it does offline, though downloads go on"
+          detail="Every part of the app looks as it does offline, though downloads go on"
           right={
             <Switch
               testID="fake-offline"

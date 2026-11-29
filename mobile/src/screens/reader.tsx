@@ -79,7 +79,7 @@ async function openFile(zim: Zim, file: string, path: string, mime?: string, tit
 
 // Reading a book, from its home page or the page Ask found. Its pages are in a page view that asks this screen for
 // every file it needs; search finds pages by title, and the toolbar goes back and forward in the book and to its home
-// page. Its back button names the tab it was opened from. A collection of documents opens at its list of them.
+// page. Its back button names the part of the app it was opened from. A collection of documents opens at its list of them.
 export function Reader({ id, page: first, back }: { id: string; page?: string; back?: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();

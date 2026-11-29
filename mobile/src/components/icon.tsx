@@ -93,6 +93,16 @@ export const icons = {
   quiet: { ios: "speaker.slash.fill", android: "volume_off", web: "volume_off" },
 } satisfies Record<string, Names>;
 
+// Drawn only: a button names itself in words, and iOS would otherwise read out the symbol's name ("lyrics") with them
 export function Icon({ name, color, size = 18 }: { name: keyof typeof icons; color: string; size?: number }) {
-  return <SymbolView name={icons[name]} tintColor={color} size={size} />;
+  return (
+    <SymbolView
+      name={icons[name]}
+      tintColor={color}
+      size={size}
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
 }

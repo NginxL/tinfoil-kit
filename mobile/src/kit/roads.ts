@@ -415,9 +415,9 @@ export function startRoads() {
   addNetworkStateListener(() => roads.network());
 }
 
-// ------------------------------------------------------------------------------------------------ the Map tab's trip
+// ------------------------------------------------------------------------------------------------------ the map's trip
 
-// Where the Map tab's directions go, a place picked in search, and where from: where the person is, unless they pick
+// Where the map's directions go, a place picked in search, and where from: where the person is, unless they pick
 // a start. going: they asked for the way there; guiding: they're on it, with each turn said as it comes; again: how
 // many times they asked for it again. Kept while the app is open.
 export type Trip = { to?: Found; from?: Found; going?: boolean; guiding?: boolean; again?: number; mode: RouteMode };

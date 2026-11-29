@@ -1,6 +1,7 @@
 import { useNetworkState } from "expo-network";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
@@ -17,7 +18,7 @@ export function useOffline(): boolean {
   return useFakes().offline === true || reachable === false;
 }
 
-// At the top of each tab while there's no internet: what's changed, and what still works
+// At the top of each part of the app while there's no internet: what's changed, and what still works
 export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const offline = useOffline();
@@ -311,3 +312,9 @@ const styles = StyleSheet.create({
   bandTitle: { fontSize: android ? 16 : 17, fontWeight: "600" },
   bandText: { fontSize: android ? 14 : 15, marginTop: 2 },
 });
+
+// The end of a page, clear of Android's navigation bar, which the page runs under. iOS's scroll views keep clear of the
+// home indicator themselves.
+export function PageEnd() {
+  return android ? <SafeAreaView edges={["bottom"]} /> : null;
+}

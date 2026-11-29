@@ -20,8 +20,7 @@ const ios = {
   onTint: "#C74A16",
   danger: "#FF3B30", // what can't be undone: Wipe all data
   paused: "#C7C7CC", // a download's gauge while it waits for the internet
-  bar: "#F2F2F7", // the tab bar's, on Android
-  indicator: "#FDDBD0", // behind the chosen tab's icon, on Android
+  indicator: "#FDDBD0", // behind the chosen item in the menu, on Android
 };
 
 export type Colors = typeof ios;
@@ -43,7 +42,6 @@ const iosDark: Colors = {
   onTint: "#F08A5D",
   danger: "#FF453A",
   paused: "#48484A",
-  bar: "#000000",
   indicator: "#5B4138",
 };
 
@@ -64,7 +62,6 @@ const android: Colors = {
   onTint: "#77300F",
   danger: "#BA1A1A",
   paused: "#B4A7A3",
-  bar: "#F3EDEA",
   indicator: "#FDDBD0",
 };
 
@@ -85,7 +82,6 @@ const androidDark: Colors = {
   onTint: "#FFDBCF",
   danger: "#FFB4AB",
   paused: "#5E5350",
-  bar: "#231F1D",
   indicator: "#5B4138",
 };
 

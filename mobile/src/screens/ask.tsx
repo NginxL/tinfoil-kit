@@ -497,7 +497,7 @@ function Composer({
   }, []);
   const can = writing || value.trim().length > 0;
   return (
-    // Over the tab bar, or right on the keyboard while it's up
+    // Clear of the home indicator or navigation bar, or right on the keyboard while it's up
     <SafeAreaView edges={keyboard ? [] : ["bottom"]} style={{ backgroundColor: c.background }} testID="ask-composer">
       <View style={[column, styles.composer]}>
         <View style={[styles.box, { backgroundColor: c.cell, borderColor: c.line }]}>
@@ -770,6 +770,7 @@ function Action({ icon, label, onPress }: { icon: keyof typeof icons; label: str
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
       hitSlop={space.xs}
       style={({ pressed }) => [styles.action, { opacity: pressed ? 0.6 : 1 }]}
@@ -780,7 +781,7 @@ function Action({ icon, label, onPress }: { icon: keyof typeof icons; label: str
   );
 }
 
-// The nearest place the question calls for, from the map's road data, with the way there on the Map tab
+// The nearest place the question calls for, from the map's road data, with the way there on the map
 function Nearby({ question, inside }: { question: string; inside?: boolean }) {
   const c = useColors();
   const { map } = useKit();

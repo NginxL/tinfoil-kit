@@ -1,4 +1,4 @@
-// Directions and search on the Map tab, from the place's road data on the phone (roads.ts): the search screen, which
+// Directions and search on the map, from the place's road data on the phone (roads.ts): the search screen, which
 // finds addresses, places and the nearest of a kind; what it found, on the map, with the way there by car, bike or on
 // foot and each turn; following along it, with each turn said as it comes; and the road data's download.
 import {
@@ -583,8 +583,8 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
   const { height } = useWindowDimensions();
   const { to } = trip;
   if (!to) return null;
-  // iOS's tab bar is inside the safe area; Android's sits below the screen already
-  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s;
+  // Clear of the home indicator or navigation bar, which the map runs under
+  const bottom = insets.bottom + space.s;
   const close = () => setTrip({ mode: trip.mode });
   const mode = MODES.find((m) => m.mode === trip.mode) ?? MODES[0];
   const startFrom = () => router.push("/map/search?for=from");
@@ -749,7 +749,7 @@ export function GuideCard({
   const insets = useSafeAreaInsets();
   const { quiet } = useKit();
   const { route, at, finding } = guided;
-  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s;
+  const bottom = insets.bottom + space.s; // clear of the home indicator or navigation bar, as the trip card is
   const s = route.steps[at?.next ?? Math.min(1, route.steps.length - 1)];
   const there = !!at?.there;
   const voice = () => {

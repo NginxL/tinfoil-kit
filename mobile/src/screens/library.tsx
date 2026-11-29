@@ -6,7 +6,7 @@ import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react
 
 import { useMetered } from "../../modules/kit-files";
 import { Button } from "@/components/button";
-import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
+import { Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline } from "@/components/group";
 import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { cover, known } from "@/kit/books";
@@ -215,6 +215,7 @@ export function Library() {
         </Prep>
       ) : null}
       {jar.library && !offline && ready.length > 0 && !tipped && !noTipCard ? <TipCard /> : null}
+      <PageEnd />
     </ScrollView>
   );
 }

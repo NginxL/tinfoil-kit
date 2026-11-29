@@ -22,7 +22,7 @@ export function useHeader() {
   };
 }
 
-// Each tab is a stack with iOS's large title
+// Each part of the app is a stack with iOS's large title
 export function TabStack({ title }: { title: string }) {
   const c = useColors();
   const header = useHeader();

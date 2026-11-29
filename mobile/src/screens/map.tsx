@@ -1,4 +1,4 @@
-// The Map tab: the map of where the person lives, on their phone. Until there is one, the places to pick from and how
+// The map of where the person lives, on their phone. Until there is one, the places to pick from and how
 // its download is going.
 import {
   Camera,

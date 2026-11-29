@@ -3,7 +3,7 @@ import { Paths } from "expo-file-system";
 import { router } from "expo-router";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
-import { Group, NoInternet, Pill, Row, useOffline } from "@/components/group";
+import { Group, NoInternet, PageEnd, Pill, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { addFile, describe, useAdding } from "@/kit/add";
@@ -242,6 +242,7 @@ export function Settings() {
       <Group footer="Takes every book, the map and your settings off this phone.">
         <Row testID="wipe-all" title="Wipe all data" danger onPress={wipe} />
       </Group>
+      <PageEnd />
     </ScrollView>
   );
 }
