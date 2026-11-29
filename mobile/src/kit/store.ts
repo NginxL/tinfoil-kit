@@ -46,6 +46,7 @@ export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend";
 export type State = {
   welcomed: boolean; // past the first slides
   noTryIt?: boolean; // the try-it card put away with Not now
+  understood?: boolean; // past the notice before Ask's first question: for when there's no other help, and can be wrong
   // The download guide: opens by itself once the first slides are done, then is put off till later, or done with
   guide?: "open" | "later" | "done";
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
@@ -110,6 +111,9 @@ export function createStore(storage: Storage) {
     },
     skipTryIt() {
       set({ ...state, noTryIt: true });
+    },
+    understand() {
+      set({ ...state, understood: true });
     },
     queue(id: string, edition?: string) {
       if (state.items[id]) return;

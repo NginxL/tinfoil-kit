@@ -1,9 +1,9 @@
 // Crash reports, errors and feedback go to Sentry (sentry.io, in the US), the one thing the app sends of its own. None
-// of it says who or where someone is: no ID, no IP address, no web addresses, nothing from the books, questions or map.
-// Crash reports can be turned off in Settings, and feedback goes only when someone sends it. A founding backer's card
-// is the one thing that names someone, as its screen says: the name they'd like shown, and the store's receipt, which
-// from Apple names their country (backers.ts). While all is well, nothing goes at all: no sessions, no usage, no
-// performance. The IDs Sentry's own phone code adds to a native crash report,
+// of it says who or where someone is: no ID, no IP address, no web addresses, nothing from the books, questions or map
+// but an answer someone reports. Crash reports can be turned off in Settings, and feedback and reports go only when
+// someone sends them. A founding backer's card is the one thing that names someone, as its screen says: the name they'd
+// like shown, and the store's receipt, which from Apple names their country (backers.ts). While all is well, nothing
+// goes at all: no sessions, no usage, no performance. The IDs Sentry's own phone code adds to a native crash report,
 // out of this file's reach, Sentry's project settings remove as they arrive (AGENTS.md, The phone app).
 import * as Sentry from "@sentry/react-native";
 

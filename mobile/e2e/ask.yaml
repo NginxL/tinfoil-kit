@@ -1,6 +1,7 @@
-# Ask: a chat with the phone's AI, pretended from the testing menu. A question searches the books on this phone and
-# the answer is written as it comes; leaving the app and coming back leaves it as it was; New chat starts another,
-# whose passages open their pages, read from the book's file; and the chats before are kept, in the menu
+# Ask: a chat with the phone's AI, pretended from the testing menu. Questions wait for the notice before the first; a
+# question searches the books on this phone and the answer is written as it comes, with a line that it can be wrong and
+# Report under it; leaving the app and coming back leaves it as it was; New chat starts another, whose passages open
+# their pages, read from the book's file; and the chats before are kept, in the menu
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -24,12 +25,21 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - assertVisible:
     id: "try-0"
+- assertVisible:
+    id: "ask-notice"
+- takeScreenshot: ask-notice
+- tapOn:
+    id: "ask-understood"
+    label: "Questions wait for the notice: for when there's no other help, and it can be wrong"
+- extendedWaitUntil:
+    visible:
+      id: "ask-question"
+    timeout: 10000
 - takeScreenshot: ask
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I make water safe to drink?"
-- tapOn:
-    id: "ask-send"
+- runFlow:
+    file: steps/ask.yaml
+    env:
+      Q: "How do I make water safe to drink?"
 - extendedWaitUntil:
     visible: "A pretend answer from the testing menu.*"
     timeout: 30000
@@ -38,6 +48,20 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - assertVisible: "How do I make water safe to drink?"
 - takeScreenshot: ask-answer
+# Under the answer, that it can be wrong, and Report, which asks first
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ask-report"
+- assertVisible: "AI can be wrong. Not medical advice: see a doctor when you can."
+- tapOn:
+    id: "ask-report"
+    label: "Under each answer, that it can be wrong, and Report"
+- extendedWaitUntil:
+    visible: "Report this answer\\?"
+    timeout: 10000
+- takeScreenshot: ask-report
+- tapOn: "Cancel"
 # Under the answer, the passages it read
 - scrollUntilVisible:
     centerElement: true
@@ -75,11 +99,10 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "What do you need to know?"
     timeout: 10000
-- tapOn:
-    id: "ask-question"
-- inputText: "What are the signs of dehydration?"
-- tapOn:
-    id: "ask-send"
+- runFlow:
+    file: steps/ask.yaml
+    env:
+      Q: "What are the signs of dehydration?"
 - extendedWaitUntil:
     visible: ".*Tap a source below to open its page.*"
     timeout: 30000

@@ -30,8 +30,8 @@ export default function Privacy() {
           <h2>The short version</h2>
           <ul>
             <li>
-              We collect no personal data unless you send it: feedback, or a founding backer&apos;s name for the
-              Supporters page. We run no server that keeps any of yours.
+              We collect no personal data unless you send it: feedback, an answer you report, or a founding
+              backer&apos;s name for the Supporters page. We run no server that keeps any of yours.
             </li>
             <li>
               Books and maps download straight from the people who publish them. As with any download, their servers see
@@ -47,7 +47,7 @@ export default function Privacy() {
           <h2>The phone app</h2>
           <p>On your phone, and nowhere else:</p>
           <ul>
-            <li>Your books, the map, your searches, your questions and their answers.</li>
+            <li>Your books, the map, your searches, your questions and their answers, unless you report an answer.</li>
             <li>
               Where you are. The app asks for your location only to show it on the map when you tap the button, and
               never sends it anywhere.
@@ -133,9 +133,11 @@ export default function Privacy() {
           </p>
           <p>
             Send feedback, in Settings, sends what you write or say there, with the app&apos;s version and the
-            phone&apos;s model and system. Only the text you send leaves the phone. Sentry keeps reports and feedback
-            for at most 90 days. If you&apos;ve chosen in your phone&apos;s settings to share analytics with app
-            developers, Apple or Google may also pass us crash reports and usage statistics without your name.
+            phone&apos;s model and system. Only the text you send leaves the phone. Report, under an answer in Ask,
+            sends that question and its answer, with the titles of the passages it read, the same way, once you say so.
+            Sentry keeps reports and feedback for at most 90 days. If you&apos;ve chosen in your phone&apos;s settings
+            to share analytics with app developers, Apple or Google may also pass us crash reports and usage statistics
+            without your name.
           </p>
 
           <h3>Removing it</h3>

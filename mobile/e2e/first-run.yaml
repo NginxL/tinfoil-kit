@@ -44,8 +44,10 @@ appId: com.tinfoilkit.app
     timeout: 15000
 - assertVisible: "Field medicine books, Military medicine, Post-disaster guides, Water treatment, Food .*"
 - assertVisible: "Not now"
+# The question box, or where the phone's AI is ready, as the iPhone simulator's says it is, the notice before the first
+# question in its place
 - assertVisible:
-    id: "ask-question"
+    id: "ask-question|ask-understood"
 - assertNotVisible: "Allow"
 - takeScreenshot: first-screen
 - tapOn:
@@ -85,7 +87,7 @@ appId: com.tinfoilkit.app
       TO: "new"
     label: "Nothing else asks for a permission"
 - assertVisible:
-    id: "ask-question"
+    id: "ask-question|ask-understood"
 - assertNotVisible: "Allow"
 # The ? at the top of Ask shows the slides again, which Done leaves
 - tapOn:
@@ -108,7 +110,7 @@ appId: com.tinfoilkit.app
     id: "intro-next"
 - extendedWaitUntil:
     visible:
-      id: "ask-question"
+      id: "ask-question|ask-understood"
     timeout: 10000
 - runFlow:
     file: steps/go.yaml

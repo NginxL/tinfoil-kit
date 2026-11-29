@@ -140,14 +140,20 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "What do you need to know?"
     timeout: 10000
+- runFlow: # past the notice before the first question
+    when:
+      visible:
+        id: "ask-understood"
+    commands:
+      - tapOn:
+          id: "ask-understood"
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: ask
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I make water safe to drink?"
-- tapOn:
-    id: "ask-send"
+- runFlow:
+    file: ../e2e/steps/ask.yaml
+    env:
+      Q: "How do I make water safe to drink?"
 - extendedWaitUntil:
     visible: ".*Tap a source below to open its page.*"
     timeout: 60000

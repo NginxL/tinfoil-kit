@@ -38,6 +38,7 @@ const mockDownload = jest.fn<(cellular: boolean) => Promise<void>>();
 let mockHere: [number, number] | undefined; // where the map last found the person
 const mockSpeak = jest.fn<(text: string) => Promise<boolean>>(async () => true);
 const mockNearest = jest.fn<(file: string, kind: string, near: [number, number], limit: number) => Promise<Found[]>>();
+const mockFeedback = jest.fn<(message: string, o?: { tags?: Record<string, string> }) => void>();
 
 // The AI writes its answer in two goes, then it's done
 const writes = (answer: string) =>
@@ -92,6 +93,10 @@ jest.mock("@/kit/roads", () => ({
   roadsFile: () => (mockHere ? "/roads/roads.bin" : undefined),
 }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));
+jest.mock("@/kit/sentry", () => ({
+  report: () => {},
+  sendFeedback: (message: string, o?: { tags?: Record<string, string> }) => mockFeedback(message, o),
+}));
 jest.mock("@/kit/books", () => {
   const { Zim } = jest.requireActual<typeof import("@/kit/zim")>("@/kit/zim");
   return {
@@ -106,8 +111,11 @@ const call = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 beforeEach(async () => {
   mockAI = "ready";
   mockHere = undefined;
+  mockStream.mockClear();
+  mockFeedback.mockClear();
   await act(async () => {
     store.startOver(false);
+    store.understand(); // past the notice, but in its own test
     chats.clear();
     openChat(undefined);
   });
@@ -143,6 +151,33 @@ test("the app opens on Ask, which offers books first: the try-it kit, then Setti
   expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "See your books" }));
   expect(mockNavigate).toHaveBeenCalledWith("/reading");
+});
+
+test("before the first question, a notice: for when there's no other help, and it can be wrong; Ask waits for it", async () => {
+  await act(async () => store.startOver(false));
+  await withBook("water");
+  const user = userEvent.setup();
+  await render(<Ask />);
+  expect(await screen.findByTestId("ask-notice")).toHaveTextContent(/It can be wrong, and it isn't a doctor/);
+  expect(screen.queryByPlaceholderText("Ask anything")).toBeNull();
+
+  // A situation tapped waits for it, and is asked once it's understood
+  writes("1. Boil it [1].");
+  await user.press(await screen.findByRole("button", { name: "How do I make water safe to drink?" }));
+  expect(mockStream).not.toHaveBeenCalled();
+  await user.press(screen.getByRole("button", { name: "I understand" }));
+  expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
+  expect(store.get().understood).toBe(true);
+  expect(screen.queryByTestId("ask-notice")).toBeNull();
+  expect(screen.getByPlaceholderText("Ask anything")).toBeOnTheScreen();
+});
+
+test("with no AI to answer, there's no notice: Ask says why", async () => {
+  await act(async () => store.startOver(false));
+  mockAI = "none";
+  await render(<Ask />);
+  expect(await screen.findByText("This iPhone has no built-in AI")).toBeOnTheScreen();
+  expect(screen.queryByTestId("ask-notice")).toBeNull();
 });
 
 test("the ? at the top shows the first run's slides again, and Menu the menu, with the chats before", async () => {
@@ -199,6 +234,23 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(mockStream.mock.calls[1][1]).toContain("Earlier in this chat:\nUser: How do I purify water?\nYou: 1. Bring");
   expect(chats.all()).toHaveLength(1);
   expect(chats.all()[0].turns).toHaveLength(2);
+
+  // Online, the internet first, above the box; under each answer, that it can be wrong, and Report
+  expect(screen.getByTestId("ask-online")).toHaveTextContent(
+    "You're online. Call for help or check a trusted health site first.",
+  );
+  expect(screen.getAllByText("AI can be wrong. Not medical advice: see a doctor when you can.")).toHaveLength(2);
+  await user.press(screen.getAllByRole("button", { name: "Report" })[0]);
+  const [title, , buttons] = alert.mock.calls.at(-1)!;
+  expect(title).toBe("Report this answer?");
+  expect(mockFeedback).not.toHaveBeenCalled();
+  await act(async () => buttons!.find((b) => b.text === "Report")!.onPress!());
+  expect(mockFeedback).toHaveBeenCalledWith(
+    `Question: How do I purify water?\n\nPassages:\n[1] Water purification (${b.title})\n\n` +
+      "Answer: 1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.",
+    { tags: { kind: "report" } },
+  );
+  expect(screen.getByRole("button", { name: "Reported" })).toBeDisabled();
 
   // New chat: a fresh start, with the last one kept
   await user.press(screen.getByRole("button", { name: "New chat" }));

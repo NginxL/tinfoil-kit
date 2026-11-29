@@ -1,7 +1,7 @@
 # Send feedback, in Settings, with talking to type pretended from the testing menu: the phone's speech model
 # downloaded, then what's said turned into text, read over and sent; the microphone not allowed; and typing, on a phone
 # that can't turn speech into text. The test builds have no Sentry address (mobile.yml), as the testing menu says, so
-# nothing reaches Sentry.
+# nothing reaches Sentry. Then Terms and privacy, also in Settings.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -105,3 +105,18 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - tapOn:
     id: "feedback-done"
+# Terms and privacy, near the end of Settings, past every book: not medical advice, and it can be wrong
+- runFlow: steps/settings.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "terms"
+    timeout: 90000
+- tapOn:
+    id: "terms"
+    label: "Terms and privacy, in Settings: not medical advice, and it can be wrong"
+- extendedWaitUntil:
+    visible: "Not medical advice"
+    timeout: 10000
+- assertVisible: "It can be wrong"
+- takeScreenshot: terms

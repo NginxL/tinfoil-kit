@@ -7,6 +7,7 @@ const water = { book: "b", bookTitle: "Survival guide", title: "Water purificati
 test("the AI gets the passages numbered, as its answer cites them", () => {
   const p = prompt("How do I purify water?", [water]);
   expect(p.instructions).toContain("never invent one");
+  expect(p.instructions).toContain("Never work out a dose"); // no dose math, as the App Store's rules bar it
   expect(p.prompt).toBe(
     'Library excerpts:\n\n[1] "Water purification" (Survival guide)\nBoil it.\n\nQuestion: How do I purify water?',
   );

@@ -225,6 +225,16 @@ export function Settings() {
       </Group>
       {offline ? down : prepare}
       {offline ? prepare : down}
+      <Group>
+        <Row
+          testID="terms"
+          icon="document"
+          title="Terms and privacy"
+          detail="Not medical advice, and what the app sends"
+          go
+          onPress={() => router.push("/settings/terms")}
+        />
+      </Group>
       <Group footer="When something goes wrong, the app sends what happened, its version and the phone's model and system: nothing that says who you are or where.">
         <Row
           icon="bug"

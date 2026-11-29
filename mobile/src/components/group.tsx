@@ -18,6 +18,12 @@ export function useOffline(): boolean {
   return useFakes().offline === true || reachable === false;
 }
 
+// Online for sure, as the phone says: not known yet doesn't count
+export function useOnline(): boolean {
+  const reachable = useNetworkState().isInternetReachable;
+  return useFakes().offline !== true && reachable === true;
+}
+
 // At the top of each part of the app while there's no internet: what's changed, and what still works
 export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
   const c = useColors();

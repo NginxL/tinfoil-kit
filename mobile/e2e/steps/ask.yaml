@@ -1,0 +1,15 @@
+# A question asked in Ask (Q), past the notice before the first question when it's there
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    when:
+      visible:
+        id: "ask-understood"
+    commands:
+      - tapOn:
+          id: "ask-understood"
+- tapOn:
+    id: "ask-question"
+- inputText: "${Q}"
+- tapOn:
+    id: "ask-send"

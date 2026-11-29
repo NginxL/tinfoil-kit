@@ -25,11 +25,10 @@ appId: com.tinfoilkit.app
     env:
       TO: "new"
 - takeScreenshot: ask-wide-${LOOK}
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I make water safe to drink?"
-- tapOn:
-    id: "ask-send"
+- runFlow:
+    file: ../steps/ask.yaml
+    env:
+      Q: "How do I make water safe to drink?"
 - extendedWaitUntil:
     visible: ".*Tap a source below to open its page.*"
     timeout: 30000

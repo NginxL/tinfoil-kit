@@ -20,11 +20,10 @@ appId: com.tinfoilkit.app
     file: steps/go.yaml
     env:
       TO: "new"
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I bring down a fever?"
-- tapOn:
-    id: "ask-send"
+- runFlow:
+    file: steps/ask.yaml
+    env:
+      Q: "How do I bring down a fever?"
 - extendedWaitUntil:
     visible: "The phone's AI didn't answer this one. The passages below are from your books."
     timeout: 20000
