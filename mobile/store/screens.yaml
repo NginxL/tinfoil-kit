@@ -1,0 +1,242 @@
+# The screens for the App Store and Google Play (.github/workflows/store.yml), from the app as people get it: the build
+# to try, on the real internet. The first slides; the try-it kit downloaded from Kiwix; the map of Washington, DC, from
+# Protomaps; a question in Ask; pages of the books; Settings; sharing with a phone; and the tabs with no internet. A
+# step past the downloads and the map that fails leaves the rest to run, so one run takes every screen it can.
+appId: com.tinfoilkit.app
+---
+# Where the phone is, for Show where I am: the National Mall
+- setLocation:
+    latitude: 38.8893
+    longitude: -77.0302
+- launchApp
+- extendedWaitUntil:
+    visible: "Know what to do"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: intro-1
+- tapOn:
+    id: "intro-next"
+    waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "Get it now"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: intro-2
+- tapOn:
+    id: "intro-next"
+    waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "It all still works"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: intro-3
+- tapOn:
+    id: "intro-next"
+    waitToSettleTimeoutMs: 2000
+
+# The try-it kit: six books from Kiwix, about a gigabyte
+- extendedWaitUntil:
+    visible:
+      id: "get-try-it"
+    timeout: 30000
+- takeScreenshot: try-it
+- tapOn:
+    id: "get-try-it"
+    waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "Downloading"
+    timeout: 30000
+- takeScreenshot: downloading
+- extendedWaitUntil:
+    notVisible: "Downloading"
+    timeout: 1500000
+- extendedWaitUntil:
+    visible:
+      id: "ready-zimgit-medicine_en"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: library
+
+# The map of Washington, DC: the world to its towns and main roads, and the city to every street
+- tapOn: "Map"
+- extendedWaitUntil:
+    visible: "Where do you live.*"
+    timeout: 20000
+- takeScreenshot: map-places
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "place-us/district-of-columbia"
+    timeout: 60000
+- tapOn:
+    id: "place-us/district-of-columbia"
+    waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "Map of District of Columbia"
+    timeout: 1500000
+- waitForAnimationToEnd:
+    timeout: 20000
+- takeScreenshot: map
+- tapOn:
+    id: "map-locate"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 20000
+- takeScreenshot: map-here
+
+# Ask: Search, as on a phone without an AI of its own (the iPhone simulator's says it's ready, then doesn't answer)
+- runFlow: ../e2e/steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ai-none"
+- tapOn:
+    id: "ai-none"
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+- tapOn: "Ask"
+- tapOn:
+    id: "ask-question"
+- inputText: "How do I make water safe to drink?"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Best passages from your library"
+    timeout: 60000
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: ask
+- tapOn:
+    id: "passage-0"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: reading
+
+# The books' own first pages: the first in the Library, one in the middle, and the last, clear of iOS's tab bar
+- launchApp
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 60000
+- tapOn: "Library"
+- tapOn:
+    id: "ready-zimgit-medicine_en"
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: book-medicine
+- launchApp
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 60000
+- tapOn: "Library"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ready-zimgit-water_en"
+    optional: true
+- tapOn:
+    id: "ready-zimgit-water_en"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: book-water
+- launchApp
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 60000
+- tapOn: "Library"
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn:
+    id: "ready-zimgit-knots_en"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "book-home"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: book-knots
+
+# Settings: books to get, then what works when the internet is down, and sharing with a phone
+- launchApp
+- extendedWaitUntil:
+    visible: "Settings"
+    timeout: 60000
+- runFlow: ../e2e/steps/settings.yaml
+- takeScreenshot: settings
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "book-mdwiki_en_all_maxi"
+    optional: true
+- takeScreenshot: settings-books
+- runFlow: ../e2e/steps/when-down.yaml
+- takeScreenshot: when-down
+- tapOn:
+    id: "share-phone"
+- tapOn:
+    text: "Allow" # iOS asks to find devices on the local network
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "share-on"
+    timeout: 30000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: share
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+
+# No internet, as the testing menu pretends it: an ink band on each tab, and what works when it's down first
+- runFlow: ../e2e/steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "fake-offline"
+- tapOn:
+    id: "fake-offline"
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+- extendedWaitUntil:
+    visible:
+      id: "no-internet"
+    timeout: 10000
+- takeScreenshot: settings-offline
+- tapOn: "Library"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: library-offline
+- tapOn: "Map"
+- waitForAnimationToEnd:
+    timeout: 20000
+- takeScreenshot: map-offline
