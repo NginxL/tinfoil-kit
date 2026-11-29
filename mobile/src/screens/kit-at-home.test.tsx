@@ -12,7 +12,18 @@ const mockKits = [
   { name: "Pixel 9", host: "192.168.1.31", port: 8000, phone: true },
 ];
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
-jest.mock("../../modules/kit-files", () => ({ findKits: async () => mockKits }));
+// Kits that speak TLS: their own key and their listing, by address. The rest are from before TLS.
+const mockTls = new Map<string, { pin: string; key: string }>();
+jest.mock("../../modules/kit-files", () => ({
+  findKits: async () => mockKits,
+  kitRequest: async (o: { url: string; pin?: string; body?: string }) => {
+    const kit = mockTls.get(new URL(o.url).host);
+    if (!kit) throw Object.assign(new Error("not TLS"), { code: "ERR_TLS" });
+    if (o.pin && o.pin !== kit.pin) throw Object.assign(new Error("another key"), { code: "ERR_PIN" });
+    const body = o.url.endsWith("/_kit/join") ? { key: kit.key } : { name: "Garage Mac", books: [], map: null };
+    return { status: 200, body: JSON.stringify(body), pin: kit.pin };
+  },
+}));
 
 const book = catalog[0];
 const zim = { path: `downloads/library/${book.id}_2026-10.zim`, bytes: 7e7, sha256: "cd".repeat(32) };
@@ -125,6 +136,45 @@ test("a kit let in before kits gave keys gets one; a kit from before keys keeps 
   expect(await screen.findByText("Its books")).toBeOnTheScreen();
   expect(store.get().home).toEqual({ name: "Old Mac", address: "192.168.1.40:8000", code: "48217736" });
   expect(asked.at(-1)).toEqual({ url: "http://192.168.1.40:8000/data/files", auth: "Bearer 48217736" });
+});
+
+test("a kit that speaks TLS: its own key is kept on the first visit, or comes from its QR code's link", async () => {
+  const PIN = "p".repeat(43);
+  mockTls.set("192.168.1.50:8000", { pin: PIN, key: KEY });
+  const user = userEvent.setup();
+  await render(<KitAtHome />);
+  await user.press(await screen.findByTestId("kit-type"));
+  await user.type(screen.getByTestId("kit-address"), "http://192.168.1.50:8000/?code=48217736");
+  await user.press(screen.getByTestId("kit-connect"));
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home).toEqual({
+    name: "Garage Mac",
+    address: "192.168.1.50:8000",
+    code: "48217736",
+    key: KEY,
+    pin: PIN,
+  });
+
+  // set up again, or something posing as it: it can't prove it's the kit, and connecting again is the way on
+  mockTls.set("192.168.1.50:8000", { pin: "q".repeat(43), key: KEY });
+  await act(async () => store.setHome({ ...store.get().home! }));
+  expect(await screen.findByText(/can't prove it's the right one/)).toBeOnTheScreen();
+  await user.press(screen.getByText("Connect again"));
+  expect(store.get().home).toBeUndefined();
+
+  // the QR code's link names the key: no other gets the code
+  await user.press(await screen.findByTestId("kit-type"));
+  await user.type(screen.getByTestId("kit-address"), `http://192.168.1.50:8000/?code=48217736&pin=${PIN}`);
+  await user.press(screen.getByTestId("kit-connect"));
+  expect(await screen.findByText(/can't prove it's the right one/)).toBeOnTheScreen();
+  expect(store.get().home).toBeUndefined();
+
+  // a kit let in before kits spoke TLS: its own key, from now on
+  const home = { name: "Garage Mac", address: "192.168.1.50:8000", code: "48217736", key: KEY };
+  await act(async () => store.setHome(home));
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home).toEqual({ ...home, pin: "q".repeat(43) });
+  mockTls.clear();
 });
 
 test("a phone sharing on the Wi-Fi: its code is on its screen, and it has no page to open", async () => {

@@ -15,10 +15,18 @@ import {
   type KitMap,
   type KitPart,
 } from "./home";
+import type { KitAnswer, KitRequest } from "../../modules/kit-files";
+
 import { place } from "./places";
 import { fake } from "./qa";
 
 const kit = { name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" };
+const PIN = "Qx4Vl0dTY2z9lA1lFmB8n3kq7yZ_cR5Ee6WwXoJpH-0"; // the kit's own key, as its QR code names it
+
+// A kit from before TLS: TLS fails there, and plain HTTP answers
+const older = Object.assign(new Error("not TLS"), { code: "ERR_TLS" });
+const tlsFails = async (_o: KitRequest): Promise<KitAnswer> => Promise.reject(older);
+const net = (get: typeof fetch, secure = tlsFails) => ({ get, secure });
 let mockNetwork = "WIFI";
 jest.mock("expo-network", () => ({
   NetworkStateType: { CELLULAR: "CELLULAR", WIFI: "WIFI" },
@@ -33,6 +41,13 @@ test("the kit's address as typed, or the link from Share with family with its co
     address: "192.168.1.20:8000",
     code: "48217736",
   });
+  // the QR code's link names the kit's key too
+  expect(readAddress(`http://192.168.1.20:8000/?code=48217736&pin=${PIN}`)).toEqual({
+    address: "192.168.1.20:8000",
+    code: "48217736",
+    pin: PIN,
+  });
+  expect(readAddress("http://192.168.1.20:8000/?code=48217736&pin=short")?.pin).toBeUndefined();
   expect(readAddress("Join my Wi-Fi")).toBeUndefined();
   expect(readAddress("https://example.com")).toBeUndefined(); // the kit is plain http, on the home network
   expect(readAddress("")).toBeUndefined();
@@ -43,7 +58,10 @@ test("the kit's files and page", () => {
   expect(fileUrl(kit, "downloads/library/a b.zim")).toBe(
     "http://192.168.1.20:8000/data/files/downloads/library/a%20b.zim",
   );
-  expect(pageUrl(kit)).toBe("http://192.168.1.20:8000/?code=48217736");
+  expect(fileUrl({ ...kit, pin: PIN }, "downloads/library/a.zim")).toBe(
+    "https://192.168.1.20:8000/data/files/downloads/library/a.zim",
+  );
+  expect(pageUrl(kit)).toBe("http://192.168.1.20:8000/?code=48217736"); // browsers stay plain HTTP
 });
 
 const answer = (status: number, body?: unknown) =>
@@ -56,17 +74,17 @@ test("what the kit has, asked with its code, and what to do when that fails", as
     asked.push([url, init]);
     return new Response(JSON.stringify(listing), { status: 200 });
   }) as unknown as typeof fetch;
-  expect(await listKit(kit, get)).toEqual(listing);
+  expect(await listKit(kit, net(get))).toEqual({ listing });
   expect(asked[0][0]).toBe("http://192.168.1.20:8000/data/files");
   expect(asked[0][1]?.headers).toEqual({ Authorization: "Bearer 48217736" });
 
-  const problem = (get: typeof fetch) => listKit(kit, get).catch((e: KitError) => e.problem);
+  const problem = (get: typeof fetch) => listKit(kit, net(get)).catch((e: KitError) => e.problem);
   expect(await problem(answer(401, { error: "this needs the kit's access code" }))).toBe("code");
   expect(await problem(answer(429))).toBe("tries");
   expect(await problem(answer(404, { error: "Nothing here." }))).toBe("old"); // a kit from before phones
   const offline = (async () => Promise.reject(new TypeError("Network request failed"))) as typeof fetch;
   expect(await problem(offline)).toBe("unreachable");
-  const told = () => listKit(kit, offline).catch((e: KitError) => e.message);
+  const told = () => listKit(kit, net(offline)).catch((e: KitError) => e.message);
   expect(await told()).not.toMatch(/mobile data/);
   mockNetwork = "CELLULAR"; // on a Wi-Fi without the internet, an Android phone may use mobile data instead
   expect(await told()).toMatch(/turn off mobile data while you copy/);
@@ -74,7 +92,7 @@ test("what the kit has, asked with its code, and what to do when that fails", as
 
   // a phone shared like a kit: where its code is, and where it shares, are on the phone
   const phone = { ...kit, phone: true };
-  const said = (get: typeof fetch) => listKit(phone, get).catch((e: KitError) => e.message);
+  const said = (get: typeof fetch) => listKit(phone, net(get)).catch((e: KitError) => e.message);
   expect(await said(answer(401, { error: "this needs the phone's code" }))).toMatch(/on the other phone/);
   expect(await said(offline)).toMatch(/Share with a phone/);
 });
@@ -88,39 +106,80 @@ test("the kit gives the phone a key of its own for its code, which the phone sen
       status: 200,
     });
   }) as unknown as typeof fetch;
-  expect(await joinKit(kit, get)).toBe(key);
+  expect(await joinKit(kit, net(get))).toEqual({ key });
   expect(asked[0][0]).toBe("http://192.168.1.20:8000/_kit/join");
   expect(asked[0][1]?.method).toBe("POST");
   expect(JSON.parse(String(asked[0][1]?.body))).toEqual({ code: "48217736", name: "Tinfoil Kit on iPhone" });
   // the code as a Bearer token too: a kit from before keys lets it through, and answers that there's no such page
   expect(asked[0][1]?.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer 48217736" });
-  await listKit({ ...kit, key }, get);
+  await listKit({ ...kit, key }, net(get));
   expect(asked[1][1]?.headers).toEqual({ Authorization: `Bearer ${key}` });
 
-  expect(await joinKit(kit, answer(404, { error: "Nothing here." }))).toBeUndefined(); // a kit from before keys
-  expect(await joinKit(kit, answer(200, { key: "not one" }))).toBeUndefined();
+  expect(await joinKit(kit, net(answer(404, { error: "Nothing here." })))).toEqual({}); // a kit from before keys
+  expect(await joinKit(kit, net(answer(200, { key: "not one" })))).toEqual({});
   const problem = (p: Promise<unknown>): Promise<string[]> =>
     p.then(
       () => [],
       (e: KitError) => [e.problem, e.message],
     );
-  expect((await problem(joinKit(kit, answer(401, { error: "That code didn't work." }))))[0]).toBe("code");
-  expect(await problem(joinKit(kit, answer(429, { error: "Too many tries." })))).toEqual([
+  expect((await problem(joinKit(kit, net(answer(401, { error: "That code didn't work." })))))[0]).toBe("code");
+  expect(await problem(joinKit(kit, net(answer(429, { error: "Too many tries." }))))).toEqual([
     "tries",
     "Too many tries. Wait a few minutes, then try again.",
   ]);
   // after 100 wrong codes in a row the kit takes none until its computer lets new devices in; keys still work
-  const [locked, said] = await problem(joinKit(kit, answer(429, { error: "The kit stopped…", locked: true })));
+  const [locked, said] = await problem(joinKit(kit, net(answer(429, { error: "The kit stopped…", locked: true }))));
   expect(locked).toBe("locked");
   expect(said).toMatch(/Let new devices in/);
   // signed out with Remove, or by a new code: the code again
-  expect((await problem(listKit({ ...kit, key }, answer(401))))[1]).toMatch(/signed this phone out/);
+  expect((await problem(listKit({ ...kit, key }, net(answer(401)))))[1]).toMatch(/signed this phone out/);
 
   fake({ locked: true }); // the testing menu's kit that takes no codes
-  expect((await problem(joinKit(kit, get)))[0]).toBe("locked");
-  expect((await problem(listKit(kit, get)))[0]).toBe("locked");
-  expect(await listKit({ ...kit, key }, get)).toEqual({ name: "Kitchen Mac", books: [] });
+  expect((await problem(joinKit(kit, net(get))))[0]).toBe("locked");
+  expect((await problem(listKit(kit, net(get))))[0]).toBe("locked");
+  expect(await listKit({ ...kit, key }, net(get))).toEqual({ listing: { name: "Kitchen Mac", books: [] } });
   fake({ locked: false });
+});
+
+test("over TLS to the kit's own key: the one it shows first, kept, then no other, and never plain HTTP again", async () => {
+  const listing = { name: "Kitchen Mac", books: [], map: null };
+  const asked: KitRequest[] = [];
+  const plain: string[] = [];
+  const get = (async (url: string) => {
+    plain.push(url);
+    return new Response(JSON.stringify(listing), { status: 200 });
+  }) as unknown as typeof fetch;
+  let shows = PIN; // the key whatever answers at the kit's address has
+  const secure = async (o: KitRequest) => {
+    asked.push(o);
+    if (o.pin && o.pin !== shows) throw Object.assign(new Error("another key"), { code: "ERR_PIN" });
+    return { status: 200, body: JSON.stringify(o.url.endsWith("/_kit/join") ? { key: "tk_k" } : listing), pin: shows };
+  };
+  // the first visit to a kit found on the Wi-Fi or typed in: the key it shows, to keep
+  expect(await joinKit(kit, net(get, secure))).toEqual({ key: "tk_k", pin: PIN });
+  expect(asked[0]).toMatchObject({ url: "https://192.168.1.20:8000/_kit/join", method: "POST", timeout: 10 });
+  expect(asked[0].pin).toBeUndefined();
+  // from then on, or from its QR code: that key only
+  expect(await listKit({ ...kit, pin: PIN }, net(get, secure))).toEqual({ listing });
+  expect(asked[1]).toMatchObject({ url: "https://192.168.1.20:8000/data/files", pin: PIN });
+  expect(plain).toEqual([]);
+
+  const problem = (p: Promise<unknown>): Promise<string[]> =>
+    p.then(
+      () => [],
+      (e: KitError) => [e.problem, e.message],
+    );
+  shows = "another".padEnd(43, "x"); // set up again, or something posing as the kit
+  const [changed, said] = await problem(listKit({ ...kit, pin: PIN }, net(get, secure)));
+  expect(changed).toBe("changed");
+  expect(said).toMatch(/scan its QR code/);
+  // a kit whose key the phone has never answers without TLS: whatever does isn't the kit
+  expect((await problem(listKit({ ...kit, pin: PIN }, net(get))))[0]).toBe("unreachable");
+  expect(plain).toEqual([]);
+  // a kit from before TLS, and a phone, answer plain HTTP
+  expect(await listKit(kit, net(get))).toEqual({ listing });
+  expect(await listKit({ ...kit, phone: true }, net(get, secure))).toEqual({ listing });
+  expect(plain).toEqual(["http://192.168.1.20:8000/data/files", "http://192.168.1.20:8000/data/files"]);
 });
 
 test("a kit's book is the phone's own, in whichever edition the kit has", () => {

@@ -10,7 +10,8 @@ requests as build.protomaps.com does, and the kit page's fonts and icons.
 A kit at home, shared with the access code 48217736, which gives a phone that sends it a key of its own
 (/_kit/join): its list of what a phone can copy (/data/files), one book and the book itself, and, given the piece of
 the world map, a map of Alabama from the next day's world map, with the fonts and icons, as the kit's gate and notes
-server answer. The app reaches it when the address is typed in.
+server answer. The app reaches it when the address is typed in. Like a kit's gate, it speaks TLS on the same port, with
+a P-256 key of its own, made afresh with openssl (its pin is in the log), for the app to keep and hold it to.
 
 The website's phone.json (site/public/phone.json), which says which words the tip jar shows, so no test reads the
 real one.
@@ -23,10 +24,15 @@ EXPO_PUBLIC_BASEMAPS_ASSETS=http://localhost:PORT/assets
 EXPO_PUBLIC_PHONE_SETTINGS=http://localhost:PORT/phone.json
 """
 
+import base64
 import hashlib
 import json
 import re
+import socket
+import ssl
+import subprocess
 import sys
+import tempfile
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -180,5 +186,48 @@ class Internet(BaseHTTPRequestHandler):
         return self.send(b'{"error": "Nothing here."}', "application/json", 404)
 
 
+def kit_tls() -> ssl.SSLContext:
+    """The kit's own key, a P-256 key as a kit's is, in a certificate of its own, and the key's pin as a kit's QR code
+    gives it"""
+    folder = Path(tempfile.mkdtemp())
+    key, cert = folder / "key.pem", folder / "cert.pem"
+    subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key], check=True)
+    subprocess.run(
+        ["openssl", "req", "-new", "-x509", "-key", key, "-out", cert, "-days", "2", "-subj", "/CN=Tinfoil Kit"],
+        check=True,
+    )
+    der = subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"], check=True, capture_output=True)
+    pin = base64.urlsafe_b64encode(hashlib.sha256(der.stdout).digest()).rstrip(b"=").decode()
+    print(f"The kit at home's pin: {pin}", flush=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    return context
+
+
+class Server(ThreadingHTTPServer):
+    """TLS for the app's requests to the kit, and plain HTTP for the rest, on one port, as a kit's gate does: a TLS
+    connection starts with a handshake record (0x16)"""
+
+    tls: ssl.SSLContext
+
+    def finish_request(self, request, client_address):
+        request.settimeout(10)
+        try:
+            first = request.recv(1, socket.MSG_PEEK)
+            if first == b"\x16":
+                request = self.tls.wrap_socket(request, server_side=True)
+        except OSError:  # gone, or a handshake that failed: an SSLError is one
+            return
+        request.settimeout(None)
+        try:
+            super().finish_request(request, client_address)
+        except OSError:  # the app went
+            pass
+        finally:
+            if isinstance(request, ssl.SSLSocket):
+                request.close()
+
+
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", PORT), Internet).serve_forever()
+    Server.tls = kit_tls()
+    Server(("127.0.0.1", PORT), Internet).serve_forever()

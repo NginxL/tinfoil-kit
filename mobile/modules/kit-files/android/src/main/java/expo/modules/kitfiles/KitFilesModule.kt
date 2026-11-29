@@ -109,6 +109,20 @@ class KitFilesModule : Module() {
       KitFinder(context).find(seconds) { promise.resolve(it) }
     }
 
+    // A request to a kit at home over TLS, held to the kit's key: see KitTLS in Home.kt
+    AsyncFunction("kitRequest") { o: KitRequestOptions, promise: Promise ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app isn't running")
+      thread(name = "kit") {
+        try {
+          promise.resolve(KitTLS.request(context, o))
+        } catch (e: Failure) {
+          promise.reject(e)
+        } catch (e: Exception) {
+          promise.reject(Failure("ERR_REQUEST", e.message ?: e.toString()))
+        }
+      }
+    }
+
     // This phone shared like a kit at home, for another phone to copy from: see Home.kt
     AsyncFunction("startSharing") { o: ShareOptions ->
       Sharing.start(appContext.reactContext ?: throw IllegalStateException("The app isn't running"), o)

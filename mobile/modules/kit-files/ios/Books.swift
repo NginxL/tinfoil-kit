@@ -16,6 +16,7 @@ struct BookOptions: Record {
   @Field var sha256: String? = nil
   @Field var cellular: Bool = false
   @Field var headers: [String: String] = [:]  // a kit at home's access code
+  @Field var pin: String? = nil  // a kit's key, for an https address: no other is trusted (KitTLS in Home.swift)
 }
 
 // A book's download: carried in its task's description, so it outlives the app, and kept as a file from when it
@@ -27,6 +28,7 @@ private struct Book: Codable {
   var path: String
   var sha256: String?
   var cellular: Bool
+  var pin: String? = nil  // a kit's key, which its TLS must show
   var state = "downloading"  // then downloaded (being checked), then ready or failed
   var error: String?
 }
@@ -97,7 +99,8 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
 
   func start(_ o: BookOptions) throws {
     guard let url = URL(string: o.url) else { throw Failure(message: "Not a web address: \(o.url)") }
-    let book = Book(id: o.id, book: o.book, incoming: o.incoming, path: o.path, sha256: o.sha256, cellular: o.cellular)
+    let book = Book(
+      id: o.id, book: o.book, incoming: o.incoming, path: o.path, sha256: o.sha256, cellular: o.cellular, pin: o.pin)
     let session = connect(o.cellular ? Self.anyNetwork : Self.wifi)
     let task: URLSessionDownloadTask
     if let data = takeResumeData(book) {
@@ -182,6 +185,25 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
   }
 
   // MARK: - Downloads
+
+  // A book from a kit at home comes over TLS held to the kit's key, which iOS wakes the app to check on each new
+  // connection. Another key, and the book fails, saying so.
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    guard var book = Self.book(task), let pin = book.pin else { return completionHandler(.performDefaultHandling, nil) }
+    KitTLS.answer(
+      challenge, pin: pin,
+      shown: { shown in
+        guard shown != pin else { return }
+        book.state = "failed"
+        book.error = KitTLS.wrong
+        self.save(book)  // the task ends as if stopped by the app, which leaves this as it is
+        logger.error("Book \(book.id, privacy: .public): the kit showed another key")
+      },
+      completionHandler)
+  }
 
   func urlSession(
     _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL

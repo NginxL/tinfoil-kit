@@ -6,6 +6,7 @@ struct DownloadOptions: Record {
   @Field var path: String = ""
   @Field var cellular: Bool = false
   @Field var headers: [String: String] = [:]  // a kit at home's access code
+  @Field var pin: String? = nil  // a kit's key, for an https address: no other is trusted (KitTLS in Home.swift)
   @Field var offset: Double? = nil
   @Field var length: Double? = nil
   @Field var at: Double? = nil
@@ -13,34 +14,48 @@ struct DownloadOptions: Record {
 
 // Downloads while the app is open, written into a file as they come: a whole file, or one part of one. A part is taken
 // only as asked for: a server that ignored the range would be sending the whole file, which for the world map is
-// 120 GB, so anything but exactly those bytes stops at once. Over Wi-Fi only, unless mobile data is allowed.
+// 120 GB, so anything but exactly those bytes stops at once. Over Wi-Fi only, unless mobile data is allowed. A kit's
+// files come over TLS held to its key, in a session for that key alone, so a connection made for one key is never used
+// for another.
 final class Downloads: NSObject, URLSessionDataDelegate {
   private final class Job {
     let file: FileHandle
     let range: (from: Int64, to: Int64)?
+    let pin: String?
     let promise: Promise
     var received: Int64 = 0
     var failure: (code: String, message: String)?
 
-    init(file: FileHandle, range: (from: Int64, to: Int64)?, promise: Promise) {
+    init(file: FileHandle, range: (from: Int64, to: Int64)?, pin: String?, promise: Promise) {
       self.file = file
       self.range = range
+      self.pin = pin
       self.promise = promise
     }
   }
 
   private let lock = NSLock()
-  private var jobs: [Int: Job] = [:]
-  private lazy var session: URLSession = {
+  private var jobs: [ObjectIdentifier: Job] = [:]  // by task: each session numbers its own
+  private var sessions: [String: URLSession] = [:]  // the internet's (""), and each kit key's
+  private let queue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.maxConcurrentOperationCount = 1
+    return queue
+  }()
+
+  private func session(_ pin: String?) -> URLSession {
+    lock.lock()
+    defer { lock.unlock() }
+    if let session = sessions[pin ?? ""] { return session }
     let config = URLSessionConfiguration.default
     config.timeoutIntervalForRequest = 30
     config.requestCachePolicy = .reloadIgnoringLocalCacheData
     config.urlCache = nil
     config.httpMaximumConnectionsPerHost = 6
-    let queue = OperationQueue()
-    queue.maxConcurrentOperationCount = 1
-    return URLSession(configuration: config, delegate: self, delegateQueue: queue)
-  }()
+    let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+    sessions[pin ?? ""] = session
+    return session
+  }
 
   func start(_ o: DownloadOptions, promise: Promise) {
     guard let url = URL(string: o.url) else {
@@ -76,21 +91,36 @@ final class Downloads: NSObject, URLSessionDataDelegate {
     } catch {
       return promise.reject("ERR_FILE", error.localizedDescription)
     }
-    let task = session.dataTask(with: request)
+    let task = session(o.pin).dataTask(with: request)
     lock.lock()
-    jobs[task.taskIdentifier] = Job(file: file, range: range, promise: promise)
+    jobs[ObjectIdentifier(task)] = Job(file: file, range: range, pin: o.pin, promise: promise)
     lock.unlock()
     task.resume()
   }
 
   func stop() {
-    session.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+    lock.lock()
+    let all = Array(sessions.values)
+    lock.unlock()
+    for session in all { session.getAllTasks { tasks in tasks.forEach { $0.cancel() } } }
   }
 
   private func job(_ task: URLSessionTask) -> Job? {
     lock.lock()
     defer { lock.unlock() }
-    return jobs[task.taskIdentifier]
+    return jobs[ObjectIdentifier(task)]
+  }
+
+  // The internet's servers, as the phone trusts them; a kit's key, and no other
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    guard let job = job(task), let pin = job.pin else { return completionHandler(.performDefaultHandling, nil) }
+    KitTLS.answer(
+      challenge, pin: pin,
+      shown: { if $0 != pin { job.failure = ("ERR_PIN", KitTLS.wrong) } },
+      completionHandler)
   }
 
   func urlSession(
@@ -138,7 +168,7 @@ final class Downloads: NSObject, URLSessionDataDelegate {
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     lock.lock()
-    let job = jobs.removeValue(forKey: task.taskIdentifier)
+    let job = jobs.removeValue(forKey: ObjectIdentifier(task))
     lock.unlock()
     guard let job else { return }
     try? job.file.close()

@@ -48,8 +48,15 @@ const SPARE = 5e8; // room a download leaves free on the phone
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
-// A book's file, where to get it, and what it must add up to
-type Source = { url: string; file: string; bytes: number; sha256?: string; headers?: Record<string, string> };
+// A book's file, where to get it, and what it must add up to. From the kit at home: its code, and its key (pin)
+type Source = {
+  url: string;
+  file: string;
+  bytes: number;
+  sha256?: string;
+  headers?: Record<string, string>;
+  pin?: string;
+};
 
 export function createDownloads(store: Store, phone: Phone) {
   const busy = new Set<string>(); // books being looked up and started, or copies being checked
@@ -127,7 +134,12 @@ export function createDownloads(store: Store, phone: Phone) {
     if (from) {
       if (!home) return FORGOTTEN;
       const file = { url: fileUrl(home, from.path), file: fileName(from.path), bytes: from.bytes };
-      return { ...file, ...(from.sha256 && { sha256: from.sha256 }), headers: headers(home) };
+      return {
+        ...file,
+        ...(from.sha256 && { sha256: from.sha256 }),
+        headers: headers(home),
+        ...(home.pin && { pin: home.pin }),
+      };
     }
     const zim = await phone.find(editions); // throws when Kiwix doesn't answer
     if (!zim) return "Kiwix doesn't publish it at the moment";
@@ -164,6 +176,7 @@ export function createDownloads(store: Store, phone: Phone) {
           ...(sha256 && { sha256 }),
           cellular: store.get().cellular && !got.headers, // the kit at home is on the Wi-Fi
           ...(got.headers && { headers: got.headers }),
+          ...(got.pin && { pin: got.pin }),
         });
       } catch (e) {
         store.update(id, { status: "failed", error: e instanceof Error ? e.message : String(e), task: undefined });

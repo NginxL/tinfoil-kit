@@ -16,7 +16,7 @@ import { AppState, Platform } from "react-native";
 import { download, excludeFromBackup, stopDownloads } from "../../modules/kit-files";
 
 import { size } from "@/kit/format";
-import { FORGOTTEN, NEW_CODE, fileUrl, headers } from "@/kit/home";
+import { CHANGED, FORGOTTEN, NEW_CODE, fileUrl, headers } from "@/kit/home";
 import { place } from "@/kit/places";
 import { head, plan } from "@/kit/pmtiles";
 import { FAILED, faked, spaceLeft } from "@/kit/qa";
@@ -71,6 +71,7 @@ export type MapPhone = {
     path: string;
     cellular: boolean;
     headers?: Record<string, string>;
+    pin?: string; // the kit at home's own key, for its https address
     offset?: number;
     length?: number;
     at?: number;
@@ -108,7 +109,7 @@ type Source = {
   day?: string; // the kit's map's
   style(file: string): string; // where a font or icon comes from
   // How to ask for a file: the kit's over its Wi-Fi only, with its access code, which goes nowhere else
-  over(url: string): { url: string; cellular: boolean; headers?: Record<string, string> };
+  over(url: string): { url: string; cellular: boolean; headers?: Record<string, string>; pin?: string };
 };
 
 const AT_ONCE = 4; // parts downloading at the same time
@@ -166,14 +167,17 @@ export function createMaps(
     const internet = (f: string) => `${ASSETS}/${encodeURI(f)}`;
     if (!d.from) return { kit: false, style: internet, over: (url) => ({ url, cellular }) };
     if (!home) throw new Error(FORGOTTEN);
-    const kit = `http://${home.address}/`;
+    const kit = fileUrl(home, ""); // where each of the kit's files is
     const { assets } = d.from;
     return {
       kit: true,
       map: fileUrl(home, d.from.path),
       day: d.from.day,
       style: (f) => (assets ? fileUrl(home, `${assets}/${f}`) : internet(f)),
-      over: (url) => (url.startsWith(kit) ? { url, cellular: false, headers: headers(home) } : { url, cellular }),
+      over: (url) =>
+        url.startsWith(kit)
+          ? { url, cellular: false, headers: headers(home), ...(home.pin && { pin: home.pin }) }
+          : { url, cellular },
     };
   }
 
@@ -359,6 +363,7 @@ export function createMaps(
         if (c === NOT_ON_WIFI) store.updateMap({ waiting: "wifi" });
         else if (c === OFFLINE || !active) store.updateMap({ waiting: "internet" });
         else if (kit && c === "ERR_HTTP_401") store.updateMap({ status: "failed", error: NEW_CODE });
+        else if (kit && c === "ERR_PIN") store.updateMap({ status: "failed", error: CHANGED });
         else if (kit && GONE.test(c))
           store.updateMap({ status: "failed", error: "The kit's map isn't there any more" });
         else store.updateMap({ status: "failed", error: e instanceof Error ? e.message : String(e) });

@@ -34,6 +34,7 @@ class BookOptions : Record {
   @Field val sha256: String? = null
   @Field val cellular: Boolean = false
   @Field val headers: Map<String, String> = emptyMap() // a kit at home's access code
+  @Field val pin: String? = null // a kit's key, for an https address: no other is trusted (KitTLS in Home.kt)
 }
 
 // A book's download, kept as a file from when it starts until the app has seen how it went
@@ -44,13 +45,17 @@ private data class Book(
   val path: String,
   val sha256: String?,
   val cellular: Boolean,
-  val download: Long, // Android's downloader's id for it
+  val download: Long, // Android's downloader's id for it, or -1 for a copy from a kit over TLS, which the app makes
   val state: String = "downloading", // then downloaded (being checked), then ready or failed
   val error: String? = null,
+  val url: String? = null, // a kit's copy: where it comes from, with its key and the kit's key for this phone
+  val pin: String? = null,
+  val headers: Map<String, String> = emptyMap(),
 ) {
   fun json(): String = JSONObject()
     .put("id", id).put("book", book).put("incoming", incoming).put("path", path).put("sha256", sha256 ?: "")
     .put("cellular", cellular).put("download", download).put("state", state).put("error", error ?: "")
+    .put("url", url ?: "").put("pin", pin ?: "").put("headers", JSONObject(headers))
     .toString()
 
   fun row(): Map<String, Any?> = mapOf("id" to id, "book" to book, "state" to state, "error" to (error ?: ""), "cellular" to cellular)
@@ -58,10 +63,13 @@ private data class Book(
   companion object {
     fun parse(text: String): Book? = try {
       val o = JSONObject(text)
+      val headers = o.optJSONObject("headers") ?: JSONObject()
       Book(
         o.getString("id"), o.getString("book"), o.getString("incoming"), o.getString("path"),
         o.optString("sha256").ifEmpty { null }, o.getBoolean("cellular"), o.getLong("download"),
         o.getString("state"), o.optString("error").ifEmpty { null },
+        o.optString("url").ifEmpty { null }, o.optString("pin").ifEmpty { null },
+        headers.keys().asSequence().associateWith { headers.getString(it) },
       )
     } catch (e: Exception) {
       null
@@ -72,10 +80,13 @@ private data class Book(
 // Books download with the app closed, by Android's own downloader, and each is checked against its SHA-256 and filed
 // in the library as soon as it lands: Android tells the app when one does, even if the app was closed (BookDone), and
 // a job checks it (BookCheck). It waits for Wi-Fi unless the person allows mobile data: the downloader then takes only
-// an unmetered network, which leaves out a phone's hotspot.
+// an unmetered network, which leaves out a phone's hotspot. A copy from a kit at home over TLS is the app's own job
+// (BookCopy), since the downloader can't hold a connection to the kit's key.
 class Books private constructor(private val context: Context) {
   companion object {
     private const val CHECK_JOB = 0x6b697431
+    private const val COPY_JOB = 0x6b697432
+    private const val CANT_REACH = "Can't reach the kit. Check that this phone is on the same Wi-Fi as the kit."
 
     @Volatile private var instance: Books? = null
 
@@ -102,6 +113,7 @@ class Books private constructor(private val context: Context) {
   private val manager = context.getSystemService(DownloadManager::class.java)
   private val records = File(context.filesDir, "books").apply { mkdirs() }
   private val lock = Any()
+  private val copying = Any() // one job's copies at a time
 
   // Books go in the app's own folder on the phone's shared storage, since Android's downloader can't write to the
   // app's private one. Other apps can't open it, and it goes when the app does.
@@ -111,6 +123,11 @@ class Books private constructor(private val context: Context) {
     val incoming = File(o.incoming)
     incoming.parentFile?.mkdirs()
     incoming.delete() // the downloader won't write over a file
+    if (o.pin != null) {
+      save(Book(o.id, o.book, o.incoming, o.path, o.sha256, false, -1, url = o.url, pin = o.pin, headers = o.headers))
+      Log.i("KitBooks", "${o.id}: copying from a kit")
+      return copyLater()
+    }
     val request = DownloadManager.Request(Uri.parse(if (o.headers.isEmpty()) mirror(o.url) else o.url))
       .apply { o.headers.forEach { (name, value) -> addRequestHeader(name, value) } }
       .setDestinationUri(Uri.fromFile(incoming))
@@ -124,20 +141,29 @@ class Books private constructor(private val context: Context) {
 
   fun stop(id: String) {
     val book = saved().firstOrNull { it.id == id } ?: return
-    record(id).delete()
-    if (book.state == "downloading") manager.remove(book.download) // and the part that came
+    synchronized(lock) { record(id).delete() }
+    if (book.state != "downloading") return
+    if (book.download >= 0) manager.remove(book.download) // and the part that came
+    else File(book.incoming).delete() // a kit's copy stops when it sees its record gone
   }
 
   fun forget(id: String) {
-    record(id).delete()
+    synchronized(lock) { record(id).delete() }
   }
 
   // Every book download this knows of: the ones still downloading, and the ones that landed since the app last looked
   fun list(): List<Map<String, Any?>> {
-    for (book in saved()) if (book.state == "downloading") landed(book.download) // in case Android's word was missed
+    for (book in saved()) {
+      if (book.state == "downloading" && book.download >= 0) landed(book.download) // in case Android's word was missed
+    }
     checkLater()
+    copyLater()
     return saved().map { book ->
-      val now = if (book.state == "downloading") progress(book.download) else null
+      val now = when {
+        book.state != "downloading" -> null
+        book.download < 0 -> File(book.incoming).length() to 0L // a kit's copy: what's come, of what the app knows
+        else -> progress(book.download)
+      }
       if (now == null) {
         book.row()
       } else {
@@ -173,6 +199,97 @@ class Books private constructor(private val context: Context) {
     scheduler.schedule(JobInfo.Builder(CHECK_JOB, ComponentName(context, BookCheck::class.java)).setOverrideDeadline(0).build())
   }
 
+  // A job copies from the kit, with no network asked for: Android's waits for a network with the internet, and an
+  // outage's Wi-Fi has none. Android gives a job about ten minutes, then another carries on from where it got to.
+  fun copyLater() {
+    val scheduler = context.getSystemService(JobScheduler::class.java)
+    if (BookCopy.running || scheduler.getPendingJob(COPY_JOB) != null) return
+    if (saved().none { it.state == "downloading" && it.download < 0 }) return
+    scheduler.schedule(JobInfo.Builder(COPY_JOB, ComponentName(context, BookCopy::class.java)).setOverrideDeadline(0).build())
+  }
+
+  // Until none is left, including any started meanwhile
+  fun copyAll(stop: () -> Boolean) = synchronized(copying) {
+    val tried = mutableSetOf<String>()
+    while (!stop()) {
+      val book = saved().firstOrNull { it.state == "downloading" && it.download < 0 && it.id !in tried } ?: break
+      tried.add(book.id)
+      val error = try {
+        fromKit(book, stop) ?: continue // stopped: the next job carries on
+      } catch (e: Exception) {
+        e.message ?: e.toString()
+      }
+      synchronized(lock) {
+        when {
+          !record(book.id).exists() -> File(book.incoming).delete() // the app let it go
+          error.isEmpty() -> save(book.copy(state = "downloaded"))
+          else -> {
+            File(book.incoming).delete()
+            save(book.copy(state = "failed", error = error))
+          }
+        }
+      }
+      Log.i("KitBooks", "${book.id}: ${error.ifEmpty { "copied" }}")
+    }
+    checkLater()
+  }
+
+  // A book from a kit at home, from where the last try got to: "" once it's all come, else what went wrong, or null
+  // when stopped first. A dropped connection tries again, a few times.
+  private fun fromKit(book: Book, stop: () -> Boolean): String? {
+    val incoming = File(book.incoming)
+    incoming.parentFile?.mkdirs()
+    var tries = 0
+    while (true) {
+      if (stop() || !record(book.id).exists()) return null
+      val had = incoming.length()
+      val conn = KitTLS.open(context, URL(book.url ?: ""), book.pin ?: "")
+      try {
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.setRequestProperty("Accept-Encoding", "identity") // the file's own bytes, never unzipped ones
+        book.headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
+        if (had > 0) conn.setRequestProperty("Range", "bytes=$had-")
+        val status = conn.responseCode
+        if (status == 416 && had > 0) return "" // all of it came before
+        if (status != 200 && status != 206) return message(status)
+        val from = if (status == 206) had else 0L
+        if (status == 206 && conn.getHeaderField("Content-Range")?.startsWith("bytes $had-") != true) {
+          return "The kit sent other bytes than those asked for"
+        }
+        val length = conn.contentLengthLong
+        RandomAccessFile(incoming, "rw").use { out ->
+          out.setLength(from)
+          out.seek(from)
+          conn.inputStream.use { input ->
+            val buffer = ByteArray(1 shl 16)
+            var looked = System.nanoTime()
+            while (true) {
+              val n = input.read(buffer)
+              if (n < 0) break
+              out.write(buffer, 0, n)
+              tries = 0 // it's coming
+              if (stop()) return null
+              if (System.nanoTime() - looked > 1_000_000_000L) { // stopped by the app?
+                if (!record(book.id).exists()) return null
+                looked = System.nanoTime()
+              }
+            }
+          }
+        }
+        if (length < 0 || incoming.length() == from + length) return ""
+        throw IOException("The copy was cut short")
+      } catch (e: IOException) {
+        if (KitTLS.shownIn(e) != null) return KitTLS.WRONG
+        if (stop()) return null
+        if (++tries > 3) return CANT_REACH
+        Thread.sleep(2_000L * tries)
+      } finally {
+        conn.disconnect()
+      }
+    }
+  }
+
   // Until none is left, including any that land meanwhile
   fun checkAll(stop: () -> Boolean) {
     val tried = mutableSetOf<String>()
@@ -193,7 +310,7 @@ class Books private constructor(private val context: Context) {
       }
       if (!record(book.id).exists()) {
         incoming.delete() // the app let it go while it was checked
-        manager.remove(book.download)
+        if (book.download >= 0) manager.remove(book.download)
         return
       }
       val path = File(book.path)
@@ -205,7 +322,7 @@ class Books private constructor(private val context: Context) {
       incoming.delete()
       book.copy(state = "failed", error = e.message ?: e.toString())
     }
-    manager.remove(book.download) // the downloader's own record of it: its file has moved on, so nothing else goes
+    if (book.download >= 0) manager.remove(book.download) // the downloader's own record: its file has moved on
     synchronized(lock) { if (record(book.id).exists()) save(done) }
     Log.i("KitBooks", "${book.id}: ${done.state} ${done.error ?: ""}")
   }
@@ -385,6 +502,35 @@ class BookDone : BroadcastReceiver() {
         result.finish()
       }
     }
+  }
+}
+
+// Copies books from a kit at home over TLS: see copyAll in Books
+class BookCopy : JobService() {
+  companion object {
+    @Volatile var running = false
+  }
+
+  @Volatile private var stopped = false
+
+  override fun onStartJob(params: JobParameters): Boolean {
+    stopped = false
+    running = true
+    thread {
+      try {
+        Books.get(this).copyAll { stopped }
+      } finally {
+        running = false
+        jobFinished(params, false)
+        Books.get(this).copyLater() // what's left, as a new job: one Android stopped carries on from where it got to
+      }
+    }
+    return true
+  }
+
+  override fun onStopJob(params: JobParameters): Boolean {
+    stopped = true
+    return false // its thread asks for another job as it ends
   }
 }
 

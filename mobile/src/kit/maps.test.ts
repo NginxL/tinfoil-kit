@@ -13,7 +13,7 @@ import {
   STYLE_FILES,
   type MapPhone,
 } from "./maps";
-import { fileUrl, FORGOTTEN, NEW_CODE } from "./home";
+import { CHANGED, fileUrl, FORGOTTEN, NEW_CODE } from "./home";
 import { place } from "./places";
 import { tileId, wanted, type Area } from "./pmtiles";
 import { createStore, type State } from "./store";
@@ -23,6 +23,7 @@ const WORLD_MAP = world(7, { leafSize: 300, gzip: true });
 const OPTIONS = { world: 3, detail: 7, part: 100, wait: async () => {} };
 const BUILD = `${BUILD_BASE}/20261127.pmtiles`;
 const KIT = { name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" };
+const KIT_PIN = "k".repeat(43); // its own key
 const KIT_MAP = {
   path: "downloads/maps/tiles/basemap.pmtiles",
   day: "20261120",
@@ -85,8 +86,9 @@ function fakePhone(files = new Map<string, Uint8Array>()) {
       if (url !== BUILDS) throw coded("ERR_HTTP_404");
       return t.builds;
     },
-    async download({ url, path, cellular, headers, offset, length, at }) {
+    async download({ url, path, cellular, headers, pin, offset, length, at }) {
       t.requests.push({ url, cellular, headers, offset, at });
+      if (url.startsWith(`https://${KIT.address}/`) && pin !== KIT_PIN) throw coded("ERR_PIN"); // its key isn't that
       if (url.startsWith(`http://${KIT.address}/`) && headers?.Authorization !== `Bearer ${t.kitCode}`)
         throw coded("ERR_HTTP_401");
       if (!t.online) throw coded(OFFLINE);
@@ -447,7 +449,7 @@ test("a map cut from another phone's: from the map that phone cut itself, the sa
   expect(leftovers(two.t.files)).toEqual([]);
 });
 
-test("a map from the kit says when its code has changed, or the kit was forgotten", async () => {
+test("a map from the kit says when its code has changed, its key isn't the one kept, or it was forgotten", async () => {
   const { phone, t } = fakePhone();
   t.kitCode = "11112222";
   const { store } = await newStore({ home: KIT });
@@ -455,6 +457,13 @@ test("a map from the kit says when its code has changed, or the kit was forgotte
   store.getMap("us/alabama", KIT_MAP);
   await until(() => store.get().mapDownload?.status === "failed");
   expect(store.get().mapDownload?.error).toBe(NEW_CODE);
+
+  // over TLS, to a kit at that address with another key than the one kept for it
+  store.setHome({ ...KIT, pin: "q".repeat(43) });
+  store.getMap("us/alabama", KIT_MAP);
+  await until(() => store.get().mapDownload?.status === "failed");
+  expect(store.get().mapDownload?.error).toBe(CHANGED);
+  expect(t.requests.at(-1)?.url).toMatch(/^https:\/\/192\.168\.1\.20:8000\//);
 
   store.setHome(undefined);
   store.getMap("us/alabama", KIT_MAP);

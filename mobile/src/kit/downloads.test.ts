@@ -272,6 +272,18 @@ test("a book from the kit at home comes from the kit, with its code, over its Wi
   await later();
   expect(phone.stopped).toEqual([]); // and it isn't started again for mobile data
 
+  // a kit that speaks TLS: to its address over https, held to its key
+  const pin = "p".repeat(43);
+  store.setHome({ ...home, key: "tk_" + "k".repeat(43), pin });
+  store.copy(a.id, { ...from, path: "downloads/library/survival_en_2026-05.zim" });
+  await settle();
+  expect(phone.started.at(-1)).toMatchObject({
+    book: a.id,
+    url: "https://192.168.1.20:8000/data/files/downloads/library/survival_en_2026-05.zim",
+    headers: { Authorization: `Bearer tk_${"k".repeat(43)}` },
+    pin,
+  });
+
   store.setHome(undefined);
   store.copy(c.id, from);
   await settle();

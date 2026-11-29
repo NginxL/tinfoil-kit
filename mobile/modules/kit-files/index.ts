@@ -21,6 +21,7 @@ const native = requireOptionalNativeModule<{
   moveBook(from: string, to: string): void;
   unzstd?(path: string, offset: number, length: number): Uint8Array; // missing from builds before it
   findKits(seconds: number): Promise<FoundKit[]>;
+  kitRequest?(o: KitRequest): Promise<KitAnswer>; // missing from builds before it
   startSharing(o: ShareOptions): Promise<number>;
   stopSharing(): void;
   sharing(): Sharing;
@@ -44,6 +45,7 @@ export type BookOptions = {
   sha256?: string;
   cellular: boolean; // false: Wi-Fi only, never a phone's hotspot
   headers?: Record<string, string>; // a kit at home's access code
+  pin?: string; // a kit's key, for an https address: no other is trusted
 };
 
 export type BookState = {
@@ -117,6 +119,7 @@ export type DownloadOptions = {
   path: string;
   cellular: boolean; // false: Wi-Fi only, never a phone's hotspot
   headers?: Record<string, string>; // a kit at home's access code
+  pin?: string; // a kit's key, for an https address: no other is trusted
   offset?: number;
   length?: number;
   at?: number;
@@ -186,6 +189,27 @@ export type FoundKit = { name: string; host: string; port: number; phone: boolea
 // on the network (Bonjour). The first search asks the person to let the app find devices on the local network.
 export async function findKits(seconds: number): Promise<FoundKit[]> {
   return native ? native.findKits(seconds) : [];
+}
+
+export type KitRequest = {
+  url: string; // https://host:port/path
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  pin?: string; // the kit's key, when known: no other is trusted
+  timeout?: number; // seconds
+};
+
+// The kit's answer, and the key it showed (`pin`)
+export type KitAnswer = { status: number; body: string; pin: string };
+
+// A request to a kit at home over TLS, to the key its pin names, or with no pin to whatever key it shows first, which
+// the answer says: for the first visit to a kit found on the Wi-Fi or typed in, whose key is then kept (a QR code's
+// link names the key, so a kit scanned is never in doubt). Its errors' codes: ERR_TLS (no TLS there: a kit from before
+// it, a phone, or a build of this app from before it), ERR_PIN (a key other than the pin), ERR_OFFLINE, ERR_REQUEST.
+export function kitRequest(o: KitRequest): Promise<KitAnswer> {
+  if (!native?.kitRequest) return Promise.reject(Object.assign(new Error("This build can't"), { code: "ERR_TLS" }));
+  return native.kitRequest(o);
 }
 
 export type ShareOptions = {

@@ -20,6 +20,7 @@ class DownloadOptions : Record {
   @Field val path: String = ""
   @Field val cellular: Boolean = false
   @Field val headers: Map<String, String> = emptyMap() // a kit at home's access code
+  @Field val pin: String? = null // a kit's key, for an https address: no other is trusted (KitTLS in Home.kt)
   @Field val offset: Double? = null
   @Field val length: Double? = null
   @Field val at: Double? = null
@@ -31,7 +32,7 @@ internal class Failure(code: String, message: String) : CodedException(code, mes
 // only as asked for: a server that ignored the range would be sending the whole file, which for the world map is
 // 120 GB, so anything but exactly those bytes stops at once. Over Wi-Fi only, unless mobile data is allowed: each
 // connection is made on the network that was unmetered when it started, so it ends if that network goes, rather than
-// carrying on over mobile data.
+// carrying on over mobile data. A kit's files come over TLS held to its key, on the network the kit is on.
 class Downloads(private val context: () -> Context?) {
   private val pool = Executors.newFixedThreadPool(6)
   private val open = Collections.synchronizedSet(mutableSetOf<HttpURLConnection>())
@@ -46,7 +47,11 @@ class Downloads(private val context: () -> Context?) {
         promise.reject(e)
       } catch (e: IOException) {
         promise.reject(
-          if (stops != stopsAtStart) Failure("ERR_STOPPED", "Stopped") else Failure("ERR_OFFLINE", e.message ?: "The connection dropped")
+          when {
+            stops != stopsAtStart -> Failure("ERR_STOPPED", "Stopped")
+            KitTLS.shownIn(e) != null -> Failure("ERR_PIN", KitTLS.WRONG)
+            else -> Failure("ERR_OFFLINE", e.message ?: "The connection dropped")
+          }
         )
       } catch (e: Exception) {
         promise.reject(Failure("ERR_DOWNLOAD", e.message ?: e.toString()))
@@ -60,13 +65,6 @@ class Downloads(private val context: () -> Context?) {
   }
 
   private fun download(o: DownloadOptions, stopsAtStart: Int): Long {
-    val cm = context()?.getSystemService(ConnectivityManager::class.java) ?: throw Failure("ERR_OFFLINE", "No network")
-    val network = cm.activeNetwork ?: throw Failure("ERR_OFFLINE", "No network")
-    val caps = cm.getNetworkCapabilities(network) ?: throw Failure("ERR_OFFLINE", "No network")
-    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) throw Failure("ERR_OFFLINE", "No internet")
-    if (!o.cellular && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
-      throw Failure("ERR_NOT_ON_WIFI", "Waiting for Wi-Fi") // mobile data, or a phone's hotspot
-    }
     val file = File(o.path)
     val range = if (o.offset != null && o.length != null && o.length > 0) {
       o.offset.toLong() to o.offset.toLong() + o.length.toLong() - 1
@@ -75,7 +73,7 @@ class Downloads(private val context: () -> Context?) {
     }
     // into a file that's there already: one deleted since (its plan stopped) stays deleted
     if (o.at != null && !file.exists()) throw Failure("ERR_GONE", "The file it was going into is gone")
-    val conn = network.openConnection(URL(o.url)) as HttpURLConnection
+    val conn = connect(o)
     open.add(conn)
     try {
       if (stops != stopsAtStart) throw Failure("ERR_STOPPED", "Stopped")
@@ -116,5 +114,18 @@ class Downloads(private val context: () -> Context?) {
       open.remove(conn)
       conn.disconnect()
     }
+  }
+
+  private fun connect(o: DownloadOptions): HttpURLConnection {
+    val context = context() ?: throw Failure("ERR_OFFLINE", "No network")
+    if (o.pin != null) return KitTLS.open(context, URL(o.url), o.pin)
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: throw Failure("ERR_OFFLINE", "No network")
+    val network = cm.activeNetwork ?: throw Failure("ERR_OFFLINE", "No network")
+    val caps = cm.getNetworkCapabilities(network) ?: throw Failure("ERR_OFFLINE", "No network")
+    if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) throw Failure("ERR_OFFLINE", "No internet")
+    if (!o.cellular && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
+      throw Failure("ERR_NOT_ON_WIFI", "Waiting for Wi-Fi") // mobile data, or a phone's hotspot
+    }
+    return network.openConnection(URL(o.url)) as HttpURLConnection
   }
 }

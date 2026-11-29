@@ -1,6 +1,8 @@
+import CryptoKit
 import ExpoModulesCore
 import Foundation
 import Network
+import Security
 
 // A kit found on this Wi-Fi, or a phone shared like one: its name, and where it answers
 struct FoundKit: Sendable {
@@ -77,6 +79,136 @@ final class KitFinder: @unchecked Sendable {  // its state is touched on its que
     browser?.cancel()
     connections.forEach { $0.cancel() }
     done.resume(returning: found.values.sorted { $0.name < $1.name })
+  }
+}
+
+// Encrypted connections to a kit at home (gate.go's TLS), held to the kit's own key: its pin, the SHA-256 of its public
+// key as a certificate has it (SubjectPublicKeyInfo), in URL-safe base64 without padding, as the kit's QR code gives
+// it. The kit's certificate is its own, signed by nobody else, so its key is all that's checked, and no other key gets
+// through.
+enum KitTLS {
+  static let wrong = "The kit can't prove it's the right one. Open it in Settings to connect again."
+
+  // A P-256 key's SubjectPublicKeyInfo up to the key itself, which follows: a kit's key is always one
+  private static let p256 = Data([
+    0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
+    0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+  ])
+
+  // The pin of the key a server showed, if it's a P-256 key
+  static func pin(_ trust: SecTrust) -> String? {
+    guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
+      let key = SecCertificateCopyKey(leaf), let point = SecKeyCopyExternalRepresentation(key, nil) as Data?,
+      point.count == 65, point.first == 0x04
+    else { return nil }
+    return Data(SHA256.hash(data: p256 + point)).base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
+  }
+
+  // Answers a challenge to the server's key: the connection goes on if it's the pin's, or with no pin, whatever key it
+  // is (kitRequest's first visit to a kit), and `shown` hears which key it was
+  static func answer(
+    _ challenge: URLAuthenticationChallenge, pin: String?, shown: (String?) -> Void = { _ in },
+    _ completion: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+      let trust = challenge.protectionSpace.serverTrust
+    else { return completion(.performDefaultHandling, nil) }
+    let key = Self.pin(trust)
+    shown(key)
+    if let key, pin == nil || key == pin {
+      completion(.useCredential, URLCredential(trust: trust))
+    } else {
+      completion(.cancelAuthenticationChallenge, nil)
+    }
+  }
+}
+
+struct KitRequestOptions: Record {
+  @Field var url: String = ""  // https://host:port/path
+  @Field var method: String = "GET"
+  @Field var headers: [String: String] = [:]
+  @Field var body: String? = nil
+  @Field var pin: String? = nil  // the kit's key, when known
+  @Field var timeout: Double = 10  // seconds
+}
+
+// A request to a kit at home over TLS, as kitRequest in index.ts says: its answer, and the key the kit showed. Each has
+// a session of its own, so a connection made for one key is never used for another.
+final class KitRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable {  // touched on its session's queue only
+  private static let most = 16 << 20  // bytes: far past any kit's listing
+  private let pin: String?
+  private let promise: Promise
+  private var shown: String?
+  private var body = Data()
+  private var failure: (code: String, message: String)?
+
+  private init(pin: String?, promise: Promise) {
+    self.pin = pin
+    self.promise = promise
+  }
+
+  static func send(_ o: KitRequestOptions, promise: Promise) {
+    guard let url = URL(string: o.url), url.scheme == "https" else {
+      return promise.reject("ERR_REQUEST", "Not a kit's address: \(o.url)")
+    }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: o.timeout)
+    request.httpMethod = o.method
+    for (name, value) in o.headers { request.setValue(value, forHTTPHeaderField: name) }
+    if let body = o.body { request.httpBody = Data(body.utf8) }
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForRequest = o.timeout
+    config.urlCache = nil
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    let session = URLSession(
+      configuration: config, delegate: KitRequest(pin: o.pin, promise: promise), delegateQueue: nil)
+    session.dataTask(with: request).resume()
+    session.finishTasksAndInvalidate()  // it lets go of its delegate once the request is done
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    KitTLS.answer(challenge, pin: pin, shown: { self.shown = $0 }, completionHandler)
+  }
+
+  // A kit never sends the phone elsewhere: an answer that does is the answer
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    guard failure == nil else { return }
+    guard body.count + data.count <= Self.most else {
+      failure = ("ERR_REQUEST", "The kit's answer is too big")
+      return dataTask.cancel()
+    }
+    body.append(data)
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if let failure { return promise.reject(failure.code, failure.message) }
+    if let shown, let pin, shown != pin { return promise.reject("ERR_PIN", KitTLS.wrong) }
+    if let error = error as? URLError {
+      switch error.code {
+      case .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet:
+        return promise.reject("ERR_OFFLINE", error.localizedDescription)
+      default:
+        return promise.reject("ERR_TLS", error.localizedDescription)  // something answers, but not as a kit over TLS
+      }
+    }
+    if let error { return promise.reject("ERR_REQUEST", error.localizedDescription) }
+    guard let http = task.response as? HTTPURLResponse, let shown else {
+      return promise.reject("ERR_TLS", "No answer over TLS")
+    }
+    let answer: [String: Any] = ["status": http.statusCode, "body": String(decoding: body, as: UTF8.self), "pin": shown]
+    promise.resolve(answer)
   }
 }
 

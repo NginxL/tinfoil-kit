@@ -2,11 +2,13 @@ package expo.modules.kitfiles
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import java.io.BufferedInputStream
@@ -17,13 +19,21 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NoRouteToHostException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.net.URL
 import java.net.URLDecoder
+import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.security.cert.Certificate
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -31,6 +41,11 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 
 // The kits shared on this Wi-Fi. Each says it's there by Bonjour, as _tinfoilkit._tcp under its computer's name (the
@@ -429,5 +444,143 @@ object Sharing {
     if (ends[1].isEmpty()) return from to size - 1
     val to = ends[1].toLongOrNull() ?: return null
     return if (to >= from) from to minOf(to, size - 1) else null
+  }
+}
+
+class KitRequestOptions : Record {
+  @Field val url: String = "" // https://host:port/path
+  @Field val method: String = "GET"
+  @Field val headers: Map<String, String> = emptyMap()
+  @Field val body: String? = null
+  @Field val pin: String? = null // the kit's key, when known
+  @Field val timeout: Double = 10.0 // seconds
+}
+
+// Encrypted connections to a kit at home (gate.go's TLS), held to the kit's own key: its pin, the SHA-256 of its public
+// key as a certificate has it (SubjectPublicKeyInfo), in URL-safe base64 without padding, as the kit's QR code gives
+// it. The kit's certificate is its own, signed by nobody else, so its key is all that's checked, and no other key gets
+// through. Each key has a TLS context of its own, so a connection made for one key is never used for another.
+internal object KitTLS {
+  const val WRONG = "The kit can't prove it's the right one. Open it in Settings to connect again."
+  private const val MOST = 16 shl 20 // bytes of an answer: far past any kit's listing
+
+  fun pinOf(cert: Certificate): String = Base64.encodeToString(
+    MessageDigest.getInstance("SHA-256").digest(cert.publicKey.encoded),
+    Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
+  )
+
+  // The key a kit showed, when it wasn't the one asked for
+  class Shown(val pin: String) : CertificateException("The kit showed another key")
+
+  private class Pinned(private val pin: String) : X509TrustManager {
+    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+      val shown = pinOf(chain?.firstOrNull() ?: throw CertificateException("No certificate"))
+      if (shown != pin) throw Shown(shown)
+    }
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+      throw CertificateException("Kits don't connect to phones")
+    }
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+  }
+
+  private val factories = mutableMapOf<String, SSLSocketFactory>()
+
+  private fun factory(pin: String): SSLSocketFactory = synchronized(factories) {
+    factories.getOrPut(pin) { SSLContext.getInstance("TLS").apply { init(null, arrayOf(Pinned(pin)), null) }.socketFactory }
+  }
+
+  // Where kits are: the phone's own network, but for when it sends what it can over mobile data, as it does on a Wi-Fi
+  // without the internet, such as an outage's. Then the Wi-Fi, where the kit is.
+  private fun network(context: Context): Network? {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+    val default = cm.activeNetwork
+    if (cm.getNetworkCapabilities(default)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) != true) return default
+    @Suppress("DEPRECATION") // its replacement takes a callback
+    val networks = cm.allNetworks
+    return networks.firstOrNull { n ->
+      cm.getNetworkCapabilities(n)?.run {
+        hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+      } == true
+    } ?: default
+  }
+
+  // A connection to the kit at an https address, held to its pin
+  fun open(context: Context, url: URL, pin: String): HttpsURLConnection {
+    if (url.protocol != "https") throw Failure("ERR_REQUEST", "Not a kit's address")
+    val conn = (network(context)?.openConnection(url) ?: url.openConnection()) as HttpsURLConnection
+    conn.sslSocketFactory = factory(pin)
+    // The kit's certificate names no address: its key is what says it's the kit
+    conn.hostnameVerifier = HostnameVerifier { _, session ->
+      runCatching { pinOf(session.peerCertificates[0]) == pin }.getOrDefault(false)
+    }
+    conn.instanceFollowRedirects = false // a kit never sends the phone elsewhere
+    conn.useCaches = false
+    return conn
+  }
+
+  // The key a failed connection's kit showed instead of its pin's
+  fun shownIn(e: Throwable): String? = generateSequence(e) { it.cause }.take(10).filterIsInstance<Shown>().firstOrNull()?.pin
+
+  // A request to a kit, as kitRequest in index.ts says: its answer, and the key the kit showed. With no pin, a first
+  // connection only learns the kit's key, since it stops at the key, before anything is sent, and the request goes on
+  // a second, held to it.
+  fun request(context: Context, o: KitRequestOptions): Map<String, Any> {
+    val url = runCatching { URL(o.url) }.getOrNull() ?: throw Failure("ERR_REQUEST", "Not a kit's address")
+    val wait = (o.timeout * 1000).toInt()
+    val pin = o.pin ?: learn(context, url, wait)
+    val conn = open(context, url, pin)
+    try {
+      conn.connectTimeout = wait
+      conn.readTimeout = wait
+      conn.requestMethod = o.method
+      o.headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
+      o.body?.let { body ->
+        val bytes = body.toByteArray()
+        conn.doOutput = true
+        conn.setFixedLengthStreamingMode(bytes.size)
+        conn.outputStream.use { it.write(bytes) }
+      }
+      val status = conn.responseCode
+      val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { read(it) } ?: ""
+      return mapOf("status" to status, "body" to text, "pin" to pin)
+    } catch (e: IOException) {
+      throw failure(e)
+    } finally {
+      conn.disconnect()
+    }
+  }
+
+  private fun learn(context: Context, url: URL, wait: Int): String {
+    val conn = open(context, url, "") // no key is that one: the kit's is shown, and turned away
+    try {
+      conn.connectTimeout = wait
+      conn.readTimeout = wait
+      conn.connect()
+    } catch (e: IOException) {
+      return shownIn(e) ?: throw failure(e)
+    } finally {
+      conn.disconnect()
+    }
+    throw Failure("ERR_TLS", "The kit showed no key")
+  }
+
+  private fun failure(e: IOException): Failure = when {
+    shownIn(e) != null -> Failure("ERR_PIN", WRONG)
+    e is SocketTimeoutException || e is ConnectException || e is NoRouteToHostException || e is UnknownHostException ->
+      Failure("ERR_OFFLINE", e.message ?: "Can't reach the kit")
+    else -> Failure("ERR_TLS", e.message ?: e.toString()) // something answers, but not as a kit over TLS
+  }
+
+  private fun read(input: InputStream): String {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(1 shl 16)
+    while (true) {
+      val n = input.read(buffer)
+      if (n < 0) return out.toString("UTF-8")
+      if (out.size() + n > MOST) throw Failure("ERR_REQUEST", "The kit's answer is too big")
+      out.write(buffer, 0, n)
+    }
   }
 }

@@ -105,6 +105,11 @@ public class KitFilesModule: Module {
       }
     }
 
+    // A request to a kit at home over TLS, held to the kit's key: see KitRequest in Home.swift
+    AsyncFunction("kitRequest") { (o: KitRequestOptions, promise: Promise) in
+      KitRequest.send(o, promise: promise)
+    }
+
     // This phone shared like a kit at home, for another phone to copy from: see Home.swift
     AsyncFunction("startSharing") { (o: ShareOptions, promise: Promise) in
       Sharing.shared.start(o, promise: promise)

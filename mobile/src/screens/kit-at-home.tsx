@@ -88,15 +88,16 @@ function Connect() {
     setBusy(true);
     setProblem(undefined);
     try {
-      const kit = { address: where, code: theCode, phone: picked?.phone };
-      const key = picked?.phone ? undefined : await joinKit(kit);
-      const listing = await listKit({ ...kit, key });
-      const name = picked?.name ?? listing.name;
+      const kit = { address: where, code: theCode, phone: picked?.phone, ...(typed?.pin && { pin: typed.pin }) };
+      const joined = picked?.phone ? {} : await joinKit(kit);
+      const pin = kit.pin ?? joined.pin; // the kit's own key, from its QR code's link or this first visit
+      const { listing } = await listKit({ ...kit, ...joined, ...(pin && { pin }) });
       store.setHome({
-        name,
+        name: picked?.name ?? listing.name,
         address: where,
         code: theCode,
-        ...(key && { key }),
+        ...(joined.key && { key: joined.key }),
+        ...(pin && { pin }),
         ...(listing.phone && { phone: true }),
       });
     } catch (e) {
@@ -211,15 +212,16 @@ function Copy({ kit }: { kit: HomeKit }) {
 
   useEffect(() => {
     let gone = false;
-    // A kit let in before kits gave each phone a key: ask for one now, so its code stops crossing the Wi-Fi. Keeping it
-    // changes kit, and this looks again.
-    const key = kit.key || kit.phone ? Promise.resolve(undefined) : joinKit(kit).catch(() => undefined);
-    key
-      .then((key) => {
-        if (key) return gone || store.setHome({ ...kit, key });
-        return listKit(kit).then((l) => gone || setListing(l));
-      })
-      .catch((e: Error) => gone || setProblem(e));
+    // A kit let in before kits gave each phone a key: ask for one now, so its code stops crossing the Wi-Fi. And one
+    // let in before kits spoke TLS: its own key, from now on. Keeping either changes kit, and this looks again.
+    (async () => {
+      const joined = kit.key || kit.phone ? undefined : await joinKit(kit).catch(() => undefined);
+      if (joined?.key) return gone || store.setHome({ ...kit, ...joined });
+      const { listing, pin } = await listKit(kit);
+      if (gone) return;
+      if (pin) store.setHome({ ...kit, pin });
+      else setListing(listing);
+    })().catch((e: Error) => gone || setProblem(e));
     return () => {
       gone = true;
     };
@@ -246,6 +248,8 @@ function Copy({ kit }: { kit: HomeKit }) {
         <Group footer={why(problem)}>
           {problem instanceof KitError && problem.problem === "code" ? (
             <Row title="Type the new code" testID="kit-again" onPress={() => store.setHome(undefined)} />
+          ) : problem instanceof KitError && problem.problem === "changed" ? (
+            <Row title="Connect again" testID="kit-again" onPress={() => store.setHome(undefined)} />
           ) : (
             <Row
               title="Try again"
