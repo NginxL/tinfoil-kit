@@ -221,18 +221,22 @@ jobs:
       - name: Test the app
         run: |
           python3 mobile/e2e/internet.py 19100 "$RUNNER_TEMP/zim" "$RUNNER_TEMP/protomaps" > "$RUNNER_TEMP/internet.log" 2>&1 &
-          # MapLibre's own log, for the whole run, as the emulator's keeps only its last minutes; again after a drop. Picked
-          # out on the emulator, so Maestro's busy log doesn't cross adb too.
-          (while :; do
-            adb wait-for-device
-            adb shell 'logcat -v time | grep --line-buffered -iE "mbgl|maplibre|mlrn"'
-            sleep 5
-          done) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
+          # MapLibre's own log, for the whole run: the emulator's log, made bigger, keeps only its last minutes, so its
+          # lines are picked out on the emulator every 15 s, through any drop (set +e), and the duplicates dropped after.
+          # The first line, logged here, shows the capture works, so an empty log can't pass for a quiet MapLibre.
+          (set +e
+            adb logcat -G 16M
+            adb shell log -t Mbgl capture-check
+            while :; do
+              adb shell 'logcat -d -v time | grep -iE "mbgl|maplibre|mlrn"'
+              sleep 15
+            done) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
       # The map's log on every run, for what a screen can't say: why a place's names, icons or dot don't draw
       - name: Show the map's log
         if: ${{ !cancelled() }}
         run: |
+          adb shell 'logcat -d -v time | grep -iE "mbgl|maplibre|mlrn"' >> "$RUNNER_TEMP/maplibre.log" 2> /dev/null || true
           awk '!seen[$0]++' "$RUNNER_TEMP/maplibre.log" > "$RUNNER_TEMP/maplibre-once.log" || true
           echo "== MapLibre's log: $(wc -l < "$RUNNER_TEMP/maplibre-once.log") lines. Its warnings and errors:"
           grep -E "^[0-9-]+ [0-9:.]+ [WEF]/" "$RUNNER_TEMP/maplibre-once.log" | head -n 80 || true
