@@ -438,7 +438,9 @@ def check_video(platform, videos, shots, times):
     if not timing:
         return {"problems": ["the video maker didn't say where the video begins"]}
     problems, length = [], drive.ffprobe_seconds(mp4)
-    if abs(length - timing["length"]) > 2:
+    # A half-hour iPhone video can come out a second or two longer than its frames: the screens' times below show
+    # whether that matters. Well past that, it's broken.
+    if abs(length - timing["length"]) > max(2, timing["length"] / 500):
         problems.append(f"it's {drive.clock(length)} long, where its recording makes {drive.clock(timing['length'])}")
     width, rows = 48, 104
     grays = {name: drive.gray(png, None, width, rows) for name, png in shots.items()}

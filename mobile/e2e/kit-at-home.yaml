@@ -20,10 +20,17 @@ appId: com.tinfoilkit.app
     timeout: 15000
 - tapOn:
     id: "kit-type"
-- tapOn:
-    id: "kit-address"
-- inputText: "${INTERNET}"
-- tapOn: "Address" # puts the keyboard away
+# Maestro types an address's first character, then the rest, which a busy iPhone can lose as that first character
+# brings in the access code below: typed again until it's all in
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "kit-address"
+      - eraseText: 40 # longer than the link
+      - inputText: "${INTERNET}"
+      - tapOn: "Address" # puts the keyboard away
+      - assertVisible: "${INTERNET}"
 - tapOn:
     id: "kit-code"
     label: "A wrong code: it says where to find the right one"
@@ -63,12 +70,16 @@ appId: com.tinfoilkit.app
     timeout: 15000
 - tapOn:
     id: "kit-type"
-- tapOn:
-    id: "kit-address"
-    label: "The link from the kit's Share with family brings its code"
-- inputText: "http://${INTERNET}/?code=48217736"
-- tapOn: "Address"
-- assertVisible: "48217736"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          id: "kit-address"
+          label: "The link from the kit's Share with family brings its code"
+      - eraseText: 40 # longer than the link
+      - inputText: "http://${INTERNET}/?code=48217736"
+      - tapOn: "Address"
+      - assertVisible: "48217736" # the code, from the link's end
 - tapOn:
     id: "kit-connect"
 - extendedWaitUntil:
