@@ -72,6 +72,10 @@ export default function Privacy() {
               world map for the place you pick, and the map&apos;s fonts and icons.
             </li>
             <li>
+              Geofabrik (download.geofabrik.de): the road data for the place you pick, which the phone turns into
+              directions and address search.
+            </li>
+            <li>
               tinfoilkit.com, at most once a day: a small settings file for the tip jar. The request carries no ID and
               no cookies.
             </li>
