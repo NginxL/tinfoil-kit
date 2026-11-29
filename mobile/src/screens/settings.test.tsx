@@ -10,7 +10,11 @@ import { Settings } from "./settings";
 
 let mockReachable: boolean | undefined = true;
 jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: mockReachable }) }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+// The menu's button at the top left, which iOS draws in its bar
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  Stack: { Toolbar: Object.assign(() => null, { Button: () => null }) },
+}));
 const mockRemoved: string[] = [];
 const mockEmptied: string[] = [];
 const mockForgetPages = jest.fn(async () => {});

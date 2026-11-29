@@ -7,8 +7,8 @@ import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react
 import { useMetered } from "../../modules/kit-files";
 import { Button } from "@/components/button";
 import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
+import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
-import { HeaderButton } from "@/components/tab-stack";
 import { cover, known } from "@/kit/books";
 import { bytesOf, catalog, starter } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
@@ -100,7 +100,7 @@ export function TryIt() {
   );
 }
 
-// Tips, at the end of the Library, when the website's switch says so (phone.json): once a book has helped, and never
+// Tips, at the end of Reading, when the website's switch says so (phone.json): once a book has helped, and never
 // again after a tip or Not now
 function TipCard() {
   return (
@@ -112,7 +112,7 @@ function TipCard() {
       <Button
         testID="leave-a-tip"
         title="Leave a tip"
-        onPress={() => router.push({ pathname: "/support", params: { from: "library" } })}
+        onPress={() => router.push({ pathname: "/support", params: { from: "reading" } })}
       />
       <Button testID="no-tip" plain title="Not now" onPress={() => store.skipTipCard()} />
     </Prep>
@@ -139,7 +139,7 @@ function useCovers(files: string[]): Record<string, string | null> {
   return found;
 }
 
-// The books on their way, then the ones on this phone, as the phone's own lists
+// Reading: the books on their way, then the ones on this phone, as the phone's own lists
 export function Library() {
   const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
   const jar = useJar();
@@ -155,13 +155,7 @@ export function Library() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      {/* Search is Ask's: the button takes the person there, ready to type */}
-      <HeaderButton
-        icon="search"
-        label="Search your books"
-        testID="library-search"
-        onPress={() => router.navigate({ pathname: "/", params: { type: "1" } })}
-      />
+      <MenuButton />
       <NoInternet />
       {mine.length === 0 && !noTryIt ? <TryIt /> : null}
       {getting.length > 0 ? (

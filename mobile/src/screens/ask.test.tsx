@@ -3,6 +3,7 @@ import { act, render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
+import { closeMenu, SideMenu } from "@/components/menu";
 import { starter } from "@/kit/catalog";
 import { chats, openChat } from "@/kit/chats";
 import { getTrip } from "@/kit/roads";
@@ -14,8 +15,6 @@ import { Ask } from "./ask";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
-const mockSetParams = jest.fn();
-let mockParams: { type?: string } = {};
 const mockOpened: string[] = [];
 const mockSurvival = book([
   {
@@ -64,16 +63,19 @@ jest.mock("expo-router", () => {
     router: {
       push: (to: unknown) => mockPush(to),
       navigate: (to: unknown) => mockNavigate(to),
-      setParams: (p: unknown) => mockSetParams(p),
       back: () => {},
     },
     Stack: { Screen: () => null, Toolbar },
     useFocusEffect: (effect: () => () => void) =>
       jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
-    useLocalSearchParams: () => mockParams,
+    usePathname: () => "/",
   };
 });
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
+);
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => mockAI,
   aiDownload: (cellular: boolean) => mockDownload(cellular),
@@ -139,22 +141,23 @@ test("the app opens on Ask, which offers books first: the try-it kit, then Setti
 
   await act(async () => store.queue(starter[0].id));
   expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "See your books" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/reading");
 });
 
-test("the ? at the top shows the first run's slides again, and Chats the chats before", async () => {
+test("the ? at the top shows the first run's slides again, and Menu the menu, with the chats before", async () => {
   const user = userEvent.setup();
-  await render(<Ask />);
+  await render(
+    <>
+      <Ask />
+      <SideMenu />
+    </>,
+  );
   await user.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
   expect(mockPush).toHaveBeenCalledWith("/intro");
-  await user.press(screen.getByRole("button", { name: "Chats" }));
-  expect(mockPush).toHaveBeenCalledWith("/chats");
-});
-
-test("from the Library's search button, the question's field is ready to type in", async () => {
-  mockParams = { type: "1" };
-  await render(<Ask />);
-  expect(mockSetParams).toHaveBeenCalledWith({ type: undefined });
-  mockParams = {};
+  await user.press(screen.getByRole("button", { name: "Menu" }));
+  expect(screen.getByTestId("menu-new")).toBeOnTheScreen();
+  await act(async () => closeMenu());
 });
 
 test("a question searches the books, and the phone's AI writes its answer as it goes: steps, each citing its passage", async () => {

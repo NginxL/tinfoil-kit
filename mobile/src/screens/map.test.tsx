@@ -38,7 +38,10 @@ jest.mock("expo-network", () => ({
 }));
 jest.mock("expo-router", () => ({
   router: { push: (to: string) => mockPush(to), back: () => mockBack() },
-  Stack: { Screen: ({ options }: { options: Options }) => ((mockOptions = options), null) },
+  Stack: {
+    Screen: ({ options }: { options: Options }) => ((mockOptions = options), null),
+    Toolbar: Object.assign(() => null, { Button: () => null }), // the menu's button, in iOS's bar
+  },
 }));
 jest.mock("@/kit/maps", () => ({
   ...jest.requireActual<object>("@/kit/maps"),

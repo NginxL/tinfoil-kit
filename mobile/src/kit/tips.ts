@@ -1,6 +1,6 @@
 // The tip jar: two tips, which unlock nothing, and the founding backer's tier, which puts the person on the Supporters
 // page (backers.ts), all through the App Store or Google Play. A small file on the website, phone.json (site/public/),
-// says where tips show, so a switch there brings them to the Library without an update. The phone reads it at most once
+// says where tips show, so a switch there brings them to Reading without an update. The phone reads it at most once
 // a day, while online, sends nothing with it, and keeps the last one it read; until it has read one, it goes by the copy
 // built into the app.
 //
@@ -20,7 +20,7 @@ import { store, useKit, type State } from "./store";
 export const SETTINGS = process.env.EXPO_PUBLIC_PHONE_SETTINGS || "https://tinfoilkit.com/phone.json";
 const DAY = 24 * 60 * 60 * 1000;
 
-export type Version = { library: boolean }; // library: a card on the Library too, as well as Settings
+export type Version = { library: boolean }; // library: a card in Reading too, as well as Settings
 export type Tips = { a: Version; b?: Version; test?: string };
 export type Tier = { title: string; line: string };
 

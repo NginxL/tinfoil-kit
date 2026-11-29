@@ -1,43 +1,25 @@
-import { NativeTabs } from "expo-router/native-tabs";
-import { Platform } from "react-native";
+import { Tabs } from "expo-router";
+import { View } from "react-native";
 
-import { useColors } from "@/theme";
+import { MenuColumn, SideMenu, useWide } from "@/components/menu";
 
-// Ask first: the app opens on it ("/"), as answering a question is what it's for
+// The app's parts, each a stack that's back at its top when left: Ask first, as the app opens on it ("/"), then the
+// map, the books on the phone and Settings. The menu goes between them, with no tab bar: over the screen on a phone,
+// and a column at the left on a wide screen.
 export default function TabsLayout() {
-  const c = useColors();
+  const wide = useWide();
   return (
-    // Android's bar is Material 3's: every tab named, the chosen one on a pale orange. iOS draws its own
-    <NativeTabs
-      labelVisibilityMode="labeled"
-      tintColor={c.accent}
-      backgroundColor={Platform.OS === "android" ? c.bar : undefined}
-      indicatorColor={c.indicator}
-      iconColor={Platform.OS === "android" ? { default: c.mute, selected: c.accent } : undefined}
-      labelStyle={Platform.OS === "android" ? { default: { color: c.mute }, selected: { color: c.ink } } : undefined}
-    >
-      <NativeTabs.Trigger name="(ask)">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "bubble.left.and.text.bubble.right", selected: "bubble.left.and.text.bubble.right.fill" }}
-          md="question_answer"
-        />
-        <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="library">
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "books.vertical", selected: "books.vertical.fill" }}
-          md="library_books"
-        />
-        <NativeTabs.Trigger.Label>Library</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="map">
-        <NativeTabs.Trigger.Icon sf={{ default: "map", selected: "map.fill" }} md="map" />
-        <NativeTabs.Trigger.Label>Map</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="settings">
-        <NativeTabs.Trigger.Icon sf={{ default: "gearshape", selected: "gearshape.fill" }} md="settings" />
-        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
+    <View style={{ flex: 1 }}>
+      <Tabs
+        screenOptions={{ headerShown: false, popToTopOnBlur: true, tabBarPosition: wide ? "left" : "bottom" }}
+        tabBar={() => (wide ? <MenuColumn /> : null)}
+      >
+        <Tabs.Screen name="(ask)" />
+        <Tabs.Screen name="map" />
+        <Tabs.Screen name="reading" />
+        <Tabs.Screen name="settings" />
+      </Tabs>
+      <SideMenu />
+    </View>
   );
 }

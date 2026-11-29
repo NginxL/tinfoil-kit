@@ -1,7 +1,10 @@
 # The map of Alabama on the phone, downloaded first if it isn't yet, and shown
 appId: com.tinfoilkit.app
 ---
-- tapOn: "Map"
+- runFlow:
+    file: go.yaml
+    env:
+      TO: "map"
 - runFlow:
     when:
       visible:

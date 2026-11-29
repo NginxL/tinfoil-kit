@@ -5,7 +5,10 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/open.yaml
     label: "Map: pick where you live"
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - assertVisible: "Where do you live.*"
 - assertVisible: "United States"
 - assertVisible:
@@ -71,9 +74,12 @@ appId: com.tinfoilkit.app
     permissions:
       location: unset
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 60000
@@ -92,9 +98,12 @@ appId: com.tinfoilkit.app
 - launchApp:
     label: "Somewhere outside Alabama: it says so"
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 60000
@@ -141,9 +150,12 @@ appId: com.tinfoilkit.app
           permissions:
             location: deny
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 60000

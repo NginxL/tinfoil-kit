@@ -1,4 +1,4 @@
-# The tip jar and founding backers: a card at the end of the Library when the website's switch turns it on, and Support
+# The tip jar and founding backers: a card at the end of Reading when the website's switch turns it on, and Support
 # Tinfoil Kit at the top of Settings, with two tips and the backer's tier at each version's price, thanks when a tip goes
 # through, and one that doesn't; then backing, the backer's form, and the Supporters page. A simulator or an emulator
 # has no store products, so the testing menu's pretend store stands in, until the app restarts.
@@ -30,8 +30,11 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Settings"
-# The card is the last thing in the Library: to the end, where it clears iOS's see-through tab bar
-- tapOn: "Library"
+# The card is the last thing in Reading: to the end, clear of the bottom edge
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - scrollUntilVisible:
     element:
       id: "tip-card"
@@ -42,7 +45,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: library-tip
 - tapOn:
     id: "leave-a-tip"
-    label: "The website's switch on: the Library's card leads to the tips"
+    label: "The website's switch on: the card in Reading leads to the tips"
 # Each tip shows its price once the store gives it, and can't be tapped before, and the backer's tier its own
 - extendedWaitUntil:
     visible: ".*Tip the dev, \\$1\\.00.*"
@@ -59,14 +62,17 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/back.yaml
     env:
-      TO: "Library"
+      TO: "Reading"
 - tapOn:
     id: "no-tip"
     label: "Not now: the card is gone for good"
 - assertNotVisible:
     id: "tip-card"
 # Support Tinfoil Kit is the first row in Settings, then a tip that goes through
-- tapOn: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "settings"
 - scrollUntilVisible:
     element:
       id: "support"

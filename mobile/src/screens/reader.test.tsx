@@ -68,7 +68,7 @@ const page = (more: Partial<Page>): Page => ({
 });
 
 test("a book shows its name on paper until its first page has its title, then a thin bar while it finishes", async () => {
-  await render(<Reader id="zimgit-medicine_en" back="Library" />);
+  await render(<Reader id="zimgit-medicine_en" back="Reading" />);
   expect(screen.getByTestId("book-opening")).toBeOnTheScreen();
   expect(screen.getByTestId("book-home")).toBeOnTheScreen(); // the toolbar stays usable
 
@@ -90,7 +90,7 @@ test("a book shows its name on paper until its first page has its title, then a 
 
 test("a page that never says it has loaded still shows after a while", async () => {
   jest.useFakeTimers();
-  await render(<Reader id="zimgit-medicine_en" back="Library" />);
+  await render(<Reader id="zimgit-medicine_en" back="Reading" />);
   expect(screen.getByTestId("book-opening")).toBeOnTheScreen();
   await act(async () => jest.advanceTimersByTime(10000));
   expect(screen.queryByTestId("book-opening")).toBeNull();
@@ -129,7 +129,7 @@ const collection = book(
 test("a collection opens at its own list of documents, searched as it's typed, and a document in the phone's viewer", async () => {
   mockZim = new Zim(collection);
   try {
-    await render(<Reader id="zimgit-water_en" back="Library" />);
+    await render(<Reader id="zimgit-water_en" back="Reading" />);
     expect(screen.getByTestId("collection")).toBeOnTheScreen();
     expect(screen.queryByTestId("book-pages")).toBeNull(); // not the home page a script fills in
     expect(mockOptions.title).toBe("Water treatment");

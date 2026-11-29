@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -18,13 +18,13 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Group, NoInternet, Prep } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
+import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
 import { aiDownload, aiState, aiStream, type AIState } from "@/kit/ai";
 import { parts, prompt, spoken, type Part } from "@/kit/answer";
@@ -37,7 +37,6 @@ import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/r
 import { keywords, search, type Passage } from "@/kit/search";
 import { report } from "@/kit/sentry";
 import { useKit } from "@/kit/store";
-import { ChatList } from "@/screens/chats";
 import { TryIt } from "@/screens/library";
 import { column, radius, space, useColors, useStill } from "@/theme";
 import { roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
@@ -164,19 +163,18 @@ const WHY: Record<Exclude<AIState, "ready">, { title: string; text: string }> = 
 
 // Ask: a chat with the phone's AI about what's in the books on this phone. Each question searches the books afresh,
 // and the AI writes its answer from what it finds, steps first, citing each passage, with the nearest help on the map
-// when the question calls for it. Past chats are a tap away, and in a column of their own on a wide screen.
+// when the question calls for it. The chats before are in the menu.
 export function Ask() {
   const c = useColors();
-  const { width } = useWindowDimensions();
-  const wide = width >= 900;
   const { items, cellular, noTryIt } = useKit();
-  const { type } = useLocalSearchParams<{ type?: string }>(); // from the Library's search button: ready to type
   const all = useChats();
   const chatId = useOpenChat();
   const chat = all.find((x) => x.id === chatId);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const headerHeight = useHeaderHeight();
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState(0); // where the page starts on the screen
   const [box, setBox] = useState({ height: 0, under: 0 }); // the chat's height on screen, and how much is under the header
   const rise = useRef(true); // to bring the last question to the top once it's laid out
   const writing = useRef<{ stop(): void }>(undefined);
@@ -189,17 +187,11 @@ export function Ask() {
   const matched = SITUATIONS.filter((t) => books.some(([id]) => t.books.test(id)));
   const ideas = matched.slice(0, matched.length > 1 ? matched.length - (matched.length % 2) : 1); // two to a row
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!type) return;
-      field.current?.focus();
-      router.setParams({ type: undefined });
-    }, [type]),
-  );
-
-  // Another chat picked: its last question at the top
+  // Another chat picked, or a new one from the menu: its last question at the top, and an answer still coming in to
+  // the one before stops, as New chat stops it
   useEffect(() => {
     rise.current = true;
+    writing.current?.stop();
   }, [chatId]);
 
   // What the phone's AI can do: again each time Ask shows, and every few seconds while its model downloads
@@ -315,14 +307,8 @@ export function Ask() {
 
   const header = (
     <>
-      {/* On a wide screen the chat's title is in the list beside it, and iPadOS's tab bar is where the title would be */}
-      <Stack.Screen options={{ title: wide ? "" : (chat?.title ?? "Ask"), headerLargeTitle: false }} />
-      {wide ? null : (
-        <HeaderButtons
-          side="left"
-          buttons={[{ icon: "chats", label: "Chats", testID: "ask-chats", onPress: () => router.push("/chats") }]}
-        />
-      )}
+      <Stack.Screen options={{ title: chat?.title ?? "Ask", headerLargeTitle: false }} />
+      <MenuButton />
       <HeaderButtons
         buttons={[
           { icon: "help", label: "How Tinfoil Kit works", testID: "ask-help", onPress: () => router.push("/intro") },
@@ -333,7 +319,9 @@ export function Ask() {
   );
 
   const body = (
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    // Up by as much as the keyboard covers. It measures from the top of the page, so it's told where that is: under
+    // Android's header, and at the top of the screen on iOS, whose header the page runs under.
+    <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={top}>
       <ScrollView
         ref={scroll}
         contentInsetAdjustmentBehavior="automatic"
@@ -390,21 +378,14 @@ export function Ask() {
     </KeyboardAvoidingView>
   );
 
-  if (!wide)
-    return (
-      <View style={[styles.fill, { backgroundColor: c.background }]}>
-        {header}
-        {body}
-      </View>
-    );
-  // A wide screen: the chats in a column of their own, beside the one that's open
   return (
-    <View style={[styles.fill, styles.row, { backgroundColor: c.background }]}>
+    <View
+      ref={page}
+      onLayout={() => page.current?.measureInWindow((x, y) => setTop(y))}
+      style={[styles.fill, { backgroundColor: c.background }]}
+    >
       {header}
-      <View style={[styles.side, { borderColor: c.line }]}>
-        <ChatList side />
-      </View>
-      <View style={styles.fill}>{body}</View>
+      {body}
     </View>
   );
 }
@@ -448,9 +429,9 @@ function Start({
         <Prep
           testID="books-coming"
           title="Your books are on their way"
-          text="Answers come from them once they're in. The Library shows how they're going."
+          text="Answers come from them once they're in. Reading, in the menu, shows how they're going."
         >
-          <Button testID="open-library" title="Open the Library" onPress={() => router.navigate("/library")} />
+          <Button testID="see-books" title="See your books" onPress={() => router.navigate("/reading")} />
         </Prep>
       ) : tryIt ? (
         <TryIt />
@@ -976,8 +957,6 @@ function Source({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  row: { flexDirection: "row" },
-  side: { width: 320, borderRightWidth: StyleSheet.hairlineWidth },
   page: { paddingTop: space.s, paddingBottom: space.l },
   start: {
     alignItems: "center",

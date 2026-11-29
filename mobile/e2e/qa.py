@@ -44,7 +44,7 @@ PARTS = {
     "first-run": "The first run",
     "map": "The map",
     "directions": "Directions",
-    "library": "The Library",
+    "library": "Getting a book",
     "kit-at-home": "Kit at home",
     "ask": "Ask",
     "ask-ai": "The phone's AI",

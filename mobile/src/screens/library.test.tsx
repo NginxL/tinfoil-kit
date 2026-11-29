@@ -102,7 +102,7 @@ test("on a phone's hotspot, which expo-network calls Wi-Fi, a book says it waits
   expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 400 MB")).toBeOnTheScreen();
 });
 
-test("each book is a page; one downloading says how long is left once it can tell; Search opens Ask to type in", async () => {
+test("each book is a page; one downloading says how long is left once it can tell", async () => {
   const [, b] = starter;
   let now = 1e6;
   jest.spyOn(Date, "now").mockImplementation(() => now);
@@ -121,8 +121,7 @@ test("each book is a page; one downloading says how long is left once it can tel
     await act(async () => store.update(b.id, { received: 1e8 + s * 1e7 })); // 10 MB a second
   }
   expect(screen.getByText("150 MB of 400 MB · about 1 min left")).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Search your books" }));
-  expect(router.navigate).toHaveBeenCalledWith({ pathname: "/", params: { type: "1" } });
+  expect(screen.getByRole("button", { name: "Menu" })).toBeOnTheScreen(); // at the top left, to the rest of the app
   stop();
 });
 
@@ -173,7 +172,7 @@ test("with no internet, an ink band says everything here still works, and downlo
   await act(async () => store.startOver(false));
 });
 
-test("when the website's switch says so, a tip card ends the Library once a book is ready, until a tip or Not now", async () => {
+test("when the website's switch says so, a tip card ends Reading once a book is ready, until a tip or Not now", async () => {
   const [a] = starter;
   const user = userEvent.setup();
   await act(async () => fake({ tipCard: true })); // as phone.json's library: true
@@ -185,7 +184,7 @@ test("when the website's switch says so, a tip card ends the Library once a book
   });
   expect(screen.getByText("Tinfoil Kit is free")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Leave a tip" }));
-  expect(router.push).toHaveBeenCalledWith({ pathname: "/support", params: { from: "library" } });
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/support", params: { from: "reading" } });
 
   await act(async () => fake({ offline: true }));
   expect(screen.queryByTestId("tip-card")).toBeNull(); // a tip needs the internet

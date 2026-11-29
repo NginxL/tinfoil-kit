@@ -1,15 +1,23 @@
-# Settings, at the top of its screen. A tab tapped as the map draws can go unnoticed on iOS, and Settings stays
-# scrolled where it was left: so when This phone isn't on screen, Settings is tapped again and scrolled up to it, then
-# to the top, clear of iOS's see-through bar.
+# Settings, at the top of its screen: back from a screen in it, like the testing menu, where the menu's button isn't,
+# then Settings from the menu. Settings stays scrolled where it was left: so when This phone isn't on screen, it's
+# scrolled up to it, then to the top, clear of iOS's see-through bar.
 appId: com.tinfoilkit.app
 ---
-- tapOn: "Settings"
+- runFlow:
+    when:
+      notVisible: "Menu"
+    file: back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: go.yaml
+    env:
+      TO: "settings"
 - runFlow:
     when:
       notVisible:
         id: "this-phone"
     commands:
-      - tapOn: "Settings"
       - scrollUntilVisible:
           element:
             id: "this-phone"

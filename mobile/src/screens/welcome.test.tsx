@@ -13,7 +13,7 @@ jest.mock(
   () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
 );
 
-test("three slides: what to know, get it now, it all still works; then the Library, with nothing downloading yet", async () => {
+test("three slides: what to know, get it now, it all still works; then Ask, with nothing downloading yet", async () => {
   await render(<Welcome />);
   expect(screen.getByText("Know what to do")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Next" })).toBeOnTheScreen();
@@ -28,7 +28,7 @@ test("three slides: what to know, get it now, it all still works; then the Libra
 
   await act(async () => fireEvent.press(screen.getByRole("button", { name: "Get started" })));
   expect(store.get().welcomed).toBe(true);
-  expect(store.get().items).toEqual({}); // the try-it kit is offered on the Library
+  expect(store.get().items).toEqual({}); // the try-it kit is offered on Ask
 });
 
 test("again, from Ask's ? button: the same slides, which Done or the close button leave, and nothing changes", async () => {

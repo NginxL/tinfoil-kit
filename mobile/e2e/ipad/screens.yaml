@@ -1,6 +1,7 @@
-# The app on an iPad, for a person to look at: each screen upright and on its side. Not a part of the test, though it
-# starts as each part does (steps/open.yaml): after the iPhone's test, qa.py ipad runs it on an iPad simulator in light
-# and then in dark (LOOK), and the report job prints its screens.
+# The app on an iPad, for a person to look at: each screen upright, with the menu behind its button as on a phone, and
+# on its side, with the menu a column beside it. Not a part of the test, though it starts as each part does
+# (steps/open.yaml): after the iPhone's test, qa.py ipad runs it on an iPad simulator in light and then in dark (LOOK),
+# and the report job prints its screens.
 appId: com.tinfoilkit.app
 ---
 - runFlow: ../steps/open.yaml
@@ -8,11 +9,21 @@ appId: com.tinfoilkit.app
 - runFlow: ../steps/menu.yaml
 - tapOn:
     id: "ai-ready"
-- tapOn: "Library"
+- runFlow:
+    file: ../steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: ../steps/go.yaml
+    env:
+      TO: "reading"
 - takeScreenshot: library-${LOOK}
 - setOrientation: LANDSCAPE_LEFT
 - takeScreenshot: library-wide-${LOOK}
-- tapOn: "Ask"
+- runFlow:
+    file: ../steps/go.yaml
+    env:
+      TO: "new"
 - takeScreenshot: ask-wide-${LOOK}
 - tapOn:
     id: "ask-question"
@@ -25,7 +36,13 @@ appId: com.tinfoilkit.app
 - takeScreenshot: answer-wide-${LOOK}
 - setOrientation: PORTRAIT
 - takeScreenshot: answer-${LOOK}
-- tapOn: "Library"
+- tapOn:
+    text: "Menu"
+- takeScreenshot: menu-${LOOK}
+- runFlow:
+    file: ../steps/go.yaml
+    env:
+      TO: "reading"
 - tapOn:
     id: "ready-zimgit-medicine_en"
 - extendedWaitUntil:
@@ -37,7 +54,7 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: ../steps/back.yaml
     env:
-      TO: "Library"
+      TO: "Reading"
 - scrollUntilVisible:
     element:
       id: "ready-zimgit-knots_en"
@@ -53,12 +70,15 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: ../steps/back.yaml
     env:
-      TO: "Library"
+      TO: "Reading"
 - runFlow: ../steps/map.yaml
 - takeScreenshot: map-${LOOK}
 - setOrientation: LANDSCAPE_LEFT
 - takeScreenshot: map-wide-${LOOK}
-- runFlow: ../steps/settings.yaml
+- runFlow:
+    file: ../steps/go.yaml
+    env:
+      TO: "settings"
 - takeScreenshot: settings-wide-${LOOK}
 - setOrientation: PORTRAIT
 - takeScreenshot: settings-${LOOK}

@@ -53,9 +53,10 @@ appId: com.tinfoilkit.app
 - takeScreenshot: try-it
 - tapOn:
     id: "get-try-it"
-- tapOn:
-    text: "Library"
-    waitToSettleTimeoutMs: 2000
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 # By the cards' ids: on an iPhone each card is one button, its words one label ("Downloading, Water treatment, ...")
 - extendedWaitUntil:
     visible:
@@ -85,7 +86,10 @@ appId: com.tinfoilkit.app
     id: "get-wwwnc.cdc.gov_en_all"
 
 # The map of Washington, DC: the world to its towns and main roads, and the city to every street
-- tapOn: "Map"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "map"
 - extendedWaitUntil:
     visible: "Where do you live.*"
     timeout: 20000
@@ -113,7 +117,10 @@ appId: com.tinfoilkit.app
 
 # Ask, once CDC Travelers' Health is in, with the pretend AI: the iPhone simulator's own says it's ready and doesn't
 # answer, and the emulator has none. Its answers say they're pretend, so Ask's screen is the one it starts on.
-- tapOn: "Library"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 - extendedWaitUntil:
     notVisible:
       id: "getting-.*"
@@ -126,7 +133,10 @@ appId: com.tinfoilkit.app
     file: ../e2e/steps/back.yaml
     env:
       TO: "Settings"
-- tapOn: "Ask"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "new"
 - extendedWaitUntil:
     visible: "What do you need to know?"
     timeout: 10000
@@ -166,13 +176,16 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: reading
 
-# The books' own lists of documents, as collections open: the first in the Library, one in the middle, and the last,
-# clear of iOS's tab bar
+# The books' own lists of documents, as collections open: the first in Reading, one in the middle, and the last,
+# clear of the bottom edge
 - launchApp
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Library"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 - tapOn:
     id: "ready-zimgit-medicine_en"
 - extendedWaitUntil:
@@ -185,9 +198,12 @@ appId: com.tinfoilkit.app
 - takeScreenshot: book-medicine
 - launchApp
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Library"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -206,9 +222,12 @@ appId: com.tinfoilkit.app
 - takeScreenshot: book-water
 - launchApp
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
-- tapOn: "Library"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"
@@ -227,7 +246,7 @@ appId: com.tinfoilkit.app
 # Settings: books to get, then what works when the internet is down, and sharing with a phone
 - launchApp
 - extendedWaitUntil:
-    visible: "Settings"
+    visible: "Menu"
     timeout: 60000
 - runFlow: ../e2e/steps/settings.yaml
 - takeScreenshot: settings
@@ -350,7 +369,7 @@ appId: com.tinfoilkit.app
     env:
       TO: "Settings"
 
-# No internet, as the testing menu pretends it: an ink band on each tab, and what works when it's down first
+# No internet, as the testing menu pretends it: an ink band on each part of the app, and what works when it's down first
 - runFlow: ../e2e/steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -367,11 +386,17 @@ appId: com.tinfoilkit.app
       id: "no-internet"
     timeout: 10000
 - takeScreenshot: settings-offline
-- tapOn: "Library"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "reading"
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: library-offline
-- tapOn: "Map"
+- runFlow:
+    file: ../e2e/steps/go.yaml
+    env:
+      TO: "map"
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: map-offline

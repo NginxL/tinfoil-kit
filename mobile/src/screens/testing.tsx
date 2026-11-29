@@ -105,7 +105,7 @@ export function Testing() {
       </Group>
       <Group
         label="Tips"
-        footer={`Version ${jar.version}: ${[...jar.ids, jar.backer].join(", ")}, in Settings${jar.library ? " and on the Library" : ""}. The website's settings were read ${kit.tips ? new Date(kit.tips.at).toLocaleString() : "never"}.${kit.backer ? ` This phone backed with ${kit.backer.product}${kit.backer.sent ? ", and sent its spot" : ""}.` : ""}`}
+        footer={`Version ${jar.version}: ${[...jar.ids, jar.backer].join(", ")}, in Settings${jar.library ? " and in Reading" : ""}. The website's settings were read ${kit.tips ? new Date(kit.tips.at).toLocaleString() : "never"}.${kit.backer ? ` This phone backed with ${kit.backer.product}${kit.backer.sent ? ", and sent its spot" : ""}.` : ""}`}
       >
         {TIPS.map(([value, title]) => (
           <Row
@@ -126,7 +126,7 @@ export function Testing() {
           />
         ))}
         <Row
-          title="The tip card on the Library"
+          title="The tip card in Reading"
           detail="Whatever the website says, once a book is ready"
           right={
             <Switch

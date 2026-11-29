@@ -6,8 +6,8 @@ appId: com.tinfoilkit.app
     element:
       id: "add-file"
     timeout: 60000
-# Add a file is the last row, so it can't be scrolled to the middle. To the end, then, where the rows clear iOS's
-# see-through tab bar (Maestro counts a row under it as on screen, and a tap there lands on the bar).
+# Add a file is the last row, so it can't be scrolled to the middle. To the end, then, where the rows clear the bottom
+# edge (Maestro counts a row under iOS's home indicator as on screen).
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"

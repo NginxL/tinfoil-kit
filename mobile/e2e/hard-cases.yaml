@@ -1,6 +1,6 @@
 # Hard cases, pretended from the testing menu: a full phone stops a new book and a new map with the room they need,
 # downloads that fail say so and can be tried again, and with both turned off they download; then no internet, and each
-# tab says so
+# part of the app says so
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -34,12 +34,18 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "get-medlineplus.gov_en_all"
     label: "A full phone: a new book says there's not enough free space"
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - extendedWaitUntil:
     visible: ".*Stopped: Not enough free space for its .*"
     timeout: 30000
 - takeScreenshot: full-book
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - tapOn:
     id: "place-us/alabama"
     label: "A full phone: so does a new map"
@@ -57,7 +63,14 @@ appId: com.tinfoilkit.app
     id: "fake-full"
 - tapOn:
     id: "fake-failing"
-- tapOn: "Library"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - tapOn:
     id: "getting-medlineplus.gov_en_all"
     label: "Downloads fail: the book says so, and can be tried again"
@@ -66,7 +79,10 @@ appId: com.tinfoilkit.app
     visible: ".*Stopped: Failed on purpose, from the testing menu. Tap to try again.*"
     timeout: 90000
 - takeScreenshot: failing-book
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - tapOn:
     id: "map-download"
     label: "So does the map"
@@ -74,8 +90,8 @@ appId: com.tinfoilkit.app
     visible: ".*Stopped: Failed on purpose, from the testing menu. Tap to try again."
     timeout: 60000
 - takeScreenshot: failing-map
-# Both off: tried again, the book and the map download. Settings still has the testing menu open: it's closed after.
-- tapOn: "Settings"
+# Both off: tried again, the book and the map download
+- runFlow: steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -86,7 +102,10 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Settings"
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - tapOn:
     id: "getting-medlineplus.gov_en_all"
     label: "Tried again with nothing pretended: the book and the map download"
@@ -95,7 +114,10 @@ appId: com.tinfoilkit.app
     element:
       id: "ready-medlineplus.gov_en_all"
     timeout: 120000
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - tapOn:
     id: "map-download"
 - extendedWaitUntil:
@@ -103,7 +125,7 @@ appId: com.tinfoilkit.app
       id: "map-download"
     timeout: 180000
 - assertVisible: "Map of Alabama"
-# No internet, pretended: an ink band at the top of each tab, and Settings puts what works when it's down first
+# No internet, pretended: an ink band at the top of each part, and Settings puts what works when it's down first
 - runFlow: steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -111,7 +133,7 @@ appId: com.tinfoilkit.app
       id: "fake-offline"
 - tapOn:
     id: "fake-offline"
-    label: "No internet, pretended: each tab says so, and that everything on the phone still works"
+    label: "No internet, pretended: each part says so, and that everything on the phone still works"
 - runFlow:
     file: steps/back.yaml
     env:
@@ -120,17 +142,26 @@ appId: com.tinfoilkit.app
     id: "no-internet"
 - assertVisible: "Everything on this phone still works."
 - takeScreenshot: offline-settings
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - scrollUntilVisible: # the band is at the top, back up from the book that downloaded
     element:
       id: "no-internet"
     direction: UP
 - takeScreenshot: offline-library
-- tapOn: "Ask"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
 - assertVisible:
     id: "no-internet"
 - takeScreenshot: offline-ask
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - assertVisible:
     id: "no-internet"
 - assertVisible: "Map of Alabama"

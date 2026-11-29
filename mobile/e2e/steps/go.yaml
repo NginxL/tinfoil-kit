@@ -1,0 +1,20 @@
+# To the top of a part of the app from the menu (TO: new, map, reading or settings): New chat on Ask, the map, the books
+# on the phone, Settings. On a phone the menu opens from the button at the top left of each part, and once more if a tap
+# as the map draws goes unnoticed; on an iPad on its side it's a column beside the screen already. The books' gauges
+# move until they're done, so Maestro waits 2 s at most after each tap for a still screen.
+appId: com.tinfoilkit.app
+---
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: "menu-${TO}"
+          commands:
+            - tapOn:
+                text: "Menu"
+                waitToSettleTimeoutMs: 2000
+      - tapOn:
+          id: "menu-${TO}"
+          waitToSettleTimeoutMs: 2000

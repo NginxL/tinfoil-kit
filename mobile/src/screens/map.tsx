@@ -18,6 +18,7 @@ import type { Route, RouteMode } from "../../modules/kit-files";
 import { Button } from "@/components/button";
 import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
+import { MenuButton, openMenu, useWide } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
 import { findPlaces, inside, place, type Place } from "@/kit/places";
@@ -106,6 +107,7 @@ function Picker({
       : undefined;
   return (
     <>
+      {onDone ? null : <MenuButton />}
       <Stack.Screen
         options={{
           headerShown: true,
@@ -186,7 +188,7 @@ function Picker({
   );
 }
 
-// As a book's download looks in the Library, with a way to stop it
+// As a book's download looks in Reading, with a way to stop it
 function Downloading({ d }: { d: MapDownload }) {
   const offline = useOffline();
   const failed = d.status === "failed";
@@ -236,6 +238,7 @@ function Shown({
 }) {
   const c = useColors();
   const top = useSafeAreaInsets().top + space.s;
+  const wide = useWide(); // the menu is a column beside the map
   const p = place(id);
   const name = p?.name ?? id;
   const style = useMemo(() => mapStyle(mapsPath(), file, p?.langs ?? []), [file, p]);
@@ -312,6 +315,18 @@ function Shown({
         <View style={[styles.bar, guided && styles.right]} pointerEvents="box-none">
           {guided ? null : (
             <>
+              {wide ? null : (
+                <Pressable
+                  testID="menu"
+                  accessibilityRole="button"
+                  accessibilityLabel="Menu"
+                  onPress={openMenu}
+                  hitSlop={space.xs}
+                  style={[styles.round, styles.float, { backgroundColor: c.cell }]}
+                >
+                  <Icon name="menu" color={c.ink} size={18} />
+                </Pressable>
+              )}
               <Pressable
                 testID="map-place"
                 accessibilityRole="button"

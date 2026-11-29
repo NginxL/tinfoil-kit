@@ -1,4 +1,4 @@
-# The app started again, past the first slides, with the try-it kit on the phone, on the Library: where each part of the
+# The app started again, past the first slides, with the try-it kit on the phone, on Reading: where each part of the
 # test starts. On a busy runner the simulator once took 40 s to start the app again, and an emulator can drop off for a
 # moment: then it's started once or twice more.
 appId: com.tinfoilkit.app
@@ -8,7 +8,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Settings|Know what to do"
+          visible: "Menu|Know what to do"
           timeout: 60000
 - runFlow:
     when:
@@ -23,9 +23,10 @@ appId: com.tinfoilkit.app
       - tapOn:
           id: "get-try-it"
           waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
-- tapOn:
-    text: "Library"
-    waitToSettleTimeoutMs: 2000
+- runFlow:
+    file: go.yaml
+    env:
+      TO: "reading"
 - extendedWaitUntil:
     notVisible: "Downloading"
     timeout: 120000

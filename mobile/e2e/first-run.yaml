@@ -51,9 +51,10 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "get-try-it"
     label: "The try-it kit downloads, and each book is checked"
-- tapOn:
-    text: "Library"
-    waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - assertVisible: "On this phone"
 # Every book downloads in the background, is checked and moves to On this phone
 - extendedWaitUntil:
@@ -73,16 +74,16 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ready-zimgit-knots_en"
 - assertVisible: ".*Ready · .*"
-- assertVisible: "Library"
-- assertVisible: "Ask"
-- assertVisible: "Map"
-- assertVisible: "Settings"
+- assertVisible: "Reading"
+- assertVisible: "Menu"
 - assertNotVisible: "Allow"
 - takeScreenshot: library
-# No tab asks for a permission either: the map asks for the location only when its locate button is tapped
-- tapOn:
-    text: "Ask"
-    label: "No tab asks for a permission"
+# Nothing else asks for a permission either: the map asks for the location only when its locate button is tapped
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
+    label: "Nothing else asks for a permission"
 - assertVisible:
     id: "ask-question"
 - assertNotVisible: "Allow"
@@ -109,7 +110,10 @@ appId: com.tinfoilkit.app
     visible:
       id: "ask-question"
     timeout: 10000
-- tapOn: "Map"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "map"
 - assertVisible: "Where do you live.*"
 - assertNotVisible: "Allow"
 - runFlow: steps/settings.yaml

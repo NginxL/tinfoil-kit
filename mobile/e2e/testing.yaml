@@ -26,7 +26,10 @@ appId: com.tinfoilkit.app
     label: "Show the intro: the books stay"
 - tapOn: "Show it"
 - runFlow: steps/intro.yaml
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - assertVisible:
     id: "ready-zimgit-medicine_en"
 - runFlow: steps/settings.yaml
@@ -50,7 +53,10 @@ appId: com.tinfoilkit.app
     label: "Not now: nothing downloads"
 - assertVisible: "No books yet"
 - takeScreenshot: ask-empty
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - assertVisible: "Nothing yet"
 - assertNotVisible: "Downloading"
 - takeScreenshot: library-empty

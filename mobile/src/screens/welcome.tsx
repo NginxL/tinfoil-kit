@@ -26,8 +26,8 @@ import { column, COLUMN, mono, page, space, usePaper, useStill } from "@/theme";
 
 // The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
 // while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
-// orange to ink as the finger moves, so the swipe is what turns the internet off. Then the Library, where a card
-// offers the try-it kit. AGAIN: the same slides from Ask's ? button, which Done or the close button leave.
+// orange to ink as the finger moves, so the swipe is what turns the internet off. Then Ask, where a card offers
+// the try-it kit. AGAIN: the same slides from Ask's ? button, which Done or the close button leave.
 const SLIDES = [
   {
     kicker: "When the internet goes down",
@@ -244,7 +244,7 @@ function Questions({ x, width, wide, top, area, still, start }: Picture & { star
   });
 }
 
-// Slide two: a phone getting the kit while there's internet. Its downloads fill one after another, as the Library's
+// Slide two: a phone getting the kit while there's internet. Its downloads fill one after another, as Reading's
 // do, with the time left counting down, then Ready.
 const GETTING = ["Water treatment", "Field medicine books", "Map of where you live"];
 const LEFT = ["3 min left", "2 min left", "1 min left"];

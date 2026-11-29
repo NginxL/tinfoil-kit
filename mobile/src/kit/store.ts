@@ -44,7 +44,7 @@ export type RoadsDownload = {
 export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend"; card?: Card; sent?: number };
 export type State = {
   welcomed: boolean; // past the first slides
-  noTryIt?: boolean; // the Library's try-it card put away with Not now
+  noTryIt?: boolean; // the try-it card put away with Not now
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
   quiet?: boolean; // directions show each turn without saying it
   items: Record<string, Item>;
@@ -56,8 +56,8 @@ export type State = {
   shareCode?: string; // the code another phone types to copy from this one
   tipSeed?: string; // this phone's own random value, for which half of a tip test it's in: it never leaves the phone
   tips?: Tips & { at: number }; // the website's tip settings, as last read, at `at` (ms)
-  tipped?: boolean; // a tip went through, so the Library no longer offers
-  noTipCard?: boolean; // the Library's tip card put away with Not now
+  tipped?: boolean; // a tip went through, so Reading no longer offers
+  noTipCard?: boolean; // Reading's tip card put away with Not now
   crashReports?: boolean; // false once turned off in Settings: on until then (sentry.ts)
   backer?: Backer;
 };

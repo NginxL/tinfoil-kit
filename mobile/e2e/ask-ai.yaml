@@ -12,7 +12,14 @@ appId: com.tinfoilkit.app
       id: "ai-failing"
 - tapOn:
     id: "ai-failing"
-- tapOn: "Ask"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
 - tapOn:
     id: "ask-question"
 - inputText: "How do I bring down a fever?"
@@ -26,7 +33,7 @@ appId: com.tinfoilkit.app
       text: "From your books"
 - takeScreenshot: ask-ai-failed
 # Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
-- tapOn: "Settings"
+- runFlow: steps/menu.yaml
 - runFlow:
     when:
       platform: iOS
@@ -38,8 +45,14 @@ appId: com.tinfoilkit.app
       - tapOn:
           id: "ai-off"
           label: "The phone's AI turned off in Settings: how to turn it on"
-      - tapOn: "Ask"
-      - tapOn: "New chat"
+      - runFlow:
+          file: steps/back.yaml
+          env:
+            TO: "Settings"
+      - runFlow:
+          file: steps/go.yaml
+          env:
+            TO: "new"
       - extendedWaitUntil:
           visible:
             id: "ask-why-off"
@@ -59,8 +72,14 @@ appId: com.tinfoilkit.app
       - tapOn:
           id: "ai-downloadable"
           label: "The phone's AI to be downloaded: Get the phone's AI"
-      - tapOn: "Ask"
-      - tapOn: "New chat"
+      - runFlow:
+          file: steps/back.yaml
+          env:
+            TO: "Settings"
+      - runFlow:
+          file: steps/go.yaml
+          env:
+            TO: "new"
       - extendedWaitUntil:
           visible:
             id: "ask-get-ai"
@@ -75,7 +94,7 @@ appId: com.tinfoilkit.app
             id: "try-0"
           timeout: 20000
 # Downloading, then none
-- tapOn: "Settings"
+- runFlow: steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -83,12 +102,19 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "ai-downloading"
     label: "The phone's AI downloading: Ask waits for it"
-- tapOn: "Ask"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
 - extendedWaitUntil:
     visible:
       id: "ask-why-downloading"
     timeout: 10000
-- tapOn: "Settings"
+- runFlow: steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -96,7 +122,14 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "ai-none"
     label: "No AI on this phone: Ask says why"
-- tapOn: "Ask"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
 - extendedWaitUntil:
     visible:
       id: "ask-why-none"

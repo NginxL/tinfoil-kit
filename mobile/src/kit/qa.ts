@@ -14,7 +14,7 @@ export type Fakes = {
   failing?: boolean; // every download fails as it starts
   offline?: boolean; // the app looks as it does with no internet, though downloads go on
   tips?: "work" | "fail"; // a pretend store, whose tips and backing go through, or fail
-  tipCard?: boolean; // the Library's tip card, on or off, whatever the website says
+  tipCard?: boolean; // Reading's tip card, on or off, whatever the website says
   tipVersion?: "a" | "b"; // a test's version, whichever this phone is in
   supporters?: boolean; // the Supporters page partly full of made-up backers
   locked?: boolean; // a kit at home takes no access code, as after 100 wrong ones; phones it let in still copy

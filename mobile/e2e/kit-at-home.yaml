@@ -48,7 +48,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Settings"
+          visible: "Menu"
           timeout: 60000
 # Copies aren't the original, pretended from the testing menu until the app restarts
 - runFlow: steps/menu.yaml
@@ -98,9 +98,15 @@ appId: com.tinfoilkit.app
       id: "map-ready-us/alabama"
     timeout: 120000
 - takeScreenshot: kit-copied
-- tapOn:
-    text: "Library"
-    label: "The copied book, in the library"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
+    label: "The copied book, in Reading"
 - extendedWaitUntil:
     visible:
       id: "ready-ready.gov_en_all"
@@ -111,7 +117,16 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - takeScreenshot: library-copied
 # Forgotten: the kit's address and code go, and the books copied from it stay
-- tapOn: "Settings"
+- runFlow: steps/when-down.yaml
+- tapOn:
+    id: "kit-at-home"
+- extendedWaitUntil:
+    notVisible: "Looking.*"
+    timeout: 15000
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "kit-forget"
 - tapOn:
     id: "kit-forget"
     label: "Forget the kit: it asks first, and the copied book stays"
@@ -121,11 +136,18 @@ appId: com.tinfoilkit.app
     visible:
       id: "kit-type"
     timeout: 10000
-- tapOn: "Library"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - assertVisible:
     id: "ready-ready.gov_en_all"
 # A copy that isn't the original goes nowhere: touch and hold downloads it again, from Kiwix now the kit's forgotten.
-# It's the last book: to the end, where it clears iOS's see-through tab bar.
+# It's the last book: to the end, clear of the bottom edge.
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"

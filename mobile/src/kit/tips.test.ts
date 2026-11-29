@@ -59,7 +59,7 @@ test("each version tips and backs with its own store products", () => {
   expect(a.ids).toEqual(["tip.a.1", "tip.a.2"]);
   expect(a.backer).toBe("backer.a");
   expect(TIERS.map((t) => t.title)).toEqual(["Tip the dev", "Support continued development"]);
-  // the testing menu picks a version, and the Library card, whatever the website says
+  // the testing menu picks a version, and the card in Reading, whatever the website says
   const faked = jar({ welcomed: true, cellular: false, items: {}, tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
   expect(faked.version).toBe("b");
   expect(jar({ welcomed: true, cellular: false, items: {} }, { tipCard: true }).library).toBe(true);
@@ -107,7 +107,7 @@ test("shows the store's prices only when it has every product", async () => {
   expect(await prices(["tip.b.1", "tip.b.2", "backer.b"])).toEqual(["$1.00", "$10.00", "$100.00"]);
 });
 
-test("a tip that goes through is remembered, so the Library stops offering; one waiting or cancelled isn't", async () => {
+test("a tip that goes through is remembered, so Reading stops offering; one waiting or cancelled isn't", async () => {
   mockTip.mockResolvedValueOnce("pending");
   expect(await give("tip.a.1")).toBe("pending");
   mockTip.mockResolvedValueOnce("cancelled");

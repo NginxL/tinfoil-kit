@@ -98,9 +98,12 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Settings"
+          visible: "Menu"
           timeout: 60000
-      - tapOn: "Library"
+      - runFlow:
+          file: steps/go.yaml
+          env:
+            TO: "reading"
       - tapOn:
           id: "ready-zimgit-medicine_en"
           label: "Android's back button: it closes the search, goes back a page, then out of the book"

@@ -1,6 +1,6 @@
 # Ask: a chat with the phone's AI, pretended from the testing menu. A question searches the books on this phone and
 # the answer is written as it comes; leaving the app and coming back leaves it as it was; New chat starts another,
-# whose passages open their pages, read from the book's file; and the chats before are kept, a tap away
+# whose passages open their pages, read from the book's file; and the chats before are kept, in the menu
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -11,7 +11,14 @@ appId: com.tinfoilkit.app
 - runFlow: steps/menu.yaml
 - tapOn:
     id: "ai-ready"
-- tapOn: "Ask"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
 - extendedWaitUntil:
     visible: "What do you need to know?"
     timeout: 10000
@@ -97,18 +104,17 @@ appId: com.tinfoilkit.app
     visible: ".*Oral rehydration solution.*"
     timeout: 30000
 - takeScreenshot: ask-reading
-# Started again: a new chat, and the chats before kept on the phone
+# Started again: a new chat, and the chats before kept on the phone, in the menu
 - retry:
     maxRetries: 2
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Settings"
+          visible: "Menu"
           timeout: 60000
-- tapOn: "Ask"
 - tapOn:
-    text: "Chats"
-    label: "The chats before, kept on the phone"
+    text: "Menu"
+    label: "The chats before, kept on the phone, in the menu"
 - extendedWaitUntil:
     visible: "Today"
     timeout: 10000

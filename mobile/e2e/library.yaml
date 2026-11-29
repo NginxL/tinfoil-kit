@@ -13,16 +13,19 @@ appId: com.tinfoilkit.app
 - takeScreenshot: settings
 - tapOn:
     id: "get-mdwiki_en_all_maxi"
-    label: "Get a book: it downloads into the Library"
+    label: "Get a book: it downloads, and shows in Reading"
 - assertNotVisible:
     id: "get-mdwiki_en_all_maxi"
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - extendedWaitUntil:
     visible:
       id: "ready-mdwiki_en_all_maxi"
     timeout: 120000
 - assertVisible: ".*Ready · .*"
-# The new book is the last: to the end, where it clears iOS's see-through tab bar (a tap under the bar lands on it)
+# The new book is the last: to the end, clear of the bottom edge
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"
@@ -39,9 +42,12 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Settings"
+          visible: "Menu"
           timeout: 60000
-- tapOn: "Library"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "reading"
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"
@@ -56,7 +62,7 @@ appId: com.tinfoilkit.app
 - assertVisible: "It comes off this phone, freeing .*"
 - tapOn:
     text: "Remove"
-    label: "Removed: it leaves the Library, and Settings offers it again"
+    label: "Removed: it leaves Reading, and Settings offers it again"
 - extendedWaitUntil:
     notVisible:
       id: "ready-mdwiki_en_all_maxi"

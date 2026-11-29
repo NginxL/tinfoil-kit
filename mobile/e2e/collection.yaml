@@ -6,7 +6,7 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/open.yaml
     label: "A collection of documents opens at its own list of them"
-# The last book in the Library: to the end, where it clears iOS's see-through tab bar
+# The last book in Reading: to the end, clear of the bottom edge
 - swipe:
     start: "50%, 70%"
     end: "50%, 30%"
