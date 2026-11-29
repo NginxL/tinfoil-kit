@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 
-import { aiStream } from "./index";
+import { aiStream, dictate } from "./index";
 
 type Listener = (e: { id: string; text: string }) => void;
 const mockListeners = new Set<Listener>();
@@ -49,4 +49,43 @@ test("a build from before streaming answers all at once", async () => {
     "Boil it for a minute.",
   );
   expect(seen).toEqual(["Boil it for a minute."]);
+});
+
+test("talk to type: words only while it listens, then all of them, or why it stopped by itself", async () => {
+  type Heard = (e: { words: string; error?: string | null }) => void;
+  const heard = new Set<Heard>();
+  const say = (words: string, error: string | null = null) => heard.forEach((l) => l({ words, error }));
+  Object.assign(mockNative, {
+    addListener: (_event: string, listener: Heard) => {
+      heard.add(listener);
+      return { remove: () => heard.delete(listener) };
+    },
+    dictationStart: async () => {},
+    dictationStop: async () => "The map is great.",
+    dictationCancel: jest.fn(),
+  });
+  const words: string[] = [];
+  const ends: string[][] = [];
+  const talk = dictate(
+    (w) => words.push(w),
+    (w, code) => ends.push([w, code]),
+  );
+  await talk.started;
+  say("The map");
+  expect(await talk.stop()).toBe("The map is great.");
+  say("Not heard"); // it's stopped
+  expect(words).toEqual(["The map"]);
+  expect(heard.size).toBe(0);
+
+  const again = dictate(
+    (w) => words.push(w),
+    (w, code) => ends.push([w, code]),
+  );
+  await again.started;
+  say("Half of it", "ERR_DICTATION_FAILED");
+  expect(ends).toEqual([["Half of it", "ERR_DICTATION_FAILED"]]);
+  expect(await again.stop()).toBe("");
+
+  delete mockNative.dictationStart; // a build from before it
+  await expect(dictate(jest.fn(), jest.fn()).started).rejects.toMatchObject({ code: "ERR_DICTATION_NONE" });
 });

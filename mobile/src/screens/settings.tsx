@@ -74,7 +74,7 @@ function Chapter({ online, title, lede, testID }: { online: boolean; title: stri
 }
 
 export function Settings() {
-  const { items, cellular, home } = useKit();
+  const { items, cellular, home, crashReports } = useKit();
   const adding = useAdding();
   const offline = useOffline();
   const c = useColors();
@@ -187,8 +187,8 @@ export function Settings() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
-      {offline ? null : (
-        <Group>
+      <Group>
+        {offline ? null : (
           <Row
             testID="support"
             icon="heart"
@@ -197,8 +197,16 @@ export function Settings() {
             go
             onPress={() => router.push("/support")}
           />
-        </Group>
-      )}
+        )}
+        <Row
+          testID="feedback"
+          icon="feedback"
+          title="Send feedback"
+          detail="Say what works and what doesn't"
+          go
+          onPress={() => router.push("/settings/feedback")}
+        />
+      </Group>
       <Group>
         {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
         <Pressable testID="this-phone" onPress={openTesting}>
@@ -207,6 +215,20 @@ export function Settings() {
       </Group>
       {offline ? down : prepare}
       {offline ? prepare : down}
+      <Group footer="When something goes wrong, the app sends what happened, its version and the phone's model and system: nothing that says who you are or where.">
+        <Row
+          icon="bug"
+          title="Send crash reports"
+          right={
+            <Switch
+              testID="crash-reports"
+              value={crashReports !== false}
+              onValueChange={(on) => store.setCrashReports(on)}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
+      </Group>
       <Group footer="Takes every book, the map and your settings off this phone.">
         <Row testID="wipe-all" title="Wipe all data" danger onPress={wipe} />
       </Group>

@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 import Network
 import WebKit
@@ -23,7 +24,7 @@ public class KitFilesModule: Module {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered", "onAIText")
+    Events("onMetered", "onAIText", "onDictation")
 
     OnStartObserving("onMetered") {
       self.paths?.cancel()
@@ -146,6 +147,41 @@ public class KitFilesModule: Module {
 
     Function("isSpeaking") { () -> Bool in
       Voice.shared.speaking
+    }
+
+    // Talk to type, on the phone alone, from iOS 26: see Dictation.swift. onDictation sends all the words so far as
+    // they come, and an error code with them if it stops by itself.
+    AsyncFunction("dictationState") { () async -> String in
+      if #available(iOS 26.0, *) { return await Dictation.state() }
+      return "none"
+    }
+
+    AsyncFunction("dictationDownload") { () async throws in
+      if #available(iOS 26.0, *) { try await Dictation.download() }
+    }
+
+    // The microphone: the first time, iOS asks the person
+    AsyncFunction("micAccess") { () async -> Bool in
+      if #available(iOS 17.0, *) { return await AVAudioApplication.requestRecordPermission() }
+      return false
+    }
+
+    AsyncFunction("dictationStart") { () async throws in
+      guard #available(iOS 26.0, *) else {
+        throw Exception(name: "Dictation", description: "No talking to type before iOS 26", code: "ERR_DICTATION_NONE")
+      }
+      try await Dictation.shared.start { words, error in
+        self.sendEvent("onDictation", ["words": words, "error": error])
+      }
+    }
+
+    AsyncFunction("dictationStop") { () async -> String in
+      if #available(iOS 26.0, *) { return await Dictation.shared.stop() }
+      return ""
+    }
+
+    AsyncFunction("dictationCancel") { () async in
+      if #available(iOS 26.0, *) { await Dictation.shared.cancel() }
     }
 
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.swift

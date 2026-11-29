@@ -3,7 +3,8 @@
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
 // need and reaching nothing else, finding a kit shared on the Wi-Fi, reading its QR code with the camera, sharing this
 // phone like one, whether the connection is a phone's hotspot, the AI built into the phone, tips through the App Store
-// or Google Play, directions and address search from the region's road data, and speaking in the phone's own voice.
+// or Google Play, directions and address search from the region's road data, speaking in the phone's own voice, and
+// turning what someone says into text.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
@@ -48,8 +49,18 @@ const native = requireOptionalNativeModule<{
   speak?(text: string, language: string): Promise<boolean>; // missing from builds before it
   stopSpeaking?(): void | Promise<void>;
   isSpeaking?(): boolean;
+  dictationState?(): Promise<string>; // missing from builds before talking to type
+  dictationDownload?(): Promise<void>;
+  micAccess?(): Promise<boolean>;
+  dictationStart?(): Promise<void>;
+  dictationStop?(): Promise<string>;
+  dictationCancel?(): Promise<void>;
   addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
   addListener(event: "onAIText", listener: (e: { id: string; text: string }) => void): { remove(): void };
+  addListener(
+    event: "onDictation",
+    listener: (e: { words: string; error?: string | null }) => void,
+  ): { remove(): void };
 }>("KitFiles");
 
 export type BookOptions = {
@@ -493,4 +504,82 @@ export const isSpeaking = (): boolean => native?.isSpeaking?.() ?? false;
 function english(): string {
   const locale = Intl.DateTimeFormat().resolvedOptions().locale;
   return /^en-[A-Z]{2}\b/.exec(locale)?.[0] ?? "en-US";
+}
+
+// Talk to type, on the phone alone, which sends nothing anywhere: Apple's dictation model on iPhones from iOS 26
+// (SpeechAnalyzer), Android's on-device recognizer from Android 12. "download" while the phone's language waits to be
+// asked for (dictationDownload), which Apple or Google then downloads once, for every app; "none" with no talking to type
+// in the phone's language, or before those versions. Never a recognizer on someone else's computer.
+export type DictationState = "ready" | "download" | "downloading" | "none";
+
+export async function dictationState(): Promise<DictationState> {
+  try {
+    const s = await native?.dictationState?.();
+    return s === "ready" || s === "download" || s === "downloading" ? s : "none";
+  } catch {
+    return "none";
+  }
+}
+
+// Asks for the phone's language: resolves once it's on the phone on an iPhone, and at once on Android, which downloads
+// it by itself (dictationState says when it's there)
+export function dictationDownload(): Promise<void> {
+  if (!native?.dictationDownload) return Promise.reject(new Error("This phone can't"));
+  return native.dictationDownload();
+}
+
+// Whether the app may use the microphone: the first time, the phone asks the person
+export async function micAccess(): Promise<boolean> {
+  return native?.micAccess ? native.micAccess() : false;
+}
+
+// Listens until stop() or cancel(). onWords gets all the words so far, those it's sure of and its guess at the rest,
+// again as each part comes; stop() resolves with all of them once the last are written, and cancel() drops them. onEnd
+// hears if it stops by itself, with the words so far and why. `started` resolves once it listens. The errors' codes:
+// ERR_DICTATION_NONE, ERR_DICTATION_DENIED (no microphone), ERR_DICTATION_FAILED.
+export function dictate(
+  onWords: (words: string) => void,
+  onEnd: (words: string, code: string) => void,
+): { started: Promise<void>; stop(): Promise<string>; cancel(): void } {
+  const kit = native;
+  if (!kit?.dictationStart) {
+    const none = Object.assign(new Error("No talking to type on this phone"), { code: "ERR_DICTATION_NONE" });
+    return { started: Promise.reject(none), stop: async () => "", cancel() {} };
+  }
+  let on = true;
+  const listening = kit.addListener("onDictation", (e) => {
+    if (!on) return;
+    if (e.error) {
+      end();
+      onEnd(e.words, e.error);
+    } else onWords(e.words);
+  });
+  const end = () => {
+    on = false;
+    listening.remove();
+  };
+  const started = kit.dictationStart().catch((e: unknown) => {
+    end();
+    throw e;
+  });
+  return {
+    started,
+    async stop() {
+      await started.catch(() => {}); // it stops only once it has started
+      if (!on) return "";
+      try {
+        return (await kit.dictationStop?.()) ?? "";
+      } finally {
+        end();
+      }
+    },
+    cancel() {
+      if (!on) return;
+      end();
+      started.then(
+        () => kit.dictationCancel?.(),
+        () => {},
+      );
+    },
+  };
 }

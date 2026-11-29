@@ -4,6 +4,14 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+  <!-- The microphone, for talking to type, when the person asks: see Dictation.kt -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <queries>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+  </queries>
   <application>
     <!-- Android's downloader says a book is done, even with the app closed: see Books.kt -->
     <receiver android:name="expo.modules.kitfiles.BookDone" android:exported="true">

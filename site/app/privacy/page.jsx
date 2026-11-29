@@ -20,7 +20,7 @@ export default function Privacy() {
       <Header flat links={[[REPO, "GitHub"]]} />
       <main id="top">
         <article className="wrap agent legal">
-          <p className="kicker">Privacy&nbsp;· Updated November 28, 2026</p>
+          <p className="kicker">Privacy&nbsp;· Updated November 29, 2026</p>
           <h1>Privacy</h1>
           <p className="lede">
             Tinfoil Kit has no accounts, no ads and no tracking. What you read, search for and ask, and where you are,
@@ -33,6 +33,10 @@ export default function Privacy() {
             <li>
               Books and maps download straight from the people who publish them. As with any download, their servers see
               your IP address and which file you asked for.
+            </li>
+            <li>
+              When something goes wrong in the phone app, it sends a crash report with nothing that says who you are,
+              which you can turn off. Feedback goes only when you send it.
             </li>
             <li>Tips go through the App Store or Google Play. We never see your name or card.</li>
           </ul>
@@ -49,6 +53,10 @@ export default function Privacy() {
               What the camera sees. The app uses the camera only to read a kit&apos;s or another phone&apos;s QR code
               when you scan one, and reads it on the phone.
             </li>
+            <li>
+              What you say. When you tap the microphone, the phone itself turns your voice into text, and the sound
+              never leaves it.
+            </li>
           </ul>
           <p>The app goes online only to reach these places:</p>
           <ul>
@@ -64,11 +72,12 @@ export default function Privacy() {
               tinfoilkit.com, at most once a day: a small settings file that says which words the tip jar shows. The
               request carries no ID and no cookies.
             </li>
+            <li>Sentry (sentry.io, in the US): crash reports, and feedback you send, as below.</li>
           </ul>
           <p>
-            These are ordinary downloads. Each server sees your IP address and what you asked for, under its own privacy
-            policy, and the app sends nothing else: no ID, no account and no record of what you read. Big downloads wait
-            for Wi-Fi unless you allow mobile data.
+            The downloads are ordinary ones. Each server sees your IP address and what you asked for, under its own
+            privacy policy, and the app sends nothing else: no ID, no account and no record of what you read. Big
+            downloads wait for Wi-Fi unless you allow mobile data.
           </p>
 
           <h3>The phone&apos;s AI</h3>
@@ -100,17 +109,26 @@ export default function Privacy() {
             app picks which words its tip jar shows with a random number that never leaves the phone.
           </p>
 
-          <h3>Crash reports</h3>
+          <h3>Crash reports and feedback</h3>
           <p>
-            The app has no analytics or crash reporting of its own. If you&apos;ve chosen in your phone&apos;s settings
-            to share analytics with app developers, Apple or Google may pass us crash reports and usage statistics
-            without your name.
+            When the app crashes or something in it fails, it sends a report to Sentry, which we use to fix it: what
+            went wrong and where in the app&apos;s code, the last few things the app did (with web addresses cut down to
+            the server&apos;s name), the app&apos;s version and the phone&apos;s model and system version. Reports carry
+            no ID, no account and no IP address, and nothing you read, search for, ask or say. Send crash reports, in
+            Settings, turns them off. While all is well the app sends nothing: no usage and no performance data.
+          </p>
+          <p>
+            Send feedback, in Settings, sends what you write or say there, with the app&apos;s version and the
+            phone&apos;s model and system. Only the text you send leaves the phone. Sentry keeps reports and feedback
+            for at most 90 days. If you&apos;ve chosen in your phone&apos;s settings to share analytics with app
+            developers, Apple or Google may also pass us crash reports and usage statistics without your name.
           </p>
 
           <h3>Removing it</h3>
           <p>
             Everything the app keeps is on your phone, and deleting the app deletes it. Books stay out of your iCloud
-            and Google backups. We keep nothing about you, so there&apos;s nothing to ask us to delete.
+            and Google backups. Crash reports and feedback carry nothing that ties them to you, so we can&apos;t pick
+            out yours; to have feedback you sent deleted, write to us with what it said.
           </p>
 
           <h2>The kit on a computer</h2>

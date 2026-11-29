@@ -76,6 +76,10 @@ test("it says what the build is, and pretends what the menu says", async () => {
   expect(faked().differs).toBe(true);
   await user.press(screen.getByText("As it is"));
   expect(faked().ai).toBeUndefined();
+  await user.press(screen.getByText("Ready, but it stops part way"));
+  expect(faked().dictation).toBe("failing");
+  await user.press(screen.getByText("As the phone has it"));
+  expect(faked().dictation).toBeUndefined();
 });
 
 test("what the app keeps leaves out the codes and keys that let a phone in, as bug reports are public", async () => {

@@ -2,8 +2,8 @@
 # Xcode Cloud's TestFlight builds of main build ../TinfoilKit.xcworkspace, which holds the iOS project and its pods, and
 # run this once they've cloned the repo. Both sit beside ios/, not in it, as prebuild clears an ios/ without a project.
 # The project comes from app.json, as in CI (mobile.yml), with the Node in .nvmrc, and each upload takes Xcode Cloud's
-# build number, since TestFlight takes each number once. Apple signs the build with a key it keeps, so the repo stays
-# free of secrets.
+# build number, since TestFlight takes each number once. Apple signs the build with a key it keeps, and Xcode Cloud keeps
+# Sentry's token, so the repo stays free of secrets.
 set -euo pipefail
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 brew install --quiet nvm cocoapods
@@ -26,5 +26,14 @@ npm ci --ignore-scripts
 npx expo prebuild --platform ios --no-install
 # Xcode's step that bundles the JavaScript reads Node's place here, as it isn't on the PATH Xcode builds with
 echo "export NODE_BINARY=$node" > ios/.xcode.env.local
+# Crash reports name the app's code once the build has sent Sentry its symbols and source maps, with the token kept as a
+# secret in this workflow's settings (SENTRY_AUTH_TOKEN). It goes in sentry.properties, not .xcode.env.local, whose
+# lines the upload step prints. Without it the build goes on and sends nothing, and a failed upload doesn't stop it.
+echo "export SENTRY_ALLOW_FAILURE=true" >> ios/.xcode.env.local
+if [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
+  printf 'auth.token=%s\n' "$SENTRY_AUTH_TOKEN" >> ios/sentry.properties
+else
+  echo "export SENTRY_DISABLE_AUTO_UPLOAD=true" >> ios/.xcode.env.local
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $CI_BUILD_NUMBER" ios/TinfoilKit/Info.plist
 cd ios && pod install

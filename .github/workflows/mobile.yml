@@ -132,6 +132,8 @@ jobs:
           EXPO_PUBLIC_PHONE_SETTINGS: http://10.0.2.2:19100/phone.json # the tip jar's words
           EXPO_PUBLIC_GEOFABRIK: http://10.0.2.2:19100/geofabrik # road data for directions
           EXPO_PUBLIC_COMMIT: ${{ github.sha }} # for the testing menu (src/kit/qa.ts)
+          EXPO_PUBLIC_SENTRY_DSN: "" # the tests send Sentry nothing (src/kit/sentry.ts)
+          SENTRY_DISABLE_AUTO_UPLOAD: "true" # nor does the build, with no token here
         run: |
           npx expo prebuild --platform android --no-install
           cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64,arm64-v8a --no-daemon --console=plain \
@@ -389,6 +391,8 @@ jobs:
           EXPO_PUBLIC_PHONE_SETTINGS: http://localhost:19100/phone.json
           EXPO_PUBLIC_GEOFABRIK: http://localhost:19100/geofabrik
           EXPO_PUBLIC_COMMIT: ${{ github.sha }}
+          EXPO_PUBLIC_SENTRY_DSN: ""
+          SENTRY_DISABLE_AUTO_UPLOAD: "true"
         run: |
           command -v ccache > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ccache
           ccache --set-config sloppiness=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros

@@ -29,6 +29,7 @@ env:
   MAESTRO_VERSION: "2.9.0"
   MAESTRO_SHA256: "855bb2ce1399d82f4f4a73d84a4d945f70b0d43eb86127e027af82809f63f0bd"
   MAESTRO_CLI_NO_ANALYTICS: "1"
+  EXPO_PUBLIC_SENTRY_DSN: "" # the screenshots' runs send Sentry nothing (src/kit/sentry.ts)
 jobs:
   ios:
     if: inputs.ios != '[]' && inputs.screens_of == ''

@@ -54,6 +54,7 @@ export type State = {
   tips?: Tips & { at: number }; // the website's tip settings, as last read, at `at` (ms)
   tipped?: boolean; // a tip went through, so the Library no longer offers
   noTipCard?: boolean; // the Library's tip card put away with Not now
+  crashReports?: boolean; // false once turned off in Settings: on until then (sentry.ts)
 };
 
 export type Storage = { read(): Promise<string | null>; write(text: string): Promise<void> };
@@ -144,6 +145,9 @@ export function createStore(storage: Storage) {
     },
     setQuiet(quiet: boolean) {
       set({ ...state, quiet });
+    },
+    setCrashReports(on: boolean) {
+      set({ ...state, crashReports: on });
     },
     // A map, and directions for its place unless the phone has them or is getting them
     getMap(place: string, from?: KitMapFrom) {

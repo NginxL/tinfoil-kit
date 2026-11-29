@@ -5,6 +5,7 @@ import { Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "re
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
+import { sentryOn, testCrash, testError } from "@/kit/sentry";
 import { store, useKit } from "@/kit/store";
 import { readSettings, useJar } from "@/kit/tips";
 import { clearCaches, removeBooks, removeMap } from "@/kit/wipe";
@@ -19,6 +20,16 @@ const AI: [Fakes["ai"], string][] = [
   ["downloading", "Downloading"],
   ["none", "None on this phone"],
   ...(Platform.OS === "ios" ? ([["old", "Needs a newer iOS"]] as [Fakes["ai"], string][]) : []),
+];
+
+// Talk to type's states (speech.ts), to pretend
+const DICTATION: [Fakes["dictation"], string][] = [
+  [undefined, "As the phone has it"],
+  ["ready", "Ready, with pretend words"],
+  ["failing", "Ready, but it stops part way"],
+  ["download", "Can download"],
+  ["denied", "The microphone not allowed"],
+  ["none", "None on this phone"],
 ];
 
 // The tip jar's store and version, to pretend
@@ -78,6 +89,17 @@ export function Testing() {
             title={title}
             right={fakes.ai === value ? <Icon name="ready" color={c.accent} /> : undefined}
             onPress={() => fake({ ai: value })}
+          />
+        ))}
+      </Group>
+      <Group label="Talk to type" footer="For every microphone in the app, such as Send feedback's.">
+        {DICTATION.map(([value, title]) => (
+          <Row
+            key={title}
+            testID={`dictation-${value ?? "real"}`}
+            title={title}
+            right={fakes.dictation === value ? <Icon name="ready" color={c.accent} /> : undefined}
+            onPress={() => fake({ dictation: value })}
           />
         ))}
       </Group>
@@ -181,6 +203,24 @@ export function Testing() {
               trackColor={{ true: c.accent }}
             />
           }
+        />
+      </Group>
+      <Group
+        label="Crash reports"
+        footer={
+          !sentryOn()
+            ? "This build sends nothing to Sentry."
+            : kit.crashReports === false
+              ? "Crash reports are off in Settings, so these go nowhere."
+              : "Each reaches Sentry within a minute. A crash's report goes when the app opens again."
+        }
+      >
+        <Row testID="test-error" title="Send a test error" onPress={testError} />
+        <Row
+          testID="test-crash"
+          title="Crash the app"
+          detail="In the phone's own code, not the app's JavaScript"
+          onPress={() => sure("Crash the app", "It closes at once.", "Crash", testCrash)}
         />
       </Group>
       <Group label="Start over">

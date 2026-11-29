@@ -35,6 +35,7 @@ import { libraryPath } from "@/kit/downloads";
 import { place as placeOf } from "@/kit/places";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
+import { report } from "@/kit/sentry";
 import { useKit } from "@/kit/store";
 import { ChatList } from "@/screens/chats";
 import { TryIt } from "@/screens/library";
@@ -272,7 +273,7 @@ export function Ask() {
           })),
         );
       } catch (e) {
-        console.error(e); // and it says it found nothing
+        report(e); // and it says it found nothing
       }
       chats.turn(id, { passages, state: "writing" });
       const p = prompt(q, passages, earlier);

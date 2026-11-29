@@ -7,4 +7,5 @@ const [babelJest, options] = preset.transform["\\.[jt]sx?$"];
 module.exports = {
   preset: "jest-expo",
   transform: { "\\.[jt]sx?$": [babelJest, { ...options, caller: { ...options.caller, supportsReactCompiler: true } }] },
+  setupFiles: ["<rootDir>/jest.setup.js"], // after jest-expo's own
 };

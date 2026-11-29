@@ -23,6 +23,9 @@ class KitFilesModule : Module() {
   private val ai = AI { appContext.reactContext }
   private val tips = Tips { appContext.reactContext }
   private val voice = Voice { appContext.reactContext }
+  private val dictation = Dictation({ appContext.reactContext }) { words, error ->
+    sendEvent("onDictation", mapOf("words" to words, "error" to error))
+  }
   private var watching: ConnectivityManager.NetworkCallback? = null
 
   private fun connectivity() = appContext.reactContext?.getSystemService(ConnectivityManager::class.java)
@@ -43,7 +46,7 @@ class KitFilesModule : Module() {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered", "onAIText")
+    Events("onMetered", "onAIText", "onDictation")
 
     OnStartObserving("onMetered") {
       val cm = connectivity() ?: return@OnStartObserving
@@ -159,6 +162,37 @@ class KitFilesModule : Module() {
       voice.speaking()
     }
 
+    // Talk to type, on the phone alone: see Dictation.kt. onDictation sends all the words so far as they come, and an
+    // error code with them if it stops by itself.
+    AsyncFunction("dictationState") { promise: Promise ->
+      dictation.state(promise)
+    }
+
+    AsyncFunction("dictationDownload") {
+      dictation.download()
+    }
+
+    // The microphone: the first time, Android asks the person
+    AsyncFunction("micAccess") { promise: Promise ->
+      val permissions = appContext.permissions ?: return@AsyncFunction promise.resolve(false)
+      permissions.askForPermissions(
+        { result -> promise.resolve(result[Manifest.permission.RECORD_AUDIO]?.status == PermissionsStatus.GRANTED) },
+        Manifest.permission.RECORD_AUDIO,
+      )
+    }
+
+    AsyncFunction("dictationStart") { promise: Promise ->
+      dictation.start(promise)
+    }
+
+    AsyncFunction("dictationStop") { promise: Promise ->
+      dictation.stop(promise)
+    }
+
+    AsyncFunction("dictationCancel") {
+      dictation.cancel()
+    }
+
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.kt
     AsyncFunction("findKits") { seconds: Double, promise: Promise ->
       val context = appContext.reactContext ?: return@AsyncFunction promise.resolve(emptyList<Any>())
@@ -254,6 +288,7 @@ class KitFilesModule : Module() {
       ai.close()
       tips.close()
       voice.close()
+      dictation.cancel()
     }
 
     // A view's functions run on the main thread
