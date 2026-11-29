@@ -61,9 +61,10 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "getting-medlineplus.gov_en_all"
     label: "Downloads fail: the book says so, and can be tried again"
+# It fails as it starts, once Kiwix's catalog has answered, which a book that got no answer asks again a minute on
 - extendedWaitUntil:
     visible: ".*Stopped: Failed on purpose, from the testing menu. Tap to try again.*"
-    timeout: 30000
+    timeout: 90000
 - takeScreenshot: failing-book
 - tapOn: "Map"
 - tapOn:
