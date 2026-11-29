@@ -1,6 +1,7 @@
 # A kit at home, typed in (the test phones can't see the Wi-Fi's Bonjour): a wrong code, then the link from the kit's
 # Share with family, which brings the code; a book copied from it, and its map, which is from a newer world map than
-# the phone's; then the kit forgotten, and the copied book stays
+# the phone's; then the kit forgotten, and the copied book stays. The copy is pretended not to be the original, so its
+# check against Kiwix's fails, and touch and hold downloads it again.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -42,6 +43,18 @@ appId: com.tinfoilkit.app
       - extendedWaitUntil:
           visible: "Settings"
           timeout: 60000
+# Copies aren't the original, pretended from the testing menu until the app restarts
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "fake-differs"
+- tapOn:
+    id: "fake-differs"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
 - runFlow: steps/when-down.yaml
 - tapOn:
     id: "kit-at-home"
@@ -81,6 +94,10 @@ appId: com.tinfoilkit.app
     visible:
       id: "ready-ready.gov_en_all"
     timeout: 120000
+# Checked against the SHA-256 the stand-in Kiwix gives for the same file, it isn't the same, as pretended
+- extendedWaitUntil:
+    visible: ".*Not the same as the original. Touch and hold to download it again.*"
+    timeout: 60000
 - takeScreenshot: library-copied
 # Forgotten: the kit's address and code go, and the books copied from it stay
 - tapOn: "Settings"
@@ -96,3 +113,23 @@ appId: com.tinfoilkit.app
 - tapOn: "Library"
 - assertVisible:
     id: "ready-ready.gov_en_all"
+# A copy that isn't the original goes nowhere: touch and hold downloads it again, from Kiwix now the kit's forgotten.
+# It's the last book: to the end, where it clears iOS's see-through tab bar.
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- longPressOn:
+    id: "ready-ready.gov_en_all"
+    label: "Not the original: touch and hold downloads it again"
+- assertVisible: "Download it again"
+- assertVisible: "Remove from this phone"
+- takeScreenshot: copy-differs
+- tapOn: "Download it again"
+- extendedWaitUntil:
+    notVisible: ".*Not the same as the original.*"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "ready-ready.gov_en_all"
+    timeout: 120000
+- assertNotVisible: ".*a copy, not checked yet.*"

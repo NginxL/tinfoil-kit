@@ -113,11 +113,24 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 30000
-# Location refused: Android asks again, as Maestro's refusal lets an app ask
-- launchApp:
-    label: "Location refused: the map says it's off"
-    permissions:
-      location: deny
+# Location refused: Android asks again, as Maestro's refusal lets an app ask. The iPhone simulator takes "never" for
+# its location (Maestro 2.9 calls deny a wrong value there), Android deny.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          label: "Location refused: the map says it's off"
+          permissions:
+            location: never
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - launchApp:
+          label: "Location refused: the map says it's off"
+          permissions:
+            location: deny
 - extendedWaitUntil:
     visible: "Settings"
     timeout: 60000

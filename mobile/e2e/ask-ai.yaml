@@ -94,7 +94,7 @@ appId: com.tinfoilkit.app
       - tapOn: "Ask"
       - scrollUntilVisible:
           element:
-            text: ".*Turn on Apple Intelligence in Settings.*"
+            text: ".*Turn on Apple Intelligence in the iPhone.s Settings.*"
           direction: UP
       - assertNotVisible:
           id: "ask-ai"
