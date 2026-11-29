@@ -189,13 +189,17 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$tools/sdkmanager" --install platform-tools emulator "$img" > /dev/null
           echo no | "$tools/avdmanager" create avd -n store -k "$img" --device pixel_7
+          # ANGLE on SwiftShader's Vulkan: on swiftshader_indirect the map drew no place names or icons
           "$ANDROID_HOME/emulator/emulator" -avd store -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -gpu swangle_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
           until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
             kill -0 "$emulator" 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
             sleep 5
           done
+          adb shell dumpsys SurfaceFlinger | grep -m 1 GLES || true
+          # Room for the whole run's log, for the map's below
+          adb logcat -G 16M
           adb install "$RUNNER_TEMP/store.apk"
           adb shell svc wifi enable
           for _ in $(seq 60); do adb shell cmd wifi status | grep -q "connected to" && break; sleep 2; done
@@ -234,6 +238,10 @@ jobs:
         run: *maestro
       - name: Take the screens
         run: maestro test --test-output-dir store-output mobile/store/screens.yaml
+      # MapLibre's own log, which says why a map draws wrong
+      - name: Print the map's log
+        if: always()
+        run: adb logcat -d | grep -iE "mbgl|maplibre" | tail -n 80
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
