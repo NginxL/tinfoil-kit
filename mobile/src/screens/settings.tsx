@@ -7,7 +7,6 @@ import { Group, NoInternet, PageEnd, Pill, Row, useOffline } from "@/components/
 import { Icon } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { addFile, describe, useAdding } from "@/kit/add";
-import { catalog, groups } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
@@ -75,7 +74,7 @@ function Chapter({ online, title, lede, testID }: { online: boolean; title: stri
 }
 
 export function Settings() {
-  const { items, cellular, home, crashReports } = useKit();
+  const { cellular, home, crashReports } = useKit();
   const adding = useAdding();
   const offline = useOffline();
   const c = useColors();
@@ -106,39 +105,24 @@ export function Settings() {
           }
         />
       </Group>
-      {groups.map((g) => (
-        <Group key={g} label={g}>
-          {catalog
-            .filter((b) => b.group === g)
-            .map((b) => {
-              const have = items[b.id];
-              return (
-                <Row
-                  key={b.id}
-                  testID={`book-${b.id}`}
-                  title={b.title}
-                  detail={b.bytes ? `${b.why} ${size(b.bytes)}.` : b.why}
-                  right={
-                    have ? (
-                      <Icon name={have.status === "ready" ? "ready" : "download"} color={c.mute} size={22} />
-                    ) : (
-                      <Pressable
-                        testID={`get-${b.id}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Get ${b.title}`}
-                        hitSlop={12}
-                        onPress={() => store.queue(b.id)}
-                        style={styles.add}
-                      >
-                        <Icon name="add" color={c.accent} size={24} />
-                      </Pressable>
-                    )
-                  }
-                />
-              );
-            })}
-        </Group>
-      ))}
+      <Group>
+        <Row
+          testID="open-guide"
+          icon="download"
+          title="What to download"
+          detail="The essentials, with why each matters, then more if there's room"
+          go
+          onPress={() => router.push("/guide")}
+        />
+        <Row
+          testID="all-downloads"
+          icon="book"
+          title="All downloads"
+          detail="Every book and the map, by topic"
+          go
+          onPress={() => router.push("/downloads")}
+        />
+      </Group>
     </>
   );
 
@@ -259,7 +243,6 @@ export function Settings() {
 
 const styles = StyleSheet.create({
   page: { paddingTop: space.s, paddingBottom: space.xl },
-  add: { padding: 2 },
   chapter: { marginHorizontal: space.l * 2, marginTop: space.s, marginBottom: space.m },
   kick: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.xs },
   kickText: { fontSize: 13, fontWeight: "600" },

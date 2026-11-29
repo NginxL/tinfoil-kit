@@ -10,12 +10,13 @@ import { Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline } from "@/com
 import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { cover, known } from "@/kit/books";
-import { bytesOf, catalog, starter } from "@/kit/catalog";
+import { catalog } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { useJar } from "@/kit/tips";
+import { ReadyCard } from "@/screens/guide";
 import { column, space } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
@@ -78,28 +79,6 @@ function offer(id: string, it: Item) {
     ]);
 }
 
-// After the first slides, on Ask and here, while there are no books: a small kit to start with
-export function TryIt() {
-  const titles = starter.map((b) => b.title);
-  return (
-    <Prep
-      testID="try-it"
-      title="Start with the try-it kit"
-      text={
-        `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}: ${size(bytesOf(starter))}, over Wi-Fi. ` +
-        "Choose more in Settings whenever you like."
-      }
-    >
-      <Button
-        testID="get-try-it"
-        title="Get the try-it kit"
-        onPress={() => starter.forEach((b) => store.queue(b.id))}
-      />
-      <Button testID="not-now" plain title="Not now" onPress={() => store.skipTryIt()} />
-    </Prep>
-  );
-}
-
 // Tips, at the end of Reading, when the website's switch says so (phone.json): once a book has helped, and never
 // again after a tip or Not now
 function TipCard() {
@@ -141,7 +120,7 @@ function useCovers(files: string[]): Record<string, string | null> {
 
 // Reading: the books on their way, then the ones on this phone, as the phone's own lists
 export function Library() {
-  const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
+  const { items, cellular, tipped, noTipCard } = useKit();
   const jar = useJar();
   const offline = useOffline();
   const net = useNetworkState().type;
@@ -157,7 +136,7 @@ export function Library() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <MenuButton />
       <NoInternet />
-      {mine.length === 0 && !noTryIt ? <TryIt /> : null}
+      {mine.length === 0 ? <ReadyCard /> : null}
       {getting.length > 0 ? (
         <Group>
           {getting.map(([id, it]) => {
@@ -208,11 +187,6 @@ export function Library() {
             />
           ))}
         </Group>
-      ) : null}
-      {mine.length === 0 && noTryIt ? (
-        <Prep title="Nothing yet" text="Books you get in Settings show up here, ready without the internet.">
-          <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
-        </Prep>
       ) : null}
       {jar.library && !offline && ready.length > 0 && !tipped && !noTipCard ? <TipCard /> : null}
       <PageEnd />

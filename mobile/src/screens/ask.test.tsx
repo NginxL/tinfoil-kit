@@ -137,17 +137,18 @@ async function ask(question: string) {
   await user.press(screen.getByTestId("ask-send"));
 }
 
-test("the app opens on Ask, which offers books first: the try-it kit, then Settings, and says when they're coming", async () => {
+test("the app opens on Ask, which offers the download guide first, and says when the books are coming", async () => {
   const user = userEvent.setup();
   await render(<Ask />);
   expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
-  expect(screen.getByText("Start with the try-it kit")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Not now" }));
-  expect(screen.getByText("No books yet")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Choose books" }));
-  expect(mockNavigate).toHaveBeenCalledWith("/settings");
+  expect(screen.getByText("Get ready while you have internet")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Choose what to download" }));
+  expect(mockPush).toHaveBeenCalledWith("/guide");
+  await user.press(screen.getByRole("button", { name: "See all downloads" }));
+  expect(mockPush).toHaveBeenCalledWith("/downloads");
 
   await act(async () => store.queue(starter[0].id));
+  expect(screen.queryByTestId("ready-card")).toBeNull();
   expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "See your books" }));
   expect(mockNavigate).toHaveBeenCalledWith("/reading");

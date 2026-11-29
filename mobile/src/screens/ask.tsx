@@ -37,7 +37,7 @@ import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/r
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
 import { store, useKit } from "@/kit/store";
-import { TryIt } from "@/screens/library";
+import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors, useStill } from "@/theme";
 import { roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
 
@@ -166,7 +166,7 @@ const WHY: Record<Exclude<AIState, "ready">, { title: string; text: string }> = 
 // when the question calls for it. The chats before are in the menu.
 export function Ask() {
   const c = useColors();
-  const { items, cellular, noTryIt, understood } = useKit();
+  const { items, cellular, understood } = useKit();
   const online = useOnline();
   const all = useChats();
   const chatId = useOpenChat();
@@ -360,15 +360,7 @@ export function Ask() {
             );
           })
         ) : (
-          <Start
-            ai={ai}
-            ideas={ideas}
-            books={books.length}
-            coming={coming}
-            tryIt={mine.length === 0 && !noTryIt}
-            onAsk={(q) => send(q)}
-            onGetAI={getAI}
-          />
+          <Start ai={ai} ideas={ideas} books={books.length} coming={coming} onAsk={(q) => send(q)} onGetAI={getAI} />
         )}
       </ScrollView>
       {understood || ai !== "ready" ? (
@@ -411,7 +403,6 @@ function Start({
   ideas,
   books,
   coming,
-  tryIt,
   onAsk,
   onGetAI,
 }: {
@@ -419,7 +410,6 @@ function Start({
   ideas: typeof SITUATIONS;
   books: number;
   coming: boolean;
-  tryIt: boolean;
   onAsk(question: string): void;
   onGetAI(): void;
 }) {
@@ -448,12 +438,8 @@ function Start({
         >
           <Button testID="see-books" title="See your books" onPress={() => router.navigate("/reading")} />
         </Prep>
-      ) : tryIt ? (
-        <TryIt />
       ) : (
-        <Prep title="No books yet" text="Answers come from the books on this phone. Get some in Settings.">
-          <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
-        </Prep>
+        <ReadyCard />
       )}
       {ideas.length > 0 && ai === "ready" ? (
         <View style={styles.ideas}>

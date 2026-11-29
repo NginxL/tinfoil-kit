@@ -2,12 +2,19 @@ import { expect, test } from "@jest/globals";
 
 import { catalog } from "./catalog";
 import {
+  bytesToGet,
   ESSENTIALS,
   INFO,
   listOf,
   MAP,
   mapBytes,
+  owed,
   PACKS,
+  packPart,
+  planned,
+  switchPack,
+  tick,
+  ticked,
   packBooks,
   RECOMMENDED,
   sizeOf,
@@ -74,4 +81,43 @@ test("a map's size, before its download works it out", () => {
   expect(alabama).toBeGreaterThan(0.45e9);
   expect(alabama).toBeLessThan(0.9e9);
   expect(mapBytes(place("italy")!)).toBeGreaterThan(3.5e9); // measured: 4.9 GB
+});
+
+test("the plan: the essentials, then each pack that's on, less what's left out, and only what the phone lacks", () => {
+  const food = PACKS.find((p) => p.id === "food")!;
+  const none = { packs: [], left: [], picked: {} };
+  expect(planned(none)).toEqual(ESSENTIALS);
+  const on = switchPack(none, food, true);
+  expect(planned(on)).toEqual([...ESSENTIALS, ...food.books]);
+  // the first book unticked comes out; ticked again, it's back
+  const less = tick(on, food, food.books[0]);
+  expect(ticked(less, food, food.books[0])).toBe(false);
+  expect(planned(less)).toEqual([...ESSENTIALS, ...food.books.slice(1)]);
+  expect(tick(less, food, food.books[0])).toEqual(on);
+  // the last unticked switches the pack off, and the first ticked in a pack that's off takes that book alone
+  const off = food.books.reduce((p, id) => tick(p, food, id), on);
+  expect(off.packs).toEqual([]);
+  expect(off.left).toEqual([]);
+  const one = tick(none, food, food.books[2]);
+  expect(planned(one)).toEqual([...ESSENTIALS, food.books[2]]);
+  // a book on the phone, or on its way, adds nothing; a size picked on its page counts in its place
+  const wiki = PACKS.find((p) => p.id === "wikipedia")!;
+  const w = switchPack(none, wiki, true);
+  expect(packPart(wiki, w, {}).bytes).toBe(2.7e9 + 273e6);
+  expect(packPart(wiki, w, { wikipedia_en_all_maxi: {} }).bytes).toBe(273e6);
+  expect(packPart(wiki, { ...w, picked: { wikipedia_en_all_maxi: "wikipedia_en_all_nopic" } }, {}).bytes).toBe(
+    52.7e9 + 273e6,
+  );
+  expect(bytesToGet(ESSENTIALS, Object.fromEntries(ESSENTIALS.map((id) => [id, {}])))).toBe(0);
+});
+
+test("the room the downloads under way still need", () => {
+  expect(
+    owed({
+      a: { status: "downloading", received: 4, total: 10 },
+      b: { status: "ready", received: 10, total: 10 },
+      c: { status: "failed", received: 0, total: 10 },
+      "zimgit-water_en": { status: "queued", received: 0, total: 0 },
+    } as never),
+  ).toBe(6 + catalog.find((b) => b.id === "zimgit-water_en")!.bytes!);
 });

@@ -74,6 +74,11 @@ export const icons = {
   wrench: { ios: "wrench.and.screwdriver.fill", android: "build", web: "build" },
   radio: { ios: "radio.fill", android: "radio", web: "radio" },
   school: { ios: "graduationcap.fill", android: "school", web: "school" },
+  // Choosing downloads
+  info: { ios: "info.circle", android: "info", web: "info" },
+  check: { ios: "checkmark", android: "check", web: "check" },
+  sort: { ios: "arrow.up.arrow.down", android: "sort", web: "sort" },
+  globe: { ios: "globe", android: "public", web: "public" },
   // A route's turns
   depart: { ios: "location.north.fill", android: "navigation", web: "navigation" },
   straight: { ios: "arrow.up", android: "straight", web: "straight" },

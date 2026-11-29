@@ -1,7 +1,7 @@
 # The screens for the App Store and Google Play (.github/workflows/store.yml), from the app as people get it: the build
-# to try, on the real internet. The first slides; the try-it kit downloaded from Kiwix; the map of Washington, DC, from
-# Protomaps; a question in Ask; pages of the books; Settings; sharing with a phone; the tip jar; and the tabs with no
-# internet. A step past the downloads and the map that fails leaves the rest to run, so a run takes every screen it can.
+# to try, on the real internet. The first slides; the download guide, and its essentials from Kiwix; the map of
+# Washington, DC, from Protomaps; a question in Ask; pages of the books; Settings and all downloads; sharing with a phone;
+# the tip jar; and the tabs with no internet. A step past the downloads and the map that fails leaves the rest to run, so a run takes every screen it can.
 appId: com.tinfoilkit.app
 ---
 # Where the phone is, for Show where I am: the National Mall
@@ -45,14 +45,38 @@ appId: com.tinfoilkit.app
     id: "intro-next"
     waitToSettleTimeoutMs: 2000
 
-# The try-it kit: six books from Kiwix, about a gigabyte
+# The download guide: where you live, then what to download, each with why. No map from it: the map comes later, from
+# its own screen. The essentials: seven books from Kiwix, about 3 GB.
 - extendedWaitUntil:
     visible:
-      id: "get-try-it"
+      id: "guide-skip-map"
     timeout: 30000
-- takeScreenshot: try-it
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: guide-place
 - tapOn:
-    id: "get-try-it"
+    id: "guide-skip-map"
+- extendedWaitUntil:
+    visible:
+      id: "guide-download"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: guide-plan
+- tapOn:
+    id: "guide-book-mdwiki_en_all_maxi"
+- extendedWaitUntil:
+    visible: "Why it matters"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: guide-item
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "What to download"
+- tapOn:
+    id: "guide-download"
 - runFlow:
     file: ../e2e/steps/go.yaml
     env:
@@ -74,9 +98,9 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: library
-# A book of web pages for Ask to search, while the map comes: the try-it kit's books are collections of PDFs, whose
+# A book of web pages for Ask to search, while the map comes: most of the essentials are collections of PDFs, whose
 # words Search can't read
-- runFlow: ../e2e/steps/settings.yaml
+- runFlow: ../e2e/steps/downloads.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -84,6 +108,10 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - tapOn:
     id: "get-wwwnc.cdc.gov_en_all"
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
 
 # The map of Washington, DC: the world to its towns and main roads, and the city to every street
 - runFlow:
@@ -249,19 +277,21 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - takeScreenshot: book-knots
 
-# Settings: books to get, then what works when the internet is down, and sharing with a phone
+# Settings: getting books, all downloads, then what works when the internet is down, and sharing with a phone
 - launchApp
 - extendedWaitUntil:
     visible: "Menu"
     timeout: 60000
 - runFlow: ../e2e/steps/settings.yaml
 - takeScreenshot: settings
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "book-mdwiki_en_all_maxi"
-    optional: true
-- takeScreenshot: settings-books
+- runFlow: ../e2e/steps/downloads.yaml
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: downloads
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
 - runFlow: ../e2e/steps/when-down.yaml
 - takeScreenshot: when-down
 - tapOn:

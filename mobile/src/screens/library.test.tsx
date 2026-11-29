@@ -125,24 +125,17 @@ test("each book is a page; one downloading says how long is left once it can tel
   stop();
 });
 
-test("with no books, the try-it card offers a small kit to start with; Not now puts it away for a card to Settings", async () => {
+test("with no books, a card opens the download guide or the full list", async () => {
   await act(async () => store.startOver(false));
   const user = userEvent.setup();
   await render(<Library />);
-  expect(screen.getByText("Start with the try-it kit")).toBeOnTheScreen();
-  expect(screen.queryByText("Nothing yet")).toBeNull();
-  await user.press(screen.getByRole("button", { name: "Get the try-it kit" }));
-  expect(Object.keys(store.get().items).sort()).toEqual(starter.map((b) => b.id).sort());
-  expect(screen.queryByTestId("try-it")).toBeNull();
-
-  await act(async () => store.startOver(false));
-  expect(screen.getByTestId("try-it")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Not now" }));
-  expect(store.get().items).toEqual({});
-  expect(screen.queryByTestId("try-it")).toBeNull();
-  expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Choose books" }));
-  expect(router.navigate).toHaveBeenCalledWith("/settings");
+  expect(screen.getByText("Get ready while you have internet")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Choose what to download" }));
+  expect(router.push).toHaveBeenCalledWith("/guide");
+  await user.press(screen.getByRole("button", { name: "See all downloads" }));
+  expect(router.push).toHaveBeenCalledWith("/downloads");
+  await act(async () => store.queue(starter[0].id));
+  expect(screen.queryByTestId("ready-card")).toBeNull();
   await act(async () => store.startOver(false));
 });
 

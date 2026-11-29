@@ -1,5 +1,5 @@
 // This phone shared on its Wi-Fi, as another phone sees it: over TLS to the phone's own key, nothing without its
-// code, then the listing a kit gives, with a book of the try-it kit and the map, a part of the book, and nothing
+// code, then the listing a kit gives, with a book of the essentials and the map, a part of the book, and nothing
 // outside what it lists; and over plain HTTP, nothing at all. Maestro can't speak TLS to a key of the phone's own, so
 // internet.py asks the phone for it (/phone/...), as another phone does. share.yaml runs it once it has copied the
 // code from the Share screen.

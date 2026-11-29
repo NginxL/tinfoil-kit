@@ -1,0 +1,22 @@
+# The download guide, as it opens after the first slides: no map for now, so the map's own parts start with none, then
+# the essentials, downloaded. With a map on the phone already, it opens at what to download.
+appId: com.tinfoilkit.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "guide-skip-map|guide-download"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: "guide-skip-map"
+    commands:
+      - tapOn:
+          id: "guide-skip-map"
+- extendedWaitUntil:
+    visible:
+      id: "guide-download"
+    timeout: 10000
+- tapOn:
+    id: "guide-download"
+    waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done

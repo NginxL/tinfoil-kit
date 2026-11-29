@@ -46,6 +46,12 @@ export default function RootLayout() {
             <Stack.Screen name="supporters" options={{ ...header, title: "Supporters" }} />
             <Stack.Screen name="backer" options={{ ...header, title: "Your spot" }} />
             <Stack.Screen name="intro" options={{ presentation: "fullScreenModal" }} />
+            <Stack.Screen name="guide" options={{ presentation: "modal" }} />
+            <Stack.Screen
+              name="downloads"
+              options={{ ...header, title: "Downloads", headerBackButtonDisplayMode: "minimal" }}
+            />
+            <Stack.Screen name="download/[id]" options={header} />
           </Stack.Protected>
           <Stack.Protected guard={!welcomed}>
             <Stack.Screen name="welcome" />

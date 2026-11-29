@@ -1,6 +1,6 @@
-# The app started again, past the first slides, with the try-it kit on the phone, on Reading: where each part of the
-# test starts. On a busy runner the simulator once took 40 s to start the app again, and an emulator can drop off for a
-# moment: then it's started once or twice more.
+# The app started again, past the first slides, with the guide's essentials on the phone, on Reading: where each part
+# of the test starts. On a busy runner the simulator once took 40 s to start the app again, and an emulator can drop off
+# for a moment: then it's started once or twice more.
 appId: com.tinfoilkit.app
 ---
 - retry:
@@ -10,19 +10,20 @@ appId: com.tinfoilkit.app
       - extendedWaitUntil:
           visible: "Menu|Know what to do"
           timeout: 60000
+# A fresh install: the first slides, then the download guide, which gets the essentials
 - runFlow:
     when:
       visible:
         id: "intro-next"
-    file: intro.yaml
+    commands:
+      - runFlow: intro.yaml
+      - runFlow: guide.yaml
+# The guide left open by a part that stopped in it
 - runFlow:
     when:
       visible:
-        id: "get-try-it"
-    commands:
-      - tapOn:
-          id: "get-try-it"
-          waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
+        id: "guide-skip-map|guide-download"
+    file: guide.yaml
 - runFlow:
     file: go.yaml
     env:

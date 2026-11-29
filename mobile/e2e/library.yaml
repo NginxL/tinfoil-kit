@@ -1,28 +1,63 @@
-# Settings lists every book by group: one gets downloaded, opens, and is touched and held to send it or remove it
+# All downloads, from Settings: every book by the need it meets, each with why and its size, and a page for each; one
+# gets downloaded, opens, and is touched and held to send it or remove it
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "Settings: every book by group, each with why and its size"
-- runFlow: steps/settings.yaml
-- assertVisible: "Medical"
+    label: "All downloads: every book by the need it meets, each with why and its size"
+- runFlow: steps/downloads.yaml
+- assertVisible: "Everyone gets these"
 - assertVisible:
     id: "book-mdwiki_en_all_maxi"
-- assertVisible: "WikiMed"
-- assertVisible: "Get WikiMed"
-- takeScreenshot: settings
+- takeScreenshot: downloads
 - tapOn:
-    id: "get-mdwiki_en_all_maxi"
-    label: "Get a book: it downloads, and shows in Reading"
+    id: "topic-water"
+    label: "By topic: what helps when the water isn't safe"
+- assertVisible:
+    id: "book-zimgit-water_en"
 - assertNotVisible:
-    id: "get-mdwiki_en_all_maxi"
+    id: "book-mdwiki_en_all_maxi"
+- takeScreenshot: downloads-water
+- tapOn:
+    id: "topic-water"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "book-wikivoyage_en_all_maxi"
+    timeout: 60000
+- assertVisible: "Get Wikivoyage"
+- tapOn:
+    id: "book-wikivoyage_en_all_maxi"
+    label: "A book's page: what it is, why it matters, what's inside, what it answers and its sizes"
+- extendedWaitUntil:
+    visible: "Why it matters"
+    timeout: 10000
+- takeScreenshot: download-page
+- scrollUntilVisible:
+    element:
+      id: "edition-wikivoyage_en_all_nopic"
+    timeout: 30000
+- tapOn:
+    id: "get"
+    label: "Get a book: it downloads, and shows in Reading"
+- extendedWaitUntil:
+    visible: "Stop downloading"
+    timeout: 10000
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Downloads"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
 - runFlow:
     file: steps/go.yaml
     env:
       TO: "reading"
 - extendedWaitUntil:
     visible:
-      id: "ready-mdwiki_en_all_maxi"
+      id: "ready-wikivoyage_en_all_maxi"
     timeout: 120000
 - assertVisible: ".*Ready · .*"
 # The new book is the last: to the end, clear of the bottom edge
@@ -30,7 +65,7 @@ appId: com.tinfoilkit.app
     start: "50%, 70%"
     end: "50%, 30%"
 - tapOn:
-    id: "ready-mdwiki_en_all_maxi"
+    id: "ready-wikivoyage_en_all_maxi"
     label: "A ready book opens"
 - extendedWaitUntil:
     visible:
@@ -52,7 +87,7 @@ appId: com.tinfoilkit.app
     start: "50%, 70%"
     end: "50%, 30%"
 - longPressOn:
-    id: "ready-mdwiki_en_all_maxi"
+    id: "ready-wikivoyage_en_all_maxi"
     label: "Touch and hold a book: send it to another phone, or remove it"
 - assertVisible: "Send with AirDrop|Send with Quick Share"
 - assertVisible: "Remove from this phone"
@@ -62,11 +97,14 @@ appId: com.tinfoilkit.app
 - assertVisible: "It comes off this phone, freeing .*"
 - tapOn:
     text: "Remove"
-    label: "Removed: it leaves Reading, and Settings offers it again"
+    label: "Removed: it leaves Reading, and All downloads offers it again"
 - extendedWaitUntil:
     notVisible:
-      id: "ready-mdwiki_en_all_maxi"
+      id: "ready-wikivoyage_en_all_maxi"
     timeout: 10000
-- runFlow: steps/settings.yaml
-- assertVisible:
-    id: "get-mdwiki_en_all_maxi"
+- runFlow: steps/downloads.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "get-wikivoyage_en_all_maxi"
+    timeout: 60000

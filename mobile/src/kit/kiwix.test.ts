@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { checksum, findFile, parseCatalog } from "./kiwix";
+import { checksum, findFile, monthOf, parseCatalog, viewerUrl } from "./kiwix";
 
 const D = "https://download.kiwix.org/zim/wikipedia";
 
@@ -74,4 +74,11 @@ test("the SHA-256 comes from the .sha256, else the .meta4", async () => {
   expect(await checksum(url, server({ [`${url}.meta4`]: meta4 }).get)).toBe(sum.toLowerCase());
   expect(await checksum(url, server({}).get)).toBeUndefined();
   await expect(checksum(url, server({ [`${url}.sha256`]: -1 }).get)).rejects.toThrow("Network request failed");
+});
+
+test("a book on Kiwix's website, and the month its file is from", () => {
+  expect(viewerUrl("mdwiki_en_all_maxi_2026-10.zim")).toBe(
+    "https://library.kiwix.org/viewer#mdwiki_en_all_maxi_2026-10",
+  );
+  expect(monthOf("2026-10")).toBe("October 2026");
 });

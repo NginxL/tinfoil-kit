@@ -1,6 +1,21 @@
 // Kiwix's catalog: where a book's newest file is and its SHA-256, from the same places the kit looks.
 const CATALOG = process.env.EXPO_PUBLIC_KIWIX_CATALOG || "https://library.kiwix.org/catalog/v2/entries";
 
+// A book's pages on Kiwix's website, to look inside before getting it: its viewer, beside the catalog
+export function viewerUrl(file: string): string {
+  return `${CATALOG.replace(/^(\w+:\/\/[^/]+).*$/, "$1")}/viewer#${file.replace(/\.zim$/, "")}`;
+}
+
+// The month a book's file is from, as Kiwix names it: 2026-10 is October 2026
+export function monthOf(date: string): string {
+  const [y, m] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 export type ZimFile = {
   name: string; // wikipedia_en_medicine_mini
   date: string; // 2026-10

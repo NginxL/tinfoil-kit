@@ -20,7 +20,7 @@ test("starts on the first screen, with mobile data off", async () => {
   expect(s.get()).toEqual({ welcomed: false, cellular: false, items: {} });
 });
 
-test("the first screen queues the try-it kit, and every change is saved", async () => {
+test("past the first screen, the guide opens, and every change is saved", async () => {
   const disk = memory();
   const s = createStore(disk);
   await s.load();

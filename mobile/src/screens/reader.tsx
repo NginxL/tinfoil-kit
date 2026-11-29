@@ -368,7 +368,7 @@ function fold(text: string): string {
 
 type Item = { key: string; title: string; text: string; meta: string; kind: string; entry: Entry; words: string };
 
-// A collection of documents, as nautilus makes them (most of the try-it books): the phone's own list of them, searched
+// A collection of documents, as nautilus makes them (most of the essentials): the phone's own list of them, searched
 // as it's typed, instead of the home page a script fills in. A document opens in iOS's Quick Look, which shares and
 // prints it, or in another app on Android; a page, in the book. One row for each file: a document can have several,
 // such as each language's.

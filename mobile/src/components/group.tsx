@@ -53,7 +53,7 @@ export function Label({ text, big }: { text: string; big?: boolean }) {
   );
 }
 
-// Something to do while there's internet, such as getting the try-it kit: a card with what it is and its buttons
+// Something to do while there's internet, such as choosing what to download: a card with what it is and its buttons
 export function Prep({
   title,
   text,

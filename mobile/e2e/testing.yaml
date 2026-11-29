@@ -1,5 +1,6 @@
-# The hidden testing menu: what this build is, and the intro again with the books kept; then Wipe all data in Settings,
-# which leaves the app as a fresh install has it, and Not now: nothing downloads
+# The hidden testing menu: what this build is, and the intro and the download guide again with the books kept; then
+# Wipe all data in Settings, which leaves the app as a fresh install has it, and Not now in the guide: nothing
+# downloads
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -26,6 +27,13 @@ appId: com.tinfoilkit.app
     label: "Show the intro: the books stay"
 - tapOn: "Show it"
 - runFlow: steps/intro.yaml
+# The guide opens at where you live, or with a map on the phone, at what to download
+- extendedWaitUntil:
+    visible: "Not now"
+    timeout: 30000
+- tapOn:
+    text: "Not now"
+    label: "Then the guide, which Not now puts off: the books stay"
 - runFlow:
     file: steps/go.yaml
     env:
@@ -33,7 +41,7 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ready-zimgit-medicine_en"
 - runFlow: steps/settings.yaml
-# The end of Settings, past every book: the iPhone took 38 s to get there
+# The end of Settings
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -46,17 +54,21 @@ appId: com.tinfoilkit.app
 - runFlow: steps/intro.yaml
 - extendedWaitUntil:
     visible:
-      id: "get-try-it"
+      id: "guide-skip-map"
     timeout: 30000
 - tapOn:
-    id: "not-now"
-    label: "Not now: nothing downloads"
-- assertVisible: "No books yet"
+    text: "Not now"
+    label: "Not now in the guide: nothing downloads, and a card brings it back"
+- extendedWaitUntil:
+    visible:
+      id: "ready-card"
+    timeout: 10000
 - takeScreenshot: ask-empty
 - runFlow:
     file: steps/go.yaml
     env:
       TO: "reading"
-- assertVisible: "Nothing yet"
+- assertVisible:
+    id: "ready-card"
 - assertNotVisible: "Downloading"
 - takeScreenshot: library-empty

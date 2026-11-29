@@ -4,6 +4,7 @@
 import type { icons } from "@/components/icon";
 import { book, bytesIn, catalog, type Book } from "@/kit/catalog";
 import type { Place } from "@/kit/places";
+import type { Item } from "@/kit/store";
 
 export type TopicId = "medical" | "water" | "food" | "shelter" | "power" | "repair" | "around" | "touch" | "learning";
 export type Topic = { id: TopicId; label: string; when: string; icon: keyof typeof icons };
@@ -386,12 +387,13 @@ export const ESSENTIALS = [
   "zimgit-knots_en",
 ];
 
-export type Pack = { id: string; title: string; text: string; books: string[] };
+export type Pack = { id: string; title: string; text: string; icon: keyof typeof icons; books: string[] };
 
 // Then, if there's room: the most useful first
 export const PACKS: Pack[] = [
   {
     id: "medicine",
+    icon: "firstAid",
     title: "More medicine",
     text: "Guides to illnesses and medicines, the CDC's advice on safe food and water, and medical textbooks.",
     books: [
@@ -403,12 +405,14 @@ export const PACKS: Pack[] = [
   },
   {
     id: "survival",
+    icon: "shelter",
     title: "Emergency and survival guides",
     text: "FEMA's guides to every kind of disaster, the US Army's field manuals, and getting through it in a city or outdoors.",
     books: ["ready.gov_en_all", "urban-prepper_en_all", "armypubs_en_all", "outdoors.stackexchange.com_en_all"],
   },
   {
     id: "food",
+    icon: "food",
     title: "Food and growing",
     text: "Growing, cooking and keeping food, and living on less.",
     books: [
@@ -420,6 +424,7 @@ export const PACKS: Pack[] = [
   },
   {
     id: "repair",
+    icon: "wrench",
     title: "Fixing things and power",
     text: "Repair guides for almost anything, solar and small power, and answers on houses, cars, bikes and radios.",
     books: [
@@ -436,12 +441,14 @@ export const PACKS: Pack[] = [
   },
   {
     id: "wikipedia",
+    icon: "globe",
     title: "Wikipedia and Wikivoyage",
     text: "The encyclopedia for nearly any question, and a travel guide for wherever you might have to go.",
     books: ["wikipedia_en_all_maxi", "wikivoyage_en_all_maxi"],
   },
   {
     id: "school",
+    icon: "school",
     title: "School and learning",
     text: "Textbooks and courses, to keep learning while schools are shut.",
     books: [
@@ -515,4 +522,62 @@ export function listOf(o: { topic?: TopicId; words?: string; sort: Sort; ids?: s
   if (o.sort === "smallest") return [...ids].sort((a, b) => sizeOf(a) - sizeOf(b));
   if (o.sort === "name") return [...ids].sort((a, b) => (book(a)?.title ?? a).localeCompare(book(b)?.title ?? b));
   return ids;
+}
+
+// What the guide downloads once it's done: the essentials, the books of each pack switched on but those left out, in
+// the sizes picked, and the map of the place picked
+export type Plan = {
+  place?: string | null; // a place's id; null for no map for now, undefined till one's picked
+  packs: string[]; // switched on
+  left: string[]; // left out of a pack that's on
+  picked: Record<string, string>; // a book's size picked on its page, by its Kiwix name
+};
+
+export const SPARE = 5e8; // room the downloads leave free on the phone, as they do
+
+export function planned(p: Plan): string[] {
+  const on = PACKS.filter((x) => p.packs.includes(x.id)).flatMap((x) => x.books.filter((id) => !p.left.includes(id)));
+  return [...new Set([...ESSENTIALS, ...on])].filter((id) => book(id));
+}
+
+// The bytes still to download of these books: none for one the phone has or is getting
+export function bytesToGet(ids: string[], have: Record<string, unknown>, picked: Record<string, string> = {}): number {
+  return ids.filter((id) => !have[id]).reduce((sum, id) => sum + sizeOf(id, picked[id]), 0);
+}
+
+// What the downloads under way still need room for
+export function owed(items: Record<string, Item>): number {
+  return Object.entries(items)
+    .filter(([, it]) => it.status !== "ready" && it.status !== "failed")
+    .reduce((sum, [id, it]) => sum + (it.total ? it.total - it.received : sizeOf(id, it.edition)), 0);
+}
+
+// A pack's books that the plan takes, and how much they'd add
+export function packPart(pack: Pack, p: Plan, have: Record<string, unknown>) {
+  const books = pack.books.filter((id) => book(id) && !p.left.includes(id));
+  return { books, bytes: bytesToGet(books, have, p.picked) };
+}
+
+// A pack switched on, with all its books, or off
+export function switchPack(p: Plan, pack: Pack, on: boolean): Plan {
+  return {
+    ...p,
+    packs: on ? [...new Set([...p.packs, pack.id])] : p.packs.filter((x) => x !== pack.id),
+    left: p.left.filter((id) => !pack.books.includes(id)),
+  };
+}
+
+// One of a pack's books ticked or unticked: the first ticked in a pack that's off switches it on with that book alone,
+// and the last unticked switches it off
+export function tick(p: Plan, pack: Pack, id: string): Plan {
+  const on = p.packs.includes(pack.id);
+  const others = pack.books.filter((x) => x !== id);
+  if (!on) return { ...switchPack(p, pack, true), left: [...p.left.filter((x) => !pack.books.includes(x)), ...others] };
+  const left = p.left.includes(id) ? p.left.filter((x) => x !== id) : [...p.left, id];
+  if (pack.books.filter((x) => book(x)).every((x) => left.includes(x))) return switchPack(p, pack, false);
+  return { ...p, left };
+}
+
+export function ticked(p: Plan, pack: Pack, id: string): boolean {
+  return p.packs.includes(pack.id) && !p.left.includes(id);
 }

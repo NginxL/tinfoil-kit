@@ -1,5 +1,5 @@
-# The phone app's first run, on a fresh install: three slides, nothing asking for a permission, then Ask, where the app
-# opens, with the try-it card, and the try-it kit downloading and checked. CI runs this and the other parts
+# The phone app's first run, on a fresh install: three slides, nothing asking for a permission, then the download guide
+# over Ask, where the app opens, and the guide's essentials downloading and checked. CI runs this and the other parts
 # (config.yaml) on an iPhone simulator and an Android emulator with qa.py, which films them (tests/drive.py record): a
 # label is what the video's caption says from that step on. e2e/internet.py stands in for Kiwix, serving the test books
 # tests/make_zims.py makes, for Protomaps, serving a piece of the real world map around Huntsville, and for a kit at
@@ -37,44 +37,89 @@ appId: com.tinfoilkit.app
 - takeScreenshot: intro-3
 - tapOn:
     text: "Get started"
-    label: "Then Ask, where the app opens, with the try-it kit on a card"
+    label: "Then the download guide, over Ask: where you live first"
     waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
-    visible: "Start with the try-it kit"
+    visible:
+      id: "guide-skip-map"
     timeout: 15000
-- assertVisible: "Field medicine books, Military medicine, Post-disaster guides, Water treatment, Food .*"
+- assertVisible: "Where do you live?"
 - assertVisible: "Not now"
+- assertNotVisible: "Allow"
+- takeScreenshot: guide-place
+- tapOn:
+    id: "guide-skip-map"
+    label: "What to download: the essentials, each with why it matters, then packs to add if there's room"
+- extendedWaitUntil:
+    visible:
+      id: "guide-download"
+    timeout: 10000
+- assertVisible: "What to download"
+- assertVisible: "Everyone gets these"
+- assertVisible:
+    id: "guide-book-mdwiki_en_all_maxi"
+- takeScreenshot: guide-plan
+- tapOn:
+    id: "guide-book-zimgit-water_en"
+    label: "Each download has a page: what it is, why it matters, what's inside and what it answers"
+- extendedWaitUntil:
+    visible: "Why it matters"
+    timeout: 10000
+- takeScreenshot: guide-item
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "What to download"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "guide-pack-repair"
+    timeout: 30000
+- takeScreenshot: guide-packs
+- tapOn:
+    id: "guide-download"
+    label: "Download: the essentials download in the background, and each book is checked"
 # The question box, or where the phone's AI is ready, as the iPhone simulator's says it is, the notice before the first
 # question in its place
-- assertVisible:
-    id: "ask-question|ask-understood"
+- extendedWaitUntil:
+    visible:
+      id: "ask-question|ask-understood"
+    timeout: 15000
 - assertNotVisible: "Allow"
 - takeScreenshot: first-screen
-- tapOn:
-    id: "get-try-it"
-    label: "The try-it kit downloads, and each book is checked"
 - runFlow:
     file: steps/go.yaml
     env:
       TO: "reading"
-- assertVisible: "On this phone"
 # Every book downloads in the background, is checked and moves to On this phone
 - extendedWaitUntil:
     notVisible: "Downloading"
     timeout: 120000
-- assertNotVisible: "Nothing yet"
+- assertVisible: "On this phone"
+- assertNotVisible:
+    id: "ready-card"
+# In the guide's order, WikiMed first; the last, Knots, below the foot of a small screen
+- assertVisible:
+    id: "ready-mdwiki_en_all_maxi"
 - assertVisible:
     id: "ready-zimgit-medicine_en"
 - assertVisible:
     id: "ready-irp.fas.org_en_military-medicine"
 - assertVisible:
-    id: "ready-zimgit-post-disaster_en"
-- assertVisible:
     id: "ready-zimgit-water_en"
 - assertVisible:
     id: "ready-zimgit-food-preparation_en"
+- scrollUntilVisible:
+    element:
+      id: "ready-zimgit-knots_en"
+    timeout: 20000
 - assertVisible:
-    id: "ready-zimgit-knots_en"
+    id: "ready-zimgit-post-disaster_en"
+- scrollUntilVisible:
+    element:
+      id: "ready-mdwiki_en_all_maxi"
+    direction: UP
+    timeout: 20000
 - assertVisible: ".*Ready · .*"
 - assertVisible: "Reading"
 - assertVisible: "Menu"

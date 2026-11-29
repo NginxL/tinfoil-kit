@@ -27,13 +27,19 @@ appId: com.tinfoilkit.app
     env:
       TO: "Settings"
 - assertVisible: ".*200 MB free of .*"
+- runFlow: steps/downloads.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
       id: "get-medlineplus.gov_en_all"
+    timeout: 60000
 - tapOn:
     id: "get-medlineplus.gov_en_all"
     label: "A full phone: a new book says there's not enough free space"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
 - runFlow:
     file: steps/go.yaml
     env:

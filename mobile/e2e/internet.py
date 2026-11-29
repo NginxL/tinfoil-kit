@@ -57,7 +57,7 @@ MAP = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 
 CODE = "48217736"
 KEY = "tk_" + "a" * 43  # the key the kit gives a phone for its code
-KIT_BOOK = "downloads/library/ready.gov_en_all_2026-04.zim"  # a book the try-it kit doesn't have
+KIT_BOOK = "downloads/library/ready.gov_en_all_2026-04.zim"  # a book the guide's essentials don't have
 KIT_MAP = "downloads/maps/tiles/basemap.pmtiles"
 KIT_ASSETS = "downloads/maps/viewer/basemaps-assets/2026-11-01/basemaps-assets-main"
 REGIONS = Path(__file__).resolve().parents[2] / "site" / "regions.json"

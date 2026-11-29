@@ -45,7 +45,6 @@ export type RoadsDownload = {
 export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend"; card?: Card; sent?: number };
 export type State = {
   welcomed: boolean; // past the first slides
-  noTryIt?: boolean; // the try-it card put away with Not now
   understood?: boolean; // past the notice before Ask's first question: for when there's no other help, and can be wrong
   // The download guide: opens by itself once the first slides are done, then is put off till later, or done with
   guide?: "open" | "later" | "done";
@@ -108,9 +107,6 @@ export function createStore(storage: Storage) {
     },
     setGuide(guide: "later" | "done") {
       set({ ...state, guide });
-    },
-    skipTryIt() {
-      set({ ...state, noTryIt: true });
     },
     understand() {
       set({ ...state, understood: true });
@@ -222,10 +218,10 @@ export function createStore(storage: Storage) {
     forgetRoads() {
       set({ ...state, roads: undefined, roadsDownload: undefined });
     },
-    // The testing menu's: the first slides and the try-it card again, keeping what's on the phone, or all as a fresh
+    // The testing menu's: the first slides and the download guide again, keeping what's on the phone, or all as a fresh
     // install has it
     startOver(keep: boolean) {
-      set(keep ? { ...state, welcomed: false, noTryIt: undefined, guide: undefined } : initial);
+      set(keep ? { ...state, welcomed: false, guide: undefined } : initial);
     },
   };
 }

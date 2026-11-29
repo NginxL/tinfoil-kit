@@ -240,7 +240,7 @@ export function Testing() {
         <Row
           testID="first-screen"
           title="Show the intro"
-          detail="The first slides, and the try-it card if there are no books. Keeps the books and map."
+          detail="The first slides, then the download guide. Keeps the books and map."
           onPress={() => sure("Show the intro", "Books and the map stay.", "Show it", () => store.startOver(true))}
         />
         <Row

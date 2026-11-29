@@ -26,8 +26,8 @@ import { column, COLUMN, mono, page, space, usePaper, useStill } from "@/theme";
 
 // The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
 // while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
-// orange to ink as the finger moves, so the swipe is what turns the internet off. Then Ask, where a card offers
-// the try-it kit. AGAIN: the same slides from Ask's ? button, which Done or the close button leave.
+// orange to ink as the finger moves, so the swipe is what turns the internet off. Then the download guide, over Ask.
+// AGAIN: the same slides from Ask's ? button, which Done or the close button leave.
 const SLIDES = [
   {
     kicker: "When the internet goes down",
