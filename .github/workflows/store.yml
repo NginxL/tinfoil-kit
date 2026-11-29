@@ -21,7 +21,7 @@ on:
         default: ""
       emulator:
         description: How the Android emulator draws (its -gpu and -feature options)
-        default: -gpu swiftshader_indirect
+        default: -gpu swangle_indirect -feature -Vulkan
 permissions:
   contents: read
 env:
@@ -195,7 +195,8 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$tools/sdkmanager" --install platform-tools emulator "$img" > /dev/null
           echo no | "$tools/avdmanager" create avd -n store -k "$img" --device pixel_7
-          # On swiftshader_indirect MapLibre draws no symbols: no place names, icons or location dot
+          # On SwiftShader's GL (swiftshader_indirect) MapLibre draws no place names, icons or location dot. ANGLE's
+          # (swangle_indirect) draws them, and the app starts on it only when the emulator gives it no Vulkan.
           "$ANDROID_HOME/emulator/emulator" -avd store -no-window -no-audio -no-boot-anim -no-snapshot \
             $DRAWING > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
@@ -237,8 +238,8 @@ jobs:
           demo clock -e hhmm 0941
           demo battery -e level 100 -e plugged false
           demo network -e wifi show -e level 4 -e fully true
-          # No mobile network: "datatype none" still showed 3G
-          demo network -e mobile hide
+          # A data type it knows: it shows 3G for one it doesn't, and a second Wi-Fi icon for no mobile network
+          demo network -e mobile show -e datatype lte -e level 4 -e fully true
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
