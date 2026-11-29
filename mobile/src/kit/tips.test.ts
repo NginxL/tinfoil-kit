@@ -1,6 +1,7 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
 
 import site from "../../../site/public/phone.json";
+import { PRODUCTS } from "../../store/products";
 import { fake } from "./qa";
 import { store } from "./store";
 import {
@@ -9,6 +10,7 @@ import {
   give,
   jar,
   parse,
+  pretendPrice,
   prices,
   readSettings,
   share,
@@ -165,4 +167,13 @@ test("the yearly tip given is the store's, and the pretend store's is the one it
   expect(await yearlyTip()).toEqual({ id: "yearly.a.4", renews: true });
   expect(await give("tip.a.7")).toBe("done"); // a tip given once leaves it as it was
   expect(await yearlyTip()).toEqual({ id: "yearly.a.4", renews: true });
+});
+
+test("the store setup script makes every product the app sells, at the price the pretend store shows", () => {
+  const sold = (["a", "b"] as const).flatMap((v) => {
+    const j = jar({ welcomed: true, cellular: false, items: {} }, { tipVersion: v });
+    return [...j.ids, ...j.yearly, j.backer];
+  });
+  expect(PRODUCTS.map((p) => p.id)).toEqual(sold);
+  for (const p of PRODUCTS) expect(`${p.id} ${pretendPrice(p.id)}`).toBe(`${p.id} $${p.usd.toFixed(2)}`);
 });
