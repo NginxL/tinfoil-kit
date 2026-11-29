@@ -1277,6 +1277,34 @@ pre.code {
   padding: 24px 28px;
   font: 15px/1.7 var(--mono);
 }
+/* Privacy: a page of plain reading */
+.legal {
+  gap: 14px;
+}
+.legal > *,
+.legal .lede {
+  max-width: 720px;
+}
+.legal h2 {
+  margin-top: 22px;
+  font-size: 26px;
+}
+.legal h3 {
+  margin-top: 8px;
+  font-size: 19px;
+}
+.legal p,
+.legal li {
+  font-size: 17px;
+  line-height: 1.6;
+}
+.legal ul {
+  margin: 0;
+  padding-left: 22px;
+}
+.legal li + li {
+  margin-top: 6px;
+}
 .doc b {
   font-weight: 600;
 }
