@@ -226,6 +226,11 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "card-idea"
 - inputText: "A lighthouse in a storm"
+# Under the keyboard on Android, where a tap can't find it: into view first
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "card-message"
 - tapOn:
     id: "card-message"
 - inputText: "Stay ready, stay kind."
