@@ -16,6 +16,7 @@ export type Fakes = {
   tips?: "work" | "fail"; // a pretend store, whose tips go through, or fail
   tipCard?: boolean; // the Library's tip card, on or off, whatever the website says
   tipVersion?: "a" | "b"; // a test's version, whichever this phone is in
+  locked?: boolean; // a kit at home takes no access code, as after 100 wrong ones; phones it let in still copy
 };
 
 export const FULL = 2e8; // the room a full phone has left, in bytes

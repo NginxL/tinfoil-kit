@@ -4,6 +4,7 @@ import { catalog } from "./catalog";
 import {
   cleanCode,
   fileUrl,
+  joinKit,
   KitError,
   kitMapFrom,
   kitPlaces,
@@ -15,6 +16,7 @@ import {
   type KitPart,
 } from "./home";
 import { place } from "./places";
+import { fake } from "./qa";
 
 const kit = { name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" };
 let mockNetwork = "WIFI";
@@ -75,6 +77,50 @@ test("what the kit has, asked with its code, and what to do when that fails", as
   const said = (get: typeof fetch) => listKit(phone, get).catch((e: KitError) => e.message);
   expect(await said(answer(401, { error: "this needs the phone's code" }))).toMatch(/on the other phone/);
   expect(await said(offline)).toMatch(/Share with a phone/);
+});
+
+test("the kit gives the phone a key of its own for its code, which the phone sends from then on", async () => {
+  const key = "tk_" + "k".repeat(43);
+  const asked: [string, RequestInit | undefined][] = [];
+  const get = (async (url: string, init?: RequestInit) => {
+    asked.push([url, init]);
+    return new Response(JSON.stringify(url.endsWith("/_kit/join") ? { key } : { name: "Kitchen Mac", books: [] }), {
+      status: 200,
+    });
+  }) as unknown as typeof fetch;
+  expect(await joinKit(kit, get)).toBe(key);
+  expect(asked[0][0]).toBe("http://192.168.1.20:8000/_kit/join");
+  expect(asked[0][1]?.method).toBe("POST");
+  expect(JSON.parse(String(asked[0][1]?.body))).toEqual({ code: "48217736", name: "Tinfoil Kit on iPhone" });
+  // the code as a Bearer token too: a kit from before keys lets it through, and answers that there's no such page
+  expect(asked[0][1]?.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer 48217736" });
+  await listKit({ ...kit, key }, get);
+  expect(asked[1][1]?.headers).toEqual({ Authorization: `Bearer ${key}` });
+
+  expect(await joinKit(kit, answer(404, { error: "Nothing here." }))).toBeUndefined(); // a kit from before keys
+  expect(await joinKit(kit, answer(200, { key: "not one" }))).toBeUndefined();
+  const problem = (p: Promise<unknown>): Promise<string[]> =>
+    p.then(
+      () => [],
+      (e: KitError) => [e.problem, e.message],
+    );
+  expect((await problem(joinKit(kit, answer(401, { error: "That code didn't work." }))))[0]).toBe("code");
+  expect(await problem(joinKit(kit, answer(429, { error: "Too many tries." })))).toEqual([
+    "tries",
+    "Too many tries. Wait a few minutes, then try again.",
+  ]);
+  // after 100 wrong codes in a row the kit takes none until its computer lets new devices in; keys still work
+  const [locked, said] = await problem(joinKit(kit, answer(429, { error: "The kit stopped…", locked: true })));
+  expect(locked).toBe("locked");
+  expect(said).toMatch(/Let new devices in/);
+  // signed out with Remove, or by a new code: the code again
+  expect((await problem(listKit({ ...kit, key }, answer(401))))[1]).toMatch(/signed this phone out/);
+
+  fake({ locked: true }); // the testing menu's kit that takes no codes
+  expect((await problem(joinKit(kit, get)))[0]).toBe("locked");
+  expect((await problem(listKit(kit, get)))[0]).toBe("locked");
+  expect(await listKit({ ...kit, key }, get)).toEqual({ name: "Kitchen Mac", books: [] });
+  fake({ locked: false });
 });
 
 test("a kit's book is the phone's own, in whichever edition the kit has", () => {

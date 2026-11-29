@@ -20,6 +20,7 @@ import { catalog } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import {
   cleanCode,
+  joinKit,
   KitError,
   kitMapFrom,
   kitPlaces,
@@ -87,9 +88,17 @@ function Connect() {
     setBusy(true);
     setProblem(undefined);
     try {
-      const listing = await listKit({ address: where, code: theCode, phone: picked?.phone });
+      const kit = { address: where, code: theCode, phone: picked?.phone };
+      const key = picked?.phone ? undefined : await joinKit(kit);
+      const listing = await listKit({ ...kit, key });
       const name = picked?.name ?? listing.name;
-      store.setHome({ name, address: where, code: theCode, ...(listing.phone && { phone: true }) });
+      store.setHome({
+        name,
+        address: where,
+        code: theCode,
+        ...(key && { key }),
+        ...(listing.phone && { phone: true }),
+      });
     } catch (e) {
       setProblem(why(e));
     } finally {
@@ -202,8 +211,14 @@ function Copy({ kit }: { kit: HomeKit }) {
 
   useEffect(() => {
     let gone = false;
-    listKit(kit)
-      .then((l) => gone || setListing(l))
+    // A kit let in before kits gave each phone a key: ask for one now, so its code stops crossing the Wi-Fi. Keeping it
+    // changes kit, and this looks again.
+    const key = kit.key || kit.phone ? Promise.resolve(undefined) : joinKit(kit).catch(() => undefined);
+    key
+      .then((key) => {
+        if (key) return gone || store.setHome({ ...kit, key });
+        return listKit(kit).then((l) => gone || setListing(l));
+      })
       .catch((e: Error) => gone || setProblem(e));
     return () => {
       gone = true;

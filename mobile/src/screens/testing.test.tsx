@@ -38,7 +38,7 @@ const [one, two] = catalog;
 
 afterEach(async () => {
   mockRemoved.length = mockEmptied.length = 0;
-  fake({ ai: undefined, full: false, failing: false });
+  fake({ ai: undefined, full: false, failing: false, locked: false });
   await act(async () => store.startOver(false));
   jest.restoreAllMocks();
 });
@@ -70,13 +70,15 @@ test("it says what the build is, and pretends what the menu says", async () => {
   expect(faked().ai).toBe("failing");
   await act(async () => fireEvent(screen.getByTestId("fake-full"), "valueChange", true));
   expect(faked().full).toBe(true);
+  await act(async () => fireEvent(screen.getByTestId("fake-locked"), "valueChange", true));
+  expect(faked().locked).toBe(true);
   await user.press(screen.getByText("As it is"));
   expect(faked().ai).toBeUndefined();
 });
 
-test("what the app keeps leaves out the codes that let a phone in, as bug reports are public", async () => {
+test("what the app keeps leaves out the codes and keys that let a phone in, as bug reports are public", async () => {
   await act(async () => {
-    store.setHome({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" });
+    store.setHome({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736", key: "tk_secretkey" });
     store.setShareCode("90517342");
   });
   const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
@@ -84,8 +86,8 @@ test("what the app keeps leaves out the codes that let a phone in, as bug report
   await userEvent.setup().press(screen.getByText("Send it"));
   const sent = (share.mock.calls[0][0] as { message: string }).message;
   expect(sent).toContain("Kitchen Mac");
-  expect(sent).not.toMatch(/48217736|90517342/);
-  expect(screen.queryByText(/48217736|90517342/)).toBeNull();
+  expect(sent).not.toMatch(/48217736|90517342|tk_secretkey/);
+  expect(screen.queryByText(/48217736|90517342|tk_secretkey/)).toBeNull();
 });
 
 test("reset everything, once you say so, leaves the phone as a fresh install has it", async () => {

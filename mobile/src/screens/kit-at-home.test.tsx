@@ -42,13 +42,22 @@ const listing = {
 const asked: { url: string; auth?: string }[] = [];
 // another phone shared like a kit: the same listing, from a phone
 const phoneListing = { ...listing, name: "Pixel 9", phone: true };
+const KEY = "tk_" + "k".repeat(43); // the kit's key for this phone
 global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
   const auth = (init?.headers as Record<string, string>)?.Authorization;
   asked.push({ url, auth });
   const phone = url.startsWith("http://192.168.1.31:8000/");
-  return auth === "Bearer 48217736"
+  const older = url.startsWith("http://192.168.1.40:8000/"); // a kit from before keys
+  const no = new Response(JSON.stringify({ error: "this needs the kit's access code" }), { status: 401 });
+  if (url.endsWith("/_kit/join")) {
+    if (older) return new Response("Not found", { status: auth === "Bearer 48217736" ? 404 : 401 });
+    return JSON.parse(String(init?.body)).code === "48217736"
+      ? new Response(JSON.stringify({ key: KEY }), { status: 200 })
+      : no;
+  }
+  return auth === "Bearer 48217736" || (auth === `Bearer ${KEY}` && !phone && !older)
     ? new Response(JSON.stringify(phone ? phoneListing : listing), { status: 200 })
-    : new Response(JSON.stringify({ error: "this needs the kit's access code" }), { status: 401 });
+    : no;
 }) as unknown as typeof fetch;
 
 afterEach(() =>
@@ -71,8 +80,9 @@ test("a kit found on the Wi-Fi lets the phone in with its code, then its books c
   await user.type(screen.getByTestId("kit-code"), "4821 7736");
   await user.press(screen.getByTestId("kit-connect"));
   expect(await screen.findByText("Its books")).toBeOnTheScreen();
-  expect(store.get().home).toEqual({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" });
-  expect(asked.at(-1)).toEqual({ url: "http://192.168.1.20:8000/data/files", auth: "Bearer 48217736" });
+  // the code crossed the Wi-Fi once, for a key of the phone's own, which it sends from then on
+  expect(store.get().home).toEqual({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736", key: KEY });
+  expect(asked.at(-1)).toEqual({ url: "http://192.168.1.20:8000/data/files", auth: `Bearer ${KEY}` });
   expect(screen.queryByText("Someone's own")).toBeNull(); // a book this app can't open
 
   await user.press(screen.getByTestId(`copy-get-${book.id}`));
@@ -101,7 +111,20 @@ test("a kit typed in: its address, or the link from Share with family, which has
   await user.type(screen.getByTestId("kit-address"), "http://192.168.1.31:8001/?code=48217736");
   await user.press(screen.getByTestId("kit-connect"));
   expect(await screen.findByText("Its books")).toBeOnTheScreen();
-  expect(store.get().home).toEqual({ name: "Kitchen Mac", address: "192.168.1.31:8001", code: "48217736" });
+  expect(store.get().home).toEqual({ name: "Kitchen Mac", address: "192.168.1.31:8001", code: "48217736", key: KEY });
+});
+
+test("a kit let in before kits gave keys gets one; a kit from before keys keeps taking the code", async () => {
+  await act(async () => store.setHome({ name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" }));
+  await render(<KitAtHome />);
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home?.key).toBe(KEY);
+  expect(asked.at(-1)).toEqual({ url: "http://192.168.1.20:8000/data/files", auth: `Bearer ${KEY}` });
+
+  await act(async () => store.setHome({ name: "Old Mac", address: "192.168.1.40:8000", code: "48217736" }));
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home).toEqual({ name: "Old Mac", address: "192.168.1.40:8000", code: "48217736" });
+  expect(asked.at(-1)).toEqual({ url: "http://192.168.1.40:8000/data/files", auth: "Bearer 48217736" });
 });
 
 test("a phone sharing on the Wi-Fi: its code is on its screen, and it has no page to open", async () => {

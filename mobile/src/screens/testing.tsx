@@ -82,7 +82,8 @@ export function Testing() {
   const fakes = useFakes();
   const jar = useJar();
   // Bug reports are public: the codes that let a phone in stay out of what Send it shares
-  const hidden = { home: kit.home && { ...kit.home, code: "(hidden)" }, shareCode: kit.shareCode && "(hidden)" };
+  const home = kit.home && { ...kit.home, code: "(hidden)", ...(kit.home.key && { key: "(hidden)" }) };
+  const hidden = { home, shareCode: kit.shareCode && "(hidden)" };
   const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">
@@ -189,6 +190,18 @@ export function Testing() {
             />
           }
         />
+        <Row
+          title="A kit takes no codes"
+          detail="As after 100 wrong ones. A phone it let in still copies."
+          right={
+            <Switch
+              testID="fake-locked"
+              value={!!fakes.locked}
+              onValueChange={(locked) => fake({ locked })}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
       </Group>
       <Group label="Start over">
         <Row
@@ -211,7 +224,7 @@ export function Testing() {
           title="Forget the kit or phone"
           detail={kit.home ? kit.home.name : "None found yet"}
           onPress={() =>
-            sure("Forget the kit or phone", "Its address and code are forgotten.", "Forget", () =>
+            sure("Forget the kit or phone", "Its address, code and key are forgotten.", "Forget", () =>
               store.setHome(undefined),
             )
           }

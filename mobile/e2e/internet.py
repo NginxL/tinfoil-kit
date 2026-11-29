@@ -7,9 +7,10 @@ medical one for medical books); otherwise a small file.
 Protomaps: given a folder from src/kit/protomaps.test.ts (E2E_MAP), its piece of the world map, answering range
 requests as build.protomaps.com does, and the kit page's fonts and icons.
 
-A kit at home, shared with the access code 48217736: its list of what a phone can copy (/data/files), one book and
-the book itself, and, given the piece of the world map, a map of Alabama from the next day's world map, with the
-fonts and icons, as the kit's gate and notes server answer. The app reaches it when the address is typed in.
+A kit at home, shared with the access code 48217736, which gives a phone that sends it a key of its own
+(/_kit/join): its list of what a phone can copy (/data/files), one book and the book itself, and, given the piece of
+the world map, a map of Alabama from the next day's world map, with the fonts and icons, as the kit's gate and notes
+server answer. The app reaches it when the address is typed in.
 
 python3 mobile/e2e/internet.py [PORT [BOOKS [MAP]]], and build the app with
 EXPO_PUBLIC_KIWIX_CATALOG=http://localhost:PORT/catalog/v2/entries
@@ -33,6 +34,7 @@ MAP = Path(sys.argv[3]) if len(sys.argv) > 3 else None
 
 
 CODE = "48217736"
+KEY = "tk_" + "a" * 43  # the key the kit gives a phone for its code
 KIT_BOOK = "downloads/library/ready.gov_en_all_2026-04.zim"  # a book the try-it kit doesn't have
 KIT_MAP = "downloads/maps/tiles/basemap.pmtiles"
 KIT_ASSETS = "downloads/maps/viewer/basemaps-assets/2026-11-01/basemaps-assets-main"
@@ -135,8 +137,20 @@ class Internet(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if urlparse(self.path).path != "/_kit/join":
+            return self.send_error(404)
+        try:
+            code = json.loads(body).get("code")
+        except ValueError:
+            code = None
+        if code != CODE:
+            return self.send(b'{"error": "That code didn\'t work. Check it and try again."}', "application/json", 401)
+        return self.send(json.dumps({"key": KEY}).encode(), "application/json")
+
     def kit(self, path: str):
-        if self.headers.get("Authorization") != f"Bearer {CODE}":
+        if self.headers.get("Authorization") not in (f"Bearer {CODE}", f"Bearer {KEY}"):
             return self.send(b'{"error": "this needs the kit\'s access code"}', "application/json", 401)
         book = content("survival")
         path = unquote(path)
