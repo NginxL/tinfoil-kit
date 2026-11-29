@@ -237,8 +237,8 @@ jobs:
           demo enter
           demo clock -e hhmm 0941
           demo battery -e level 100 -e plugged false
-          demo network -e wifi show -e level 4 -e fully true
-          # A data type it knows: it shows 3G for one it doesn't, and a second Wi-Fi icon for no mobile network
+          # No Wi-Fi icon, which Android 15 drew twice, and LTE, a data type it knows: it shows 3G for one it doesn't
+          demo network -e wifi hide
           demo network -e mobile show -e datatype lte -e level 4 -e fully true
           demo notifications -e visible false
       - name: Install Maestro
