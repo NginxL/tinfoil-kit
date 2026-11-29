@@ -107,7 +107,11 @@ function TipCard() {
       title="Tinfoil Kit is free"
       text="No ads and no accounts. If it's helped you, a tip keeps it going."
     >
-      <Button testID="leave-a-tip" title="Leave a tip" onPress={() => router.push("/support")} />
+      <Button
+        testID="leave-a-tip"
+        title="Leave a tip"
+        onPress={() => router.push({ pathname: "/support", params: { from: "library" } })}
+      />
       <Button testID="no-tip" plain title="Not now" onPress={() => store.skipTipCard()} />
     </Prep>
   );

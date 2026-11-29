@@ -195,6 +195,7 @@ export function Testing() {
           onPress={() => sure("Remove every book", "Their files are deleted from this phone.", "Remove", removeBooks)}
         />
         <Row
+          testID="remove-map"
           title="Remove the map"
           detail="And stops its download"
           onPress={() => sure("Remove the map", "The map's files are deleted from this phone.", "Remove", removeMap)}
@@ -209,6 +210,7 @@ export function Testing() {
           }
         />
         <Row
+          testID="clear-caches"
           title="Clear the caches"
           detail="Files opened from books, and other leftovers"
           onPress={() => sure("Clear the caches", "Books, the map and settings stay.", "Clear", clearCaches)}

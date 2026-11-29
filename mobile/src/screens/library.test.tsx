@@ -175,7 +175,7 @@ test("when the website's switch says so, a tip card ends the Library once a book
   });
   expect(screen.getByText("Tinfoil Kit is free")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Leave a tip" }));
-  expect(router.push).toHaveBeenCalledWith("/support");
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/support", params: { from: "library" } });
 
   await act(async () => fake({ offline: true }));
   expect(screen.queryByTestId("tip-card")).toBeNull(); // a tip needs the internet

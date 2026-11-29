@@ -198,6 +198,8 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
         options={{
           title: page?.title || name,
           headerBackTitle: back,
+          // A header with no color of its own floats over the screen on iOS 26, and the search would open under it
+          headerStyle: { backgroundColor: c.plain },
           headerRight: () => (
             <Tool icon="search" label={`Search ${name}`} testID="search-book" onPress={() => setSearching(true)} />
           ),

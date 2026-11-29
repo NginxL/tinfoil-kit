@@ -12,7 +12,7 @@ appId: com.tinfoilkit.app
 # Scrolled down, past the commit, which changes with each run
 - scrollUntilVisible:
     element:
-      text: "Clear the caches"
+      id: "clear-caches"
     timeout: 20000
 - takeScreenshot: testing
 # Off the bars: iOS's are see-through, and Maestro counts a row under one as on screen, where a tap lands on the bar
@@ -30,11 +30,12 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ready-zimgit-medicine_en"
 - runFlow: steps/settings.yaml
+# The end of Settings, past every book: the iPhone took 38 s to reach Support Tinfoil Kit, above it
 - scrollUntilVisible:
     centerElement: true
     element:
       id: "wipe-all"
-    timeout: 20000
+    timeout: 90000
 - tapOn:
     id: "wipe-all"
     label: "Wipe all data, in Settings: as a fresh install"

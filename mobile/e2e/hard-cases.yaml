@@ -14,12 +14,13 @@ appId: com.tinfoilkit.app
       id: "fake-full"
 - tapOn:
     id: "fake-full"
-# The map off the phone, for a new one to need the room
+# The map off the phone, for a new one to need the room. Rows by their ids: on iOS a row's words are one label
 - scrollUntilVisible:
     centerElement: true
     element:
-      text: "Remove the map"
-- tapOn: "Remove the map"
+      id: "remove-map"
+- tapOn:
+    id: "remove-map"
 - tapOn: "Remove"
 - runFlow:
     file: steps/back.yaml
