@@ -110,6 +110,11 @@ public class KitFilesModule: Module {
       KitRequest.send(o, promise: promise)
     }
 
+    // The camera, for a kit's QR code: see ScannerView.swift
+    AsyncFunction("cameraAccess") { (promise: Promise) in
+      ScannerView.access { promise.resolve($0) }
+    }
+
     // This phone shared like a kit at home, for another phone to copy from: see Home.swift
     AsyncFunction("startSharing") { (o: ShareOptions, promise: Promise) in
       Sharing.shared.start(o, promise: promise)
@@ -198,6 +203,10 @@ public class KitFilesModule: Module {
         (view: BookView, id: Int, status: Int, mime: String, path: String, offset: Double, length: Double) in
         view.files.respondFile(id, status: status, mime: mime, path: path, offset: UInt64(offset), length: Int(length))
       }.runOnQueue(.main)
+    }
+
+    View(ScannerView.self) {
+      Events("onScan")
     }
   }
 }

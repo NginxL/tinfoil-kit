@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 
 import { catalog } from "@/kit/catalog";
 import { place } from "@/kit/places";
@@ -14,8 +14,12 @@ const mockKits = [
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
 // Kits that speak TLS: their own key and their listing, by address. The rest are from before TLS.
 const mockTls = new Map<string, { pin: string; key: string }>();
+const mockCamera = { allowed: true };
 jest.mock("../../modules/kit-files", () => ({
   findKits: async () => mockKits,
+  // the camera's view: a test hands it what it "reads", as a scan event
+  scannerView: () => jest.requireActual<typeof import("react-native")>("react-native").View,
+  cameraAccess: async () => mockCamera.allowed,
   kitRequest: async (o: { url: string; pin?: string; body?: string }) => {
     const kit = mockTls.get(new URL(o.url).host);
     if (!kit) throw Object.assign(new Error("not TLS"), { code: "ERR_TLS" });
@@ -175,6 +179,44 @@ test("a kit that speaks TLS: its own key is kept on the first visit, or comes fr
   expect(await screen.findByText("Its books")).toBeOnTheScreen();
   expect(store.get().home).toEqual({ ...home, pin: "q".repeat(43) });
   mockTls.clear();
+});
+
+test("a kit's QR code: its link has the code and the kit's own key, so the phone connects at once", async () => {
+  const PIN = "p".repeat(43);
+  mockTls.set("192.168.1.50:8000", { pin: PIN, key: KEY });
+  const user = userEvent.setup();
+  await render(<KitAtHome />);
+  await user.press(await screen.findByTestId("kit-scan"));
+  const camera = await screen.findByTestId("kit-scanner");
+  // another QR code, a Wi-Fi network's: a word on which one to scan
+  await act(async () => fireEvent(camera, "scan", { nativeEvent: { data: "WIFI:S:Home;T:WPA;P:secret;;" } }));
+  expect(screen.getByText(/That's not a kit's QR code/)).toBeOnTheScreen();
+  expect(store.get().home).toBeUndefined();
+
+  const link = `http://192.168.1.50:8000/?code=48217736&pin=${PIN}`;
+  await act(async () => fireEvent(camera, "scan", { nativeEvent: { data: link } }));
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home).toEqual({
+    name: "Garage Mac",
+    address: "192.168.1.50:8000",
+    code: "48217736",
+    key: KEY,
+    pin: PIN,
+  });
+  mockTls.clear();
+});
+
+test("the camera not allowed: Settings, or the address typed", async () => {
+  mockCamera.allowed = false;
+  const user = userEvent.setup();
+  await render(<KitAtHome />);
+  await user.press(await screen.findByTestId("kit-scan"));
+  expect(await screen.findByText(/may not use the camera/)).toBeOnTheScreen();
+  expect(screen.getByTestId("kit-settings")).toBeOnTheScreen();
+  expect(screen.queryByTestId("kit-scanner")).toBeNull();
+  await user.press(screen.getByTestId("kit-type"));
+  expect(screen.queryByText(/may not use the camera/)).toBeNull();
+  mockCamera.allowed = true;
 });
 
 test("a phone sharing on the Wi-Fi: its code is on its screen, and it has no page to open", async () => {

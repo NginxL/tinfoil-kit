@@ -1,8 +1,10 @@
 package expo.modules.kitfiles
 
+import android.Manifest
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -123,6 +125,15 @@ class KitFilesModule : Module() {
       }
     }
 
+    // The camera, for a kit's QR code: see ScannerView.kt. The first time, Android asks the person
+    AsyncFunction("cameraAccess") { promise: Promise ->
+      val permissions = appContext.permissions ?: return@AsyncFunction promise.resolve(false)
+      permissions.askForPermissions(
+        { result -> promise.resolve(result[Manifest.permission.CAMERA]?.status == PermissionsStatus.GRANTED) },
+        Manifest.permission.CAMERA,
+      )
+    }
+
     // This phone shared like a kit at home, for another phone to copy from: see Home.kt
     AsyncFunction("startSharing") { o: ShareOptions ->
       Sharing.start(appContext.reactContext ?: throw IllegalStateException("The app isn't running"), o)
@@ -205,6 +216,10 @@ class KitFilesModule : Module() {
       OnViewDestroys { view: BookView ->
         view.destroy()
       }
+    }
+
+    View(ScannerView::class) {
+      Events("onScan")
     }
   }
 }

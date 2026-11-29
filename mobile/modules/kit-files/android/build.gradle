@@ -23,4 +23,16 @@ dependencies {
   implementation 'com.android.billingclient:billing:9.1.0'
   // zstd's decoder, for the books' clusters: see Clusters in Books.kt. Its later builds need compileSdk 37
   implementation 'com.github.luben:zstd-jni:1.5.7-4@aar'
+  // The camera, for a kit's QR code, which ZXing reads: see ScannerView.kt
+  def camerax = '1.6.0'
+  implementation "androidx.camera:camera-camera2:$camerax"
+  implementation "androidx.camera:camera-lifecycle:$camerax"
+  implementation "androidx.camera:camera-view:$camerax"
+  implementation 'com.google.zxing:core:3.5.4'
+}
+
+// CameraX needs ListenableFuture to build, and React Native's Guava swaps in an empty stand-in for it: build against the
+// real one. The app itself gets Guava's, the same class.
+configurations.configureEach {
+  resolutionStrategy.force 'com.google.guava:listenablefuture:1.0'
 }

@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 
-import { findKits, type FoundKit } from "../../modules/kit-files";
+import { cameraAccess, findKits, scannerView, type FoundKit } from "../../modules/kit-files";
 import { Button } from "@/components/button";
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
@@ -37,10 +37,13 @@ import { store, useKit } from "@/kit/store";
 import { space, useColors } from "@/theme";
 
 const LOOK = 4; // seconds to look for kits on the Wi-Fi
+const Scanner = scannerView(); // the camera, where this build has it
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
 const why = (e: unknown) => (e instanceof KitError ? e.message : "Something went wrong. Try again.");
+
+const WHERE = "It's on the kit's computer, under More, then Share with family.";
 
 // The day of the world map a map was cut from (20261120), from its file's name
 const dayOf = (file?: string) => /-(\d{8})\.pmtiles$/.exec(file ?? "")?.[1];
@@ -57,10 +60,12 @@ export function KitAtHome() {
   );
 }
 
-// Finds the kits and phones sharing on this Wi-Fi, or takes a typed address, then asks for the code
+// Finds the kits and phones sharing on this Wi-Fi, or takes a typed address, then asks for the code. Or reads a kit's
+// QR code, whose link has the code and the kit's own key: the one way in that nothing on the Wi-Fi can pose as.
 function Connect() {
   const c = useColors();
   const [found, setFound] = useState<FoundKit[]>();
+  const [scanning, setScanning] = useState<"on" | "no">(); // "no": the camera isn't allowed
   const [typing, setTyping] = useState(false);
   const [address, setAddress] = useState("");
   const [picked, setPicked] = useState<FoundKit>();
@@ -82,19 +87,20 @@ function Connect() {
   const where = picked ? `${picked.host}:${picked.port}` : typed?.address;
   const theCode = cleanCode(code) || typed?.code || "";
 
-  async function connect() {
-    if (!where || busy) return;
+  // Lets the phone in with the code, keeps the kit's key, and asks what it has
+  async function join(address: string, theCode: string, given?: string, kitFound?: FoundKit) {
+    if (busy) return;
     if (theCode.length !== 8) return setProblem("The access code is 8 digits.");
     setBusy(true);
     setProblem(undefined);
     try {
-      const kit = { address: where, code: theCode, phone: picked?.phone, ...(typed?.pin && { pin: typed.pin }) };
-      const joined = picked?.phone ? {} : await joinKit(kit);
+      const kit = { address, code: theCode, phone: kitFound?.phone, ...(given && { pin: given }) };
+      const joined = kitFound?.phone ? {} : await joinKit(kit);
       const pin = kit.pin ?? joined.pin; // the kit's own key, from its QR code's link or this first visit
       const { listing } = await listKit({ ...kit, ...joined, ...(pin && { pin }) });
       store.setHome({
-        name: picked?.name ?? listing.name,
-        address: where,
+        name: kitFound?.name ?? listing.name,
+        address,
         code: theCode,
         ...(joined.key && { key: joined.key }),
         ...(pin && { pin }),
@@ -105,6 +111,26 @@ function Connect() {
     } finally {
       setBusy(false);
     }
+  }
+
+  const connect = () => void (where && join(where, theCode, typed?.pin, picked));
+
+  async function scan() {
+    setPicked(undefined);
+    setTyping(false);
+    setProblem(undefined);
+    setScanning((await cameraAccess()) ? "on" : "no");
+  }
+
+  // A code the camera read: a kit's link goes in as if pasted, and connects
+  function scanned(text: string) {
+    const kit = readAddress(text);
+    if (!kit?.code) return setProblem(`That's not a kit's QR code. ${WHERE}`);
+    setScanning(undefined);
+    setTyping(true);
+    setAddress(text);
+    setCode("");
+    void join(kit.address, kit.code, kit.pin);
   }
 
   return (
@@ -130,10 +156,14 @@ function Connect() {
             onPress={() => {
               setPicked(k);
               setTyping(false);
+              setScanning(undefined);
               setProblem(undefined);
             }}
           />
         ))}
+        {Scanner ? (
+          <Row testID="kit-scan" icon="scan" title="Scan its QR code" accent={!!scanning} onPress={scan} />
+        ) : null}
         <Row
           testID="kit-type"
           icon="wifi"
@@ -142,15 +172,23 @@ function Connect() {
           onPress={() => {
             setTyping(true);
             setPicked(undefined);
+            setScanning(undefined);
             setProblem(undefined);
           }}
         />
       </Group>
+      {scanning === "on" && Scanner ? (
+        <Group label="QR code" footer={problem ?? `Hold this phone up to the kit's QR code. ${WHERE}`}>
+          <Scanner testID="kit-scanner" style={styles.camera} onScan={(e) => scanned(e.nativeEvent.data)} />
+        </Group>
+      ) : null}
+      {scanning === "no" ? (
+        <Group footer="Tinfoil Kit may not use the camera. Allow it in Settings, or type the address.">
+          <Row title="Open Settings" testID="kit-settings" onPress={() => void Linking.openSettings()} />
+        </Group>
+      ) : null}
       {typing ? (
-        <Group
-          label="Address"
-          footer="It's on the kit's computer, under More, then Share with family. Or paste the link from there."
-        >
+        <Group label="Address" footer={`${WHERE} Or paste the link from there.`}>
           <TextInput
             testID="kit-address"
             value={address}
@@ -372,5 +410,6 @@ const styles = StyleSheet.create({
   input: { fontSize: 17, padding: space.l, paddingVertical: space.m },
   code: { fontSize: 22, letterSpacing: 4, fontVariant: ["tabular-nums"] },
   buttons: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl },
+  camera: { height: 300 },
   address: { textAlign: "center", fontSize: 13, marginBottom: space.xl },
 });

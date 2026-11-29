@@ -2,7 +2,7 @@
 # Type-checks the phone app's native Android code (modules/*/android) in about a minute, without an Android build: a
 # few lines below stand in for the Expo types the code uses, for Google's ML Kit and Play Billing as their references
 # describe them, which cloud machines can't download, and for the one class of zstd-jni the code uses. It only compiles, and leaves the
-# files in Expo's module and view DSL (KitFilesModule.kt, BookView.kt) to CI's build. Needs a JDK, and Gradle or the
+# files in Expo's module and view DSL (KitFilesModule.kt, BookView.kt, ScannerView.kt) to CI's build. Needs a JDK, and Gradle or the
 # app's packages (React Native's Gradle downloads itself). The first run downloads the Kotlin compiler and, without the
 # Android SDK, Robolectric's copy of Android's classes: up to 300 MB.
 set -euo pipefail
@@ -30,7 +30,7 @@ plugins { kotlin("jvm") version "2.2.0" }
 repositories { $repos }
 dependencies { compileOnly($android); compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
 sourceSets["main"].kotlin.setSrcDirs(listOf("stubs", "$here/modules"))
-sourceSets["main"].kotlin.exclude("**/KitFilesModule.kt", "**/BookView.kt")
+sourceSets["main"].kotlin.exclude("**/KitFilesModule.kt", "**/BookView.kt", "**/ScannerView.kt")
 // Android's target, whatever JDK runs this: Java and Kotlin must agree, and this Kotlin can't target the newest JDKs
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

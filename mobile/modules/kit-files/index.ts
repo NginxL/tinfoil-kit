@@ -1,8 +1,9 @@
 // The bits of native code Expo lacks: book downloads that are checked and filed in the library with the app closed,
 // books from a file checked the same way, unpacking the books' pages fast, keeping books out of iOS backups, downloads
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
-// need and reaching nothing else, finding a kit shared on the Wi-Fi, sharing this phone like one, whether the connection
-// is a phone's hotspot, the AI built into the phone, and tips through the App Store or Google Play.
+// need and reaching nothing else, finding a kit shared on the Wi-Fi, reading its QR code with the camera, sharing this
+// phone like one, whether the connection is a phone's hotspot, the AI built into the phone, and tips through the App
+// Store or Google Play.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
@@ -22,6 +23,7 @@ const native = requireOptionalNativeModule<{
   unzstd?(path: string, offset: number, length: number): Uint8Array; // missing from builds before it
   findKits(seconds: number): Promise<FoundKit[]>;
   kitRequest?(o: KitRequest): Promise<KitAnswer>; // missing from builds before it
+  cameraAccess?(): Promise<boolean>; // missing from builds before the camera
   startSharing(o: ShareOptions): Promise<number>;
   stopSharing(): void;
   sharing(): Sharing;
@@ -180,6 +182,25 @@ export function bookView(): ComponentType<BookViewProps> | undefined {
   if (!native) return undefined;
   view ??= requireNativeView<BookViewProps>("KitFiles");
   return view;
+}
+
+export type ScannerProps = ViewProps & {
+  onScan(e: Event<{ data: string }>): void; // each code once, when the camera first reads it
+};
+
+let scanner: ComponentType<ScannerProps> | undefined;
+
+// The camera, reading QR codes: on the phone itself, by iOS on an iPhone and by ZXing on Android, so no picture leaves
+// it. Shown once cameraAccess says yes. None in a build from before it.
+export function scannerView(): ComponentType<ScannerProps> | undefined {
+  if (!native?.cameraAccess) return undefined;
+  scanner ??= requireNativeView<ScannerProps>("KitFiles", "ScannerView");
+  return scanner;
+}
+
+// Whether the app may use the camera: the first time, the phone asks the person
+export async function cameraAccess(): Promise<boolean> {
+  return native?.cameraAccess ? native.cameraAccess() : false;
 }
 
 // A kit shared on this Wi-Fi, or a phone shared like one: its name, and where it answers
