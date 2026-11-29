@@ -1416,8 +1416,8 @@ static uint32_t find(build *b, uint64_t id) {
 }
 
 static int node(build *b, uint64_t id, int64_t lat, int64_t lon) {
-  const int64_t far = INT64_C(1) << 40;
-  if (lat < -far || lat > far || lon < -far || lon > far) return 1;
+  const int64_t limit = INT64_C(1) << 40;
+  if (lat < -limit || lat > limit || lon < -limit || lon > limit) return 1;
   // nanodegrees to tenths of a microdegree
   int64_t la = (b->latoff + b->gran * lat) / 100, lo = (b->lonoff + b->gran * lon) / 100;
   if (la < -900000000 || la > 900000000 || lo < -1800000000 || lo > 1800000000) return 1;

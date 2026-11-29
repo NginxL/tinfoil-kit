@@ -17,7 +17,8 @@ const C = join(__dirname, "../../modules/kit-files/ios/roads.c");
 let work = "";
 let bin = "";
 
-// roads.c as the phone builds it, warnings as errors, and with the sanitizers, so that a read past an end fails here
+// roads.c as the phone builds it, warnings as errors, and with the sanitizers, so that a read past an end fails here.
+// Android's headers define far and near away, as old DOS compilers wanted, so a name like those breaks only its build.
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), "roads-"));
   bin = join(work, "roads");
@@ -29,6 +30,8 @@ beforeAll(() => {
     "-Werror",
     "-fsanitize=address,undefined",
     "-fno-sanitize-recover=all",
+    "-Dfar=",
+    "-Dnear=",
   ];
   execFileSync("cc", [...flags, "-DROADS_CLI", "-o", bin, C, "-lz", "-lm"], { stdio: "inherit" });
   build("town", pbf(town()));
