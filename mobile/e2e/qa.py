@@ -206,14 +206,17 @@ def install(platform, app):
         time.sleep(10)
 
 
-DROPS = ("device offline", "Device server died")  # adb lost the emulator, or Maestro lost its server on it
+# adb lost the emulator, or Maestro lost its server on it
+DROPS = re.compile(r"device offline|Device server died|device '[^']*' not found")
 
 
-def dropped(out, result):
-    """Whether the emulator dropped off adb in the run that left OUT: no step of the test can help that"""
+def dropped(out, result, name=None):
+    """Whether the emulator dropped off adb in the run that left OUT, in part NAME's steps or any part's: no step of the
+    test can help that"""
     said = [result.get("error", "")]
-    said += [r.read_text(encoding="utf-8", errors="replace") for r in out.rglob("commands*.json")]
-    return any(drop in text for drop in DROPS for text in said)
+    found = out.rglob(f"commands-({name}).json" if name else "commands*.json")
+    said += [r.read_text(encoding="utf-8", errors="replace") for r in found]
+    return any(DROPS.search(text) for text in said)
 
 
 def junit(report):
@@ -286,7 +289,9 @@ def maestro(platform, app, out):
     for part in results:
         if part["ok"]:
             continue
-        # Once more; and again, twice at most, when the emulator dropped off adb, which isn't the part's fault
+        # Once more; and again when the emulator dropped off adb, which isn't the part's fault, three times at most. It
+        # stops once it has failed twice on its own: its first run counts, unless a drop cut that short too.
+        own = 0 if dropped(out / "all", part, part["name"]) else 1
         for n in (1, 2, 3):
             print(f"=== Again on a fresh install: {PARTS.get(part['name'], part['name'])}", flush=True)
             install(platform, app)
@@ -294,8 +299,14 @@ def maestro(platform, app, out):
             where = out / (f"again-{part['name']}" if n == 1 else f"again{n}-{part['name']}")  # later ones sort last
             again = (suite(platform, E2E / f"{part['name']}.yaml", where) or {}).get(part["name"])
             again = again or {"ok": False, "error": "it didn't run"}
-            if again["ok"] or not dropped(where, again):
+            if again["ok"]:
                 break
+            if not dropped(where, again):
+                own += 1
+                if own == 2:
+                    break
+                print("(a drop cut its first run short: once more)", flush=True)
+                continue
             print("(the emulator dropped off adb)", flush=True)
             why_dropped()
             steady()
