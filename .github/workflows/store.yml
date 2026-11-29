@@ -2,7 +2,8 @@ name: store screenshots
 # Screens for the App Store and Google Play, from the phone app as people get it: the build to try, which downloads from
 # the real internet (Kiwix's books, Protomaps' map, the website's phone.json), on the screens the stores ask for: an
 # iPhone with a 6.9-inch display, a 13-inch iPad and an Android phone. It runs mobile/store/screens.yaml and puts each
-# screen, whole, in the job's log in base64, where an agent in a cloud session can read it, and in an artifact.
+# device's screens in an artifact, and each screen, whole, in base64 in the log of one of the print jobs, where an agent
+# in a cloud session can read it.
 # Run it by hand once the phone app workflow has built the same native code on main: it reuses those builds, so its
 # cache keys and paths must stay the same as the phone app workflow's.
 on:
@@ -15,6 +16,9 @@ on:
         description: Take the Android phone's screens
         type: boolean
         default: true
+      screens_of:
+        description: The ID of an earlier store run whose screens to print again, taking none
+        default: ""
 permissions:
   contents: read
 env:
@@ -24,7 +28,7 @@ env:
   MAESTRO_CLI_NO_ANALYTICS: "1"
 jobs:
   ios:
-    if: inputs.ios != '[]'
+    if: inputs.ios != '[]' && inputs.screens_of == ''
     strategy:
       fail-fast: false
       matrix:
@@ -116,22 +120,6 @@ jobs:
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: maestro --device "$UDID" test --test-output-dir store-output mobile/store/screens.yaml
-      - name: Print the screens for agents
-        if: always()
-        env:
-          KIND: ${{ matrix.kind }}
-        run: &print |
-          python3 -c 'import base64, os, pathlib, re
-          pngs = sorted(pathlib.Path("store-output").rglob("*.png"), key=os.path.getmtime)
-          shots = {p.name: p for p in pngs if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
-          # and the screen when a step failed, which Maestro saves under a name of its own
-          shots.update({"failed.png": p for p in pngs if not re.fullmatch(r"[a-z0-9-]+\.png", p.name)})
-          for name, png in shots.items():
-              data = base64.b64encode(png.read_bytes()).decode()
-              print("== store", os.environ["KIND"] + "/" + name, png.stat().st_size, flush=True)
-              for i in range(0, len(data), 1000000):
-                  print(data[i : i + 1000000], flush=True)
-              print("== end", flush=True)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -140,7 +128,7 @@ jobs:
           if-no-files-found: ignore
 
   android:
-    if: inputs.android
+    if: inputs.android && inputs.screens_of == ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -246,14 +234,55 @@ jobs:
         run: *maestro
       - name: Take the screens
         run: maestro test --test-output-dir store-output mobile/store/screens.yaml
-      - name: Print the screens for agents
-        if: always()
-        env:
-          KIND: Android
-        run: *print
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: store-Android
           path: store-output
           if-no-files-found: ignore
+
+  # Each screen, whole, in base64 in a log, where an agent in a cloud session can read it, as it can't download
+  # artifacts. A log of every screen is too big for it to fetch, so each part prints a twelfth of their bytes.
+  print:
+    needs: [ios, android]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: store-*
+          path: store-output
+          run-id: ${{ inputs.screens_of || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Print the screens for agents
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: 12
+        run: |
+          python3 -c 'import base64, os, pathlib, re
+          part, parts = int(os.environ["PART"]), int(os.environ["PARTS"])
+          shots = []
+          for folder in sorted(pathlib.Path("store-output").glob("store-*")):
+              pngs = sorted(folder.rglob("*.png"), key=os.path.getmtime)
+              named = {p.name: p for p in pngs if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
+              # and the screen when a step failed, which Maestro saves under a name of its own
+              named.update({"failed.png": p for p in pngs if not re.fullmatch(r"[a-z0-9-]+\.png", p.name)})
+              shots += [(folder.name[len("store-") :] + "/" + n, p) for n, p in sorted(named.items())]
+          total = sum(p.stat().st_size for _, p in shots) or 1
+          start = 0
+          for name, png in shots:
+              size = png.stat().st_size
+              if start * parts // total == part:
+                  data = base64.b64encode(png.read_bytes()).decode()
+                  print("== store", name, size, flush=True)
+                  for i in range(0, len(data), 1000000):
+                      print(data[i : i + 1000000], flush=True)
+                  print("== end", flush=True)
+              start += size'
