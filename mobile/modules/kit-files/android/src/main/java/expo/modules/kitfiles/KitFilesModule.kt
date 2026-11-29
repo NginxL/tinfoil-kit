@@ -183,8 +183,7 @@ class KitFilesModule : Module() {
     Function("stopFollowing") {
       Following.fixes = null
       Following.ended = null
-      val context = appContext.reactContext ?: return@Function
-      Following.stop(context)
+      appContext.reactContext?.let { Following.stop(it) } // with no arguments, Expo takes () -> Any?: no bare return
     }
 
     // Talk to type, on the phone alone: see Dictation.kt. onDictation sends all the words so far as they come, and an
