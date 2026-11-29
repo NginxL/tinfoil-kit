@@ -180,7 +180,7 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$tools/aapt2" dump badging "$RUNNER_TEMP/store.apk" |
             grep -E "^(package|sdkVersion|targetSdkVersion|uses-)"
-      # A Pixel 7 (1080 x 2400) on Wi-Fi, with its status bar in demo mode: 9:41, full bars and battery, no notifications
+      # A Pixel 7 (1080 x 2400) on Wi-Fi, with its status bar in demo mode: 9:41, a full battery, no notifications
       - name: Start an Android emulator
         timeout-minutes: 15
         env:
@@ -237,17 +237,18 @@ jobs:
           demo enter
           demo clock -e hhmm 0941
           demo battery -e level 100 -e plugged false
-          # No Wi-Fi icon, which Android 15 drew twice, and LTE, a data type it knows: it shows 3G for one it doesn't
+          # No network icons: Android 15 drew the Wi-Fi icon twice, and LTE as 3G once Wi-Fi was hidden
           demo network -e wifi hide
-          demo network -e mobile show -e datatype lte -e level 4 -e fully true
+          demo network -e mobile hide
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
-      # On SwANGLE Maestro sometimes can't launch the app at all (store run 46252132644): then it tries once more
+      # On SwANGLE Maestro sometimes can't launch the app, or stops partway with no error (store runs 46252132644 and
+      # 46254148009): then it starts over once, from a fresh install's state, and its screens replace the first ones
       - name: Take the screens
         run: |
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml && exit 0
-          find store-output/Android -name intro-1.png | grep -q . && exit 1
+          adb shell pm clear com.tinfoilkit.app
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
       # Maestro's own log, which says why a step failed
       - name: Print Maestro's log
