@@ -121,12 +121,14 @@ jobs:
       - name: Build the app
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile
-        env: &internet # e2e/internet.py stands in for Kiwix, Protomaps and the website's phone.json
-          EXPO_PUBLIC_KIWIX_CATALOG: http://localhost:19100/catalog/v2/entries
-          EXPO_PUBLIC_PROTOMAPS_BUILDS: http://localhost:19100/protomaps/builds.json
-          EXPO_PUBLIC_PROTOMAPS_BUILD_BASE: http://localhost:19100/protomaps
-          EXPO_PUBLIC_BASEMAPS_ASSETS: http://localhost:19100/assets
-          EXPO_PUBLIC_PHONE_SETTINGS: http://localhost:19100/phone.json # the tip jar's words
+        # e2e/internet.py stands in for Kiwix, Protomaps and the website's phone.json, on the runner, which the emulator
+        # reaches at 10.0.2.2 on its own network: through adb, the books and maps took the emulator off adb (qa.py)
+        env: &android
+          EXPO_PUBLIC_KIWIX_CATALOG: http://10.0.2.2:19100/catalog/v2/entries
+          EXPO_PUBLIC_PROTOMAPS_BUILDS: http://10.0.2.2:19100/protomaps/builds.json
+          EXPO_PUBLIC_PROTOMAPS_BUILD_BASE: http://10.0.2.2:19100/protomaps
+          EXPO_PUBLIC_BASEMAPS_ASSETS: http://10.0.2.2:19100/assets
+          EXPO_PUBLIC_PHONE_SETTINGS: http://10.0.2.2:19100/phone.json # the tip jar's words
           EXPO_PUBLIC_COMMIT: ${{ github.sha }} # for the testing menu (src/kit/qa.ts)
         run: |
           npx expo prebuild --platform android --no-install
@@ -145,7 +147,7 @@ jobs:
       - name: Put the new JavaScript in the app
         if: steps.app.outputs.cache-hit == 'true'
         working-directory: mobile
-        env: *internet
+        env: *android
         run: &bundle |
           apk=android/app/build/outputs/apk/release/app-release.apk
           w=$(mktemp -d) && mkdir -p "$w/assets"
@@ -356,7 +358,13 @@ jobs:
       - name: Build the app
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile
-        env: *internet
+        env: &internet # e2e/internet.py again, at the simulator's localhost, which is the Mac's
+          EXPO_PUBLIC_KIWIX_CATALOG: http://localhost:19100/catalog/v2/entries
+          EXPO_PUBLIC_PROTOMAPS_BUILDS: http://localhost:19100/protomaps/builds.json
+          EXPO_PUBLIC_PROTOMAPS_BUILD_BASE: http://localhost:19100/protomaps
+          EXPO_PUBLIC_BASEMAPS_ASSETS: http://localhost:19100/assets
+          EXPO_PUBLIC_PHONE_SETTINGS: http://localhost:19100/phone.json
+          EXPO_PUBLIC_COMMIT: ${{ github.sha }}
         run: |
           command -v ccache > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ccache
           ccache --set-config sloppiness=clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros

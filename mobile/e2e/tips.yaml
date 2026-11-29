@@ -1,6 +1,6 @@
-# The tip jar: a card at the end of the Library when the website's switch turns it on, and Support Tinfoil Kit at the end
-# of Settings, with three tips in each version's words, thanks when one goes through, and a tip that doesn't. A simulator
-# or an emulator has no store products, so the testing menu's pretend store stands in, until the app restarts.
+# The tip jar: a card at the end of the Library when the website's switch turns it on, and Support Tinfoil Kit at the
+# end of Settings, with three tips in each version's words, thanks when one goes through, and a tip that doesn't. A
+# simulator or an emulator has no store products, so the testing menu's pretend store stands in, until the app restarts.
 appId: com.tinfoilkit.app
 ---
 - runFlow:

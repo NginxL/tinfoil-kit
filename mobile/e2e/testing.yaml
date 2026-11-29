@@ -8,7 +8,7 @@ appId: com.tinfoilkit.app
 - runFlow: steps/menu.yaml
 - assertVisible: "Tinfoil Kit .*"
 - assertVisible: "From commit .*"
-- assertVisible: "Stand-ins at localhost:19100"
+- assertVisible: "Stand-ins at ${INTERNET}"
 # Scrolled down, past the commit, which changes with each run
 - scrollUntilVisible:
     element:

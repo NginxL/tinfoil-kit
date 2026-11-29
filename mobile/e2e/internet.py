@@ -22,6 +22,8 @@ EXPO_PUBLIC_PROTOMAPS_BUILDS=http://localhost:PORT/protomaps/builds.json
 EXPO_PUBLIC_PROTOMAPS_BUILD_BASE=http://localhost:PORT/protomaps
 EXPO_PUBLIC_BASEMAPS_ASSETS=http://localhost:PORT/assets
 EXPO_PUBLIC_PHONE_SETTINGS=http://localhost:PORT/phone.json
+
+or, for an Android emulator, 10.0.2.2:PORT in place of localhost:PORT: the emulator's own way to the computer.
 """
 
 import base64

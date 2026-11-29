@@ -1,7 +1,7 @@
-# A kit at home, typed in (the test phones can't see the Wi-Fi's Bonjour): a wrong code, then the link from the kit's
-# Share with family, which brings the code; a book copied from it, and its map, which is from a newer world map than
-# the phone's; then the kit forgotten, and the copied book stays. The copy is pretended not to be the original, so its
-# check against Kiwix's fails, and touch and hold downloads it again.
+# A kit at home, typed in at the stand-in's address (INTERNET, from qa.py), as the test phones can't see the Wi-Fi's
+# Bonjour: a wrong code, then the link from the kit's Share with family, which brings the code; a book copied from it,
+# and its map, which is from a newer world map than the phone's; then the kit forgotten, and the copied book stays. The
+# copy is pretended not to be the original, so its check against Kiwix's fails, and touch and hold downloads it again.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -22,7 +22,7 @@ appId: com.tinfoilkit.app
     id: "kit-type"
 - tapOn:
     id: "kit-address"
-- inputText: "localhost:19100"
+- inputText: "${INTERNET}"
 - tapOn: "Address" # puts the keyboard away
 - tapOn:
     id: "kit-code"
@@ -66,7 +66,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "kit-address"
     label: "The link from the kit's Share with family brings its code"
-- inputText: "http://localhost:19100/?code=48217736"
+- inputText: "http://${INTERNET}/?code=48217736"
 - tapOn: "Address"
 - assertVisible: "48217736"
 - tapOn:

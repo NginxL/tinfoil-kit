@@ -35,6 +35,8 @@ import drive  # noqa: E402
 
 APP_ID = "com.tinfoilkit.app"
 PHONES = {"iphone": "iPhone", "android": "Android"}
+# The stand-in internet (internet.py, on the runner) as each phone reaches it: the flows type it in as the kit at home
+INTERNET = {"iphone": "localhost:19100", "android": "10.0.2.2:19100"}
 OUTPUT = Path("e2e-output")
 PARTS = {
     "first-run": "The first run",
@@ -115,19 +117,19 @@ def ready(platform, hold=0):
 
 
 def join(run):
-    """The emulator's localhost:19100 is the runner's (internet.py), and the runner's localhost:8000 the emulator's (the
-    phone, shared)"""
-    run("adb", "reverse", "tcp:19100", "tcp:19100")
+    """The runner's localhost:8000 is the emulator's (the phone, shared, for share.js). The emulator reaches the stand-in
+    internet on the runner at 10.0.2.2 on its own network (INTERNET), not through adb: the drops came as books and maps
+    went through adb's one connection to the emulator, with adbd failing to flush its sockets."""
     run("adb", "forward", "tcp:8000", "tcp:8000")
 
 
 def rejoin(stop):
-    """While Maestro runs on the emulator: when it drops off adb for a moment, adb forgets the joined ports, and every
-    download from the stand-in internet would wait until the part timed out. So they're joined again."""
+    """While Maestro runs on the emulator: when it drops off adb for a moment, adb forgets the forwarded port, and the
+    other phone in share.js couldn't reach this one. So it's forwarded again."""
     while not stop.wait(3):
-        listed = subprocess.run(["adb", "reverse", "--list"], capture_output=True, text=True)
-        if listed.returncode == 0 and "tcp:19100" not in listed.stdout:
-            print("(the emulator dropped off adb: its ports joined again)", flush=True)
+        listed = subprocess.run(["adb", "forward", "--list"], capture_output=True, text=True)
+        if listed.returncode == 0 and "tcp:8000" not in listed.stdout:
+            print("(the emulator dropped off adb: its port forwarded again)", flush=True)
             join(lambda *cmd: subprocess.run(cmd, capture_output=True))
 
 
@@ -208,7 +210,8 @@ def suite(platform, target, out):
     if platform == "android":
         threading.Thread(target=rejoin, args=(stop,), daemon=True).start()
     try:
-        sh("maestro", "test", "--format", "junit", "--output", str(report), "--test-output-dir", str(out), str(target))
+        flags = ["-e", f"INTERNET={INTERNET[platform]}", "--format", "junit", "--output", str(report)]
+        sh("maestro", "test", *flags, "--test-output-dir", str(out), str(target))
     finally:
         stop.set()
     return junit(report)

@@ -1,6 +1,6 @@
-# Settings, at the top of its screen. A tab tapped as the map draws can go unnoticed on iOS, and Settings stays scrolled
-# where it was left: so when This phone isn't on screen, Settings is tapped again and scrolled up to it, then to the top,
-# clear of iOS's see-through bar.
+# Settings, at the top of its screen. A tab tapped as the map draws can go unnoticed on iOS, and Settings stays
+# scrolled where it was left: so when This phone isn't on screen, Settings is tapped again and scrolled up to it, then
+# to the top, clear of iOS's see-through bar.
 appId: com.tinfoilkit.app
 ---
 - tapOn: "Settings"
