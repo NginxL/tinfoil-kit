@@ -146,8 +146,8 @@ async function ask(question: string) {
 test("the app opens on Ask, which offers the download guide first, and says when the books are coming", async () => {
   const user = userEvent.setup();
   await render(<Ask />);
-  expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
-  expect(screen.getByText("Get ready while you have internet")).toBeOnTheScreen();
+  expect(screen.queryByText("What do you need to know?")).toBeNull(); // nothing to ask from yet: the card in its place
+  expect(screen.getByText("Get your phone ready")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(mockPush).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));

@@ -30,6 +30,7 @@ import {
 import { findPlaces, place, type Place } from "@/kit/places";
 import { spaceLeft, useFakes } from "@/kit/qa";
 import { store, useKit, type Item } from "@/kit/store";
+import { GetReady } from "@/screens/welcome";
 import { column, space, useColors } from "@/theme";
 
 type Planning = { plan: Plan; change(f: (p: Plan) => Plan): void };
@@ -434,16 +435,7 @@ export function GuidePack({ id }: { id: string }) {
 
 // In the chat and Reading while the phone has no books and none coming: the way into the guide
 export function ReadyCard() {
-  return (
-    <Prep
-      testID="ready-card"
-      title="Get ready while you have internet"
-      text="Choose where you live and what to download. The essentials and your map take 4 to 10 GB."
-    >
-      <Button testID="open-guide" title="Choose what to download" onPress={() => router.push("/guide")} />
-      <Button testID="see-all" plain title="See all downloads" onPress={() => router.push("/downloads")} />
-    </Prep>
-  );
+  return <GetReady onChoose={() => router.push("/guide")} onAll={() => router.push("/downloads")} />;
 }
 
 const styles = StyleSheet.create({

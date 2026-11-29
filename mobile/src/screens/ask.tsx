@@ -389,24 +389,27 @@ function Start({
   const model = ai?.downloads ? ai.model : undefined; // the AI's download, once asked for
   return (
     <View>
-      <View style={styles.start} testID={why ? `ask-why-${ai!.state}` : undefined}>
-        <Mark size={64} />
-        <Text style={[styles.startTitle, { color: c.ink }]}>{why?.title ?? "What do you need to know?"}</Text>
-        <Text style={[styles.startText, { color: c.mute }]}>
-          {why?.text ?? "Ask in your own words. The answers come from your books, on this phone, with no internet."}
-        </Text>
-        {model && ai!.state !== "ready" ? <Getting id={MODEL.id} it={model} centered /> : null}
-        {ai?.state === "downloadable" ? (
-          <Button
-            testID="ask-get-ai"
-            title={model ? "Try again" : "Get it"}
-            onPress={aiDownload}
-            style={styles.startButton}
-          />
-        ) : ai?.state === "downloading" && !model ? (
-          <ActivityIndicator color={c.mute} style={styles.startButton} />
-        ) : null}
-      </View>
+      {/* With no books and none coming there's nothing to ask from yet: the guide's card takes the question's place */}
+      {books > 0 || coming || why ? (
+        <View style={styles.start} testID={why ? `ask-why-${ai!.state}` : undefined}>
+          <Mark size={64} />
+          <Text style={[styles.startTitle, { color: c.ink }]}>{why?.title ?? "What do you need to know?"}</Text>
+          <Text style={[styles.startText, { color: c.mute }]}>
+            {why?.text ?? "Ask in your own words. The answers come from your books, on this phone, with no internet."}
+          </Text>
+          {model && ai!.state !== "ready" ? <Getting id={MODEL.id} it={model} centered /> : null}
+          {ai?.state === "downloadable" ? (
+            <Button
+              testID="ask-get-ai"
+              title={model ? "Try again" : "Get it"}
+              onPress={aiDownload}
+              style={styles.startButton}
+            />
+          ) : ai?.state === "downloading" && !model ? (
+            <ActivityIndicator color={c.mute} style={styles.startButton} />
+          ) : null}
+        </View>
+      ) : null}
       {books > 0 ? null : coming ? (
         <Prep
           testID="books-coming"

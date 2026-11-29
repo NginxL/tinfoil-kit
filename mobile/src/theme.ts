@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, useColorScheme, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, useColorScheme, type ViewStyle } from "react-native";
 
 // The phone's own colors, light and dark: iOS's grouped lists (UIKit's system colors) and, on Android, Material 3's
 // surfaces, toned warm to sit with the kit's signal orange, which is the one accent.
@@ -171,4 +171,23 @@ export function useStill(): boolean {
     return () => sub.remove();
   }, []);
   return still;
+}
+
+// A drawing's clock: 0 to 1 every MS, again and again, on the native driver, held at REST for people who ask for less
+// motion. A part keeps its own phase with Animated.modulo(Animated.add(t, by), 1)
+export function useLoop(ms: number, still: boolean, rest = 0): Animated.Value {
+  const [t] = useState(() => new Animated.Value(rest));
+  useEffect(() => {
+    if (still) {
+      t.setValue(rest);
+      return;
+    }
+    t.setValue(0);
+    const loop = Animated.loop(
+      Animated.timing(t, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [t, ms, still, rest]);
+  return t;
 }

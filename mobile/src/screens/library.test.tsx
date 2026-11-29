@@ -129,7 +129,7 @@ test("with no books, a card opens the download guide or the full list", async ()
   await act(async () => store.startOver(false));
   const user = userEvent.setup();
   await render(<Library />);
-  expect(screen.getByText("Get ready while you have internet")).toBeOnTheScreen();
+  expect(screen.getByText("Get your phone ready")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(router.push).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));
