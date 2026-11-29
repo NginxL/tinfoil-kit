@@ -272,12 +272,14 @@ class Books private constructor(private val context: Context) {
 
 // A book from a file, such as one sent with Quick Share or picked in Downloads: copied to where the app says, and
 // checked as it comes against the MD5 checksum that ends every ZIM file, so a book that came through damaged or cut
-// short never reaches the library. One at a time.
+// short never reaches the library. Its SHA-256 comes from the same pass, for the app to check against Kiwix's once
+// it's online. One at a time.
 object Adding {
   @Volatile var done = 0L // bytes of it copied and checked
   @Volatile var total = 0L
 
-  fun add(context: Context, from: String, to: File): Long {
+  // Its size and SHA-256
+  fun add(context: Context, from: String, to: File): Map<String, Any> {
     done = 0
     total = 0
     val uri = Uri.parse(from)
@@ -296,7 +298,9 @@ object Adding {
           if (end < 80) throw Failure("ERR_DAMAGED", "It came through damaged")
           total = end + 16
           val md5 = MessageDigest.getInstance("MD5")
+          val sha = MessageDigest.getInstance("SHA-256")
           md5.update(header)
+          sha.update(header)
           out.write(header)
           val want = ByteArray(16)
           var kept = 0
@@ -306,6 +310,7 @@ object Adding {
             val n = inp.read(buffer)
             if (n < 0) break
             out.write(buffer, 0, n)
+            sha.update(buffer, 0, n)
             val hashed = (end - at).coerceIn(0, n.toLong()).toInt()
             md5.update(buffer, 0, hashed)
             if (n > hashed) {
@@ -318,7 +323,7 @@ object Adding {
           }
           if (at != end + 16) throw Failure("ERR_DAMAGED", "It came through cut short")
           if (!md5.digest().contentEquals(want)) throw Failure("ERR_DAMAGED", "It came through damaged")
-          return at
+          return mapOf("bytes" to at.toDouble(), "sha256" to sha.digest().joinToString("") { "%02x".format(it) })
         }
       }
     } catch (e: Exception) {

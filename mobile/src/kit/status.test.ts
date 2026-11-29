@@ -30,6 +30,12 @@ test("downloading, checking, ready and stopped", () => {
   expect(percent({ status: "downloading", received: 1.2e9, total: 1.8e9 })).toBe(66);
   expect(statusLine({ status: "checking", received: 2e8, total: 2e8 }, true, false)).toBe("Checking the download");
   expect(statusLine({ status: "ready", received: 2e8, total: 2e8 }, true, false)).toBe("Ready · 200 MB");
+  // a copy, from a file, another phone or the kit at home, until it's checked against Kiwix's
+  const copy = { status: "ready", received: 2e8, total: 2e8, copy: "unchecked" } as const;
+  expect(statusLine(copy, true, false)).toBe("Ready · 200 MB · a copy, not checked yet");
+  expect(statusLine({ ...copy, copy: "differs" }, true, false)).toBe(
+    "Not the same as the original. Touch and hold to download it again.",
+  );
   expect(statusLine({ status: "failed", received: 0, total: 0, error: "The phone is full." }, true, false)).toBe(
     "Stopped: The phone is full. Tap to try again.",
   );

@@ -375,7 +375,8 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
 
 // A book from a file, such as one sent with AirDrop or picked in Files: the app's own copy of it (iOS copies a file
 // it opens with the app, and one picked in Files) moved to where the app says, then checked against the MD5 checksum
-// that ends every ZIM file, so a book that came through damaged or cut short never reaches the library. One at a time.
+// that ends every ZIM file, so a book that came through damaged or cut short never reaches the library. Its SHA-256
+// comes from the same pass, for the app to check against Kiwix's once it's online. One at a time.
 final class Adding {
   static let shared = Adding()
   private let queue = DispatchQueue(label: "com.tinfoilkit.adding", qos: .userInitiated)
@@ -430,7 +431,7 @@ final class Adding {
   }
 
   // The header says where the checksum is: the last 16 bytes, the MD5 of all before them
-  private func check(_ url: URL) throws -> Double {
+  private func check(_ url: URL) throws -> [String: Any] {
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
     let size = Int64(try handle.seekToEnd())
@@ -441,19 +442,22 @@ final class Adding {
     let end = Int64(UInt64(littleEndian: header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 72, as: UInt64.self) }))
     guard end >= 80, end + 16 == size else { throw Refusal(code: "ERR_DAMAGED", message: "It came through cut short") }
     var md5 = Insecure.MD5()
+    var sha = SHA256()
     md5.update(data: header)
+    sha.update(data: header)
     var at: Int64 = 80
     while at < end {
       let chunk = try autoreleasepool { try handle.read(upToCount: Int(min(end - at, 4 << 20))) } ?? Data()
       guard !chunk.isEmpty else { throw Refusal(code: "ERR_DAMAGED", message: "It came through cut short") }
       md5.update(data: chunk)
+      sha.update(data: chunk)
       at += Int64(chunk.count)
       progress(at, size)
     }
-    guard Data(md5.finalize()) == (try handle.read(upToCount: 16) ?? Data()) else {
-      throw Refusal(code: "ERR_DAMAGED", message: "It came through damaged")
-    }
-    return Double(size)
+    let sum = try handle.read(upToCount: 16) ?? Data()
+    guard Data(md5.finalize()) == sum else { throw Refusal(code: "ERR_DAMAGED", message: "It came through damaged") }
+    sha.update(data: sum)
+    return ["bytes": Double(size), "sha256": sha.finalize().map { String(format: "%02x", $0) }.joined()]
   }
 
   // A checked book into its place in the library, over any file there

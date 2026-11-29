@@ -13,13 +13,13 @@ export type Shared = { listing: KitListing; files: Record<string, string>; folde
 // Where this phone keeps its books and maps, and a file's size there (-1 when it's gone)
 export type Here = { library: string; maps: string; size(path: string): number };
 
-// What this phone shares: its books that are ready, and its map
+// What this phone shares: its books that are ready, but for a copy that isn't the same as Kiwix's, and its map
 export function shared(name: string, state: Pick<State, "items" | "map">, here: Here): Shared {
   const files: Record<string, string> = {};
   const books: KitPart[] = [];
   for (const b of catalog) {
     const it = state.items[b.id];
-    if (it?.status !== "ready" || !it.file) continue;
+    if (it?.status !== "ready" || !it.file || it.copy === "differs") continue;
     const local = `${here.library}/${it.file}`;
     const bytes = here.size(local);
     if (bytes < 0) continue;

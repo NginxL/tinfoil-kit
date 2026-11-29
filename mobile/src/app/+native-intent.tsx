@@ -7,6 +7,9 @@ import { addFile, describe } from "@/kit/add";
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   if (!/^file:.*\.zim$/i.test(path)) return path;
   const name = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
-  void addFile(path, name).then((o) => Alert.alert(...describe(o)));
+  void addFile(path, name).then((o) => {
+    const said = describe(o);
+    if (said) Alert.alert(...said);
+  });
   return "/settings";
 }

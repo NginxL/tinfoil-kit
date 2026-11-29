@@ -4,6 +4,7 @@ import type { BookOptions, BookState } from "../../modules/kit-files";
 
 import { catalog } from "./catalog";
 import { createDownloads, type Phone } from "./downloads";
+import { fake } from "./qa";
 import { createStore } from "./store";
 
 const [a, b, c] = catalog;
@@ -44,7 +45,13 @@ function fakePhone() {
         ? { name, date: "2026-10", file: `${name}_2026-10.zim`, url: `https://k/${name}.zim`, bytes: 5e8 }
         : undefined;
     },
-    checksum: async () => SUM,
+    sum: SUM as string | undefined, // what Kiwix says each file adds up to
+    asked: [] as string[], // the files whose sum was asked for
+    checksum: async (url: string) => {
+      if (!phone.online) throw new TypeError("Network request failed");
+      phone.asked.push(url);
+      return phone.sum;
+    },
     free: () => phone.space,
     exists: (p: string) => phone.files.has(p),
     delete: (p: string) => void phone.files.delete(p),
@@ -269,4 +276,57 @@ test("a book from the kit at home comes from the kit, with its code, over its Wi
   store.copy(c.id, from);
   await settle();
   expect(store.get().items[c.id]).toMatchObject({ status: "failed", error: expect.stringMatching(/forgotten/) });
+});
+
+test("a copy is checked against Kiwix's sum for its file once the phone can reach Kiwix, then it's as a download", async () => {
+  const { store, phone, downloads } = await setup();
+  phone.online = false; // on the kit's Wi-Fi, say, without the internet
+  await downloads.start();
+  const older = zim(a.id).replace("2026-10", "2026-09");
+  store.added(a.id, older, 5e8, SUM); // from a file
+  await settle();
+  expect(store.get().items[a.id].copy).toBe("unchecked");
+  phone.online = true;
+  await later(); // no timer of its own: it waits for the next wake
+  expect(phone.asked).toEqual([]);
+  downloads.wake();
+  await settle();
+  // an older file than Kiwix's newest is in the same folder
+  expect(phone.asked).toEqual([`https://k/${older}`]);
+  expect(store.get().items[a.id]).toEqual({ status: "ready", received: 5e8, total: 5e8, file: older, sha256: SUM });
+
+  // one that isn't the same says so; one Kiwix gives no sum for waits a day
+  phone.sum = "ef".repeat(32);
+  store.added(b.id, zim(b.id), 7e7, SUM);
+  await settle();
+  expect(store.get().items[b.id].copy).toBe("differs");
+  phone.sum = undefined;
+  store.added(c.id, zim(c.id), 7e7, SUM);
+  await settle();
+  downloads.wake();
+  await settle();
+  expect(phone.asked.filter((u) => u.endsWith(zim(c.id)))).toHaveLength(1);
+  expect(store.get().items[c.id].copy).toBe("unchecked");
+  phone.sum = SUM;
+  await jest.advanceTimersByTimeAsync(86_400_000);
+  downloads.wake();
+  await settle();
+  expect(store.get().items[c.id].copy).toBeUndefined();
+});
+
+test("a book copied from the kit is a copy too, checked by the sum it came with; the testing menu can fail it", async () => {
+  const home = { name: "Kitchen Mac", address: "192.168.1.20:8000", code: "48217736" };
+  const { store, phone, downloads } = await setup({ home });
+  await downloads.start();
+  fake({ differs: true });
+  try {
+    store.copy(b.id, { path: `downloads/library/${zim(b.id)}`, bytes: 7e7, sha256: SUM });
+    await settle();
+    expect(store.get().items[b.id]).toMatchObject({ status: "downloading", copy: "unchecked" });
+    set(phone, phone.started[0].id, { state: "ready" });
+    await later();
+    expect(store.get().items[b.id]).toMatchObject({ status: "ready", copy: "differs" });
+  } finally {
+    fake({ differs: undefined });
+  }
 });

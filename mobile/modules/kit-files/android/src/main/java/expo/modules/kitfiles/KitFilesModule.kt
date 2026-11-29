@@ -81,7 +81,7 @@ class KitFilesModule : Module() {
       val context = appContext.reactContext ?: throw IllegalStateException("The app isn't running")
       thread(name = "adding") {
         try {
-          promise.resolve(Adding.add(context, from, File(to)).toDouble())
+          promise.resolve(Adding.add(context, from, File(to)))
         } catch (e: Failure) {
           promise.reject(e)
         } catch (e: Exception) { // such as a file Android no longer lets the app read

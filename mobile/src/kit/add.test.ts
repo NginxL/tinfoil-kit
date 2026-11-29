@@ -10,7 +10,8 @@ import { addFile, describe, identify } from "./add";
 const mockBooks = new Map<string, Source>(); // what each file the app adds turns out to be
 const mockMoved: string[][] = [];
 const mockRemoved: string[] = [];
-const mockAdd = jest.fn<(from: string, to: string) => Promise<number>>();
+const mockAdd = jest.fn<(from: string, to: string) => Promise<{ bytes: number; sha256: string }>>();
+const SUM = "5e".repeat(32); // what each file adds up to
 
 jest.mock("../../modules/kit-files", () => ({
   addBook: (from: string, to: string) => mockAdd(from, to),
@@ -43,9 +44,12 @@ const named = (meta: Record<string, string>) =>
 function sends(source: Source, size = 4e8) {
   mockAdd.mockImplementationOnce(async (_from, to) => {
     mockBooks.set(to, source);
-    return size;
+    return { bytes: size, sha256: SUM };
   });
 }
+
+// The person's answer when a copy would take the place of a book on the phone
+const answers = (yes: boolean) => jest.fn(async (_title: string, _message: string) => yes);
 
 beforeEach(() => {
   jest.spyOn(store, "loaded").mockReturnValue(true);
@@ -78,25 +82,62 @@ test("a book from a file goes in the library, named as Kiwix names it, and repla
   );
   expect(mockRemoved).toEqual([knots.id]); // its download stops
   expect(mockMoved).toEqual([[mockAdd.mock.calls.at(-1)![1], "/library/zimgit-knots_en_2026-03.zim"]]);
+  // a copy, with what it adds up to, for checking against Kiwix's once the phone is online
   expect(store.get().items[knots.id]).toEqual({
     status: "ready",
     file: "zimgit-knots_en_2026-03.zim",
     received: 7e7,
     total: 7e7,
+    sha256: SUM,
+    copy: "unchecked",
   });
-  expect(describe(got)[0]).toBe(`${knots.title} is on this phone`);
+  expect(describe(got)).toEqual([
+    `${knots.title} is on this phone`,
+    "It's in your library, ready without the internet. Tinfoil Kit checks copies against the original the next " +
+      "time this phone is online.",
+  ]);
 
-  // The same again, or an older one, leaves the phone's copy be; a newer one takes its place
+  // The same again, or an older one, leaves the phone's copy be, asking nothing
+  const ask = answers(true);
   sends(named({ Name: "zimgit-knots_en", Date: "2026-01-01" }));
-  expect(await addFile("content://downloads/1", "zimgit-knots_en_2026-01.zim")).toEqual({ have: knots.id });
+  expect(await addFile("content://downloads/1", "zimgit-knots_en_2026-01.zim", undefined, ask)).toEqual({
+    have: knots.id,
+  });
   expect(mockMoved).toHaveLength(1);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+test("a newer copy takes the place of the book on the phone only if the person says so", async () => {
+  store.queue(knots.id);
+  store.update(knots.id, { status: "ready", file: "zimgit-knots_en_2026-03.zim", total: 7e7, sha256: "ab".repeat(32) });
+  const no = answers(false);
   sends(named({ Name: "zimgit-knots_en", Date: "2026-06-01" }), 8e7);
-  expect(await addFile("content://downloads/2", "zimgit-knots_en_2026-06.zim")).toEqual({ added: knots.id });
+  const kept = await addFile("content://downloads/2", "zimgit-knots_en_2026-06.zim", undefined, no);
+  expect(no).toHaveBeenCalledWith(
+    `Replace your copy of ${knots.title}?`,
+    "This copy is from June 2026, yours from March 2026. Tinfoil Kit checks copies against the original the next " +
+      "time this phone is online.",
+  );
+  expect(kept).toEqual({ kept: knots.id });
+  expect(describe(kept)).toBeUndefined(); // they know
+  expect(mockMoved).toEqual([]);
+  expect(mockRemoved).toEqual([]);
+  expect(store.get().items[knots.id]).toMatchObject({ file: "zimgit-knots_en_2026-03.zim", sha256: "ab".repeat(32) });
+
+  const yes = answers(true);
+  sends(named({ Name: "zimgit-knots_en", Date: "2026-06-01" }), 8e7);
+  expect(await addFile("content://downloads/3", "zimgit-knots_en_2026-06.zim", undefined, yes)).toEqual({
+    added: knots.id,
+  });
   expect(mockMoved.at(-1)![1]).toBe("/library/zimgit-knots_en_2026-06.zim");
-  expect(store.get().items[knots.id]).toMatchObject({
+  expect(mockRemoved).toEqual([knots.id]); // the older one, once this is in
+  expect(store.get().items[knots.id]).toEqual({
     status: "ready",
     file: "zimgit-knots_en_2026-06.zim",
+    received: 8e7,
     total: 8e7,
+    sha256: SUM,
+    copy: "unchecked",
   });
 });
 

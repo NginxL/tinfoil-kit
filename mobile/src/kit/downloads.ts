@@ -2,6 +2,8 @@
 // download manager), so it carries on with the app closed, and the app's native code checks it against Kiwix's
 // SHA-256 and files it in the library as it lands, also with the app closed. It waits for Wi-Fi unless the person
 // allows mobile data. A book copied from the kit at home comes the same way, from the kit, over its Wi-Fi only.
+// A copy, from the kit, another phone or a file, is checked against Kiwix's SHA-256 for the same file once the phone
+// can reach Kiwix: until then nothing shows it's what Kiwix published.
 import { Directory, File, Paths } from "expo-file-system";
 import { addNetworkStateListener } from "expo-network";
 import { AppState, Platform } from "react-native";
@@ -21,7 +23,7 @@ import { closeBook } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { FORGOTTEN, fileName, fileUrl, headers } from "@/kit/home";
-import { checksum, findFile, type ZimFile } from "@/kit/kiwix";
+import { checksum, findFile, ZIM, type ZimFile } from "@/kit/kiwix";
 import { FAILED, faked, spaceLeft } from "@/kit/qa";
 import { store as kitStore, type Store } from "@/kit/store";
 
@@ -40,6 +42,7 @@ export type Phone = {
 };
 
 const AGAIN = 60_000; // when Kiwix's catalog couldn't be reached, ask again after this long
+const DAY = 86_400_000; // when Kiwix has no SHA-256 for a copy's file, ask again after this long
 const EVERY = 1000; // how often to look at the downloads while one is going
 const SPARE = 5e8; // room a download leaves free on the phone
 
@@ -49,8 +52,9 @@ const byId = new Map(catalog.map((b) => [b.id, b]));
 type Source = { url: string; file: string; bytes: number; sha256?: string; headers?: Record<string, string> };
 
 export function createDownloads(store: Store, phone: Phone) {
-  const busy = new Set<string>(); // books being looked up and started
-  const later = new Map<string, number>(); // book: when to look it up again
+  const busy = new Set<string>(); // books being looked up and started, or copies being checked
+  const later = new Map<string, number>(); // book: when to look it up again, or copy: when to check it again
+  const unknown = new Map<string, number>(); // copy: when to ask again for the SHA-256 Kiwix didn't give
   let pending = false;
   let ready = false; // started
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,8 +67,12 @@ export function createDownloads(store: Store, phone: Phone) {
     pending = true;
     queueMicrotask(() => {
       pending = false;
-      for (const [id, it] of Object.entries(store.get().items))
-        if (it.status === "queued" && !busy.has(id) && Date.now() >= (later.get(id) ?? 0)) void begin(id);
+      for (const [id, it] of Object.entries(store.get().items)) {
+        if (busy.has(id) || Date.now() < (later.get(id) ?? 0)) continue;
+        if (it.status === "queued") void begin(id);
+        else if (it.status === "ready" && it.copy === "unchecked" && it.sha256 && Date.now() >= (unknown.get(id) ?? 0))
+          void check(id);
+      }
       soon(); // after any change, such as a book removed or mobile data turned off
     });
   }
@@ -168,6 +176,29 @@ export function createDownloads(store: Store, phone: Phone) {
     }
   }
 
+  // A copy against the SHA-256 Kiwix publishes for its file: the same, and it's as good as a download. When Kiwix
+  // can't be reached, it tries again a minute later at the soonest, with no timer of its own: the phone may be on a
+  // Wi-Fi without the internet, such as the kit's, for days.
+  async function check(id: string) {
+    const it = store.get().items[id];
+    const edition = it?.file && ZIM.exec(it.file)?.[1];
+    if (!it?.file || !edition) return;
+    busy.add(id);
+    try {
+      const zim = await phone.find([edition]); // its newest file: an older one is in the same folder
+      const sum = zim && (await phone.checksum(zim.url.slice(0, zim.url.lastIndexOf("/") + 1) + it.file));
+      const now = store.get().items[id];
+      if (now?.file !== it.file || now.copy !== "unchecked") return; // removed or replaced meanwhile
+      if (!sum)
+        unknown.set(id, Date.now() + DAY); // Kiwix no longer has it, or gives no SHA-256 for it
+      else store.update(id, { copy: sum === it.sha256 && !faked().differs ? undefined : "differs" });
+    } catch {
+      later.set(id, Date.now() + AGAIN); // no answer from Kiwix
+    } finally {
+      busy.delete(id);
+    }
+  }
+
   return {
     // Takes in what happened while the app was closed, then keeps the downloads in step with the store.
     async start() {
@@ -191,8 +222,8 @@ export function createDownloads(store: Store, phone: Phone) {
       store.remove(id);
       if (it.file) phone.delete(`${phone.library}/${it.file}`);
     },
-    // Back in the app, or on another network: books that couldn't reach Kiwix ask again now, and the downloads are
-    // looked at at once, since the phone may have finished some meanwhile.
+    // Back in the app, or on another network: books and copies that couldn't reach Kiwix ask again now, and the
+    // downloads are looked at at once, since the phone may have finished some meanwhile.
     wake() {
       if (!ready) return;
       later.clear();

@@ -72,6 +72,8 @@ test("it says what the build is, and pretends what the menu says", async () => {
   expect(faked().full).toBe(true);
   await act(async () => fireEvent(screen.getByTestId("fake-locked"), "valueChange", true));
   expect(faked().locked).toBe(true);
+  await act(async () => fireEvent(screen.getByTestId("fake-differs"), "valueChange", true));
+  expect(faked().differs).toBe(true);
   await user.press(screen.getByText("As it is"));
   expect(faked().ai).toBeUndefined();
 });

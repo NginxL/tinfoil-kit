@@ -202,6 +202,18 @@ export function Testing() {
             />
           }
         />
+        <Row
+          title="Copies aren't the original"
+          detail="Each copied book fails its check against Kiwix's once online"
+          right={
+            <Switch
+              testID="fake-differs"
+              value={!!fakes.differs}
+              onValueChange={(differs) => fake({ differs })}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
       </Group>
       <Group label="Start over">
         <Row

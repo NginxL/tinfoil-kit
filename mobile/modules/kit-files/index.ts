@@ -16,7 +16,7 @@ const native = requireOptionalNativeModule<{
   stopBook(id: string): void;
   forgetBook(id: string): void;
   books(): Promise<NativeBook[]>;
-  addBook(from: string, to: string): Promise<number>;
+  addBook(from: string, to: string): Promise<Added | number>; // its size alone from builds before the SHA-256
   adding(): { done: number; total: number };
   moveBook(from: string, to: string): void;
   unzstd?(path: string, offset: number, length: number): Uint8Array; // missing from builds before it
@@ -85,12 +85,16 @@ export async function books(): Promise<BookState[]> {
   return (await native.books()).map(({ error, ...b }) => (error ? { ...b, error } : b));
 }
 
+export type Added = { bytes: number; sha256?: string };
+
 // A book from a file, such as one sent with AirDrop or Quick Share: moved (iOS, which gives the app its own copy) or
-// copied (Android) to `to`, and checked against the MD5 checksum that ends every ZIM file. Resolves with its size. Its
-// errors' codes: ERR_NOT_A_BOOK, ERR_DAMAGED (cut short or changed on the way), ERR_FILE.
-export function addBook(from: string, to: string): Promise<number> {
-  if (!native) return Promise.reject(new Error("Books are added in the phone app"));
-  return native.addBook(from, to);
+// copied (Android) to `to`, and checked against the MD5 checksum that ends every ZIM file. Resolves with its size and
+// its SHA-256, worked out in the same pass, for checking it against Kiwix's later. Its errors' codes: ERR_NOT_A_BOOK,
+// ERR_DAMAGED (cut short or changed on the way), ERR_FILE.
+export async function addBook(from: string, to: string): Promise<Added> {
+  if (!native) throw new Error("Books are added in the phone app");
+  const got = await native.addBook(from, to);
+  return typeof got === "number" ? { bytes: got } : got;
 }
 
 // How much of the book being added is checked, in bytes

@@ -58,6 +58,19 @@ test("touch and hold a book to send it to another phone or take it off this one,
   expect(alert.mock.calls.at(-1)![0]).toBe(`Stop downloading ${b.title}?`);
   press("Stop");
   expect(mockRemove).toHaveBeenLastCalledWith(b.id);
+
+  // a copy that isn't the same as the original goes to no other phone, and downloads again in its place
+  await act(async () => store.update(a.id, { copy: "differs" }));
+  expect(screen.getByText("Not the same as the original. Touch and hold to download it again.")).toBeOnTheScreen();
+  await user.longPress(screen.getByTestId(`ready-${a.id}`));
+  expect(alert.mock.calls.at(-1)![1]).toMatch(/^This copy isn't the same as the original/);
+  expect((alert.mock.calls.at(-1)![2] as AlertButton[]).map((x) => x.text)).toEqual([
+    "Download it again",
+    "Remove from this phone",
+    "Cancel",
+  ]);
+  press("Download it again");
+  expect(mockRemove).toHaveBeenLastCalledWith(a.id);
 });
 
 test("on a phone's hotspot, which expo-network calls Wi-Fi, a book says it waits for Wi-Fi, as its download does", async () => {

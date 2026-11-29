@@ -39,18 +39,35 @@ function remove(id: string, title: string, it: Item) {
   );
 }
 
-// Touch and hold: a book goes to another phone or comes off this one, or stops downloading
+// Touch and hold: a book goes to another phone or comes off this one, or stops downloading. A copy that isn't the same
+// as the original goes nowhere, and downloads again in its place.
 function offer(id: string, it: Item) {
   const title = byId.get(id)!.title;
   if (it.status === "ready" && it.file) {
     const file = it.file;
+    const differs = it.copy === "differs";
     const buttons: AlertButton[] = [
-      { text: SEND, onPress: () => send(title, file) },
+      differs
+        ? {
+            text: "Download it again",
+            onPress: () => {
+              removeBook(id);
+              store.queue(id);
+            },
+          }
+        : { text: SEND, onPress: () => send(title, file) },
       { text: "Remove from this phone", style: "destructive", onPress: () => remove(id, title, it) },
       { text: "Cancel", style: "cancel" },
     ];
     // On Android the last of three buttons is the main one, at the right, and the first sits apart at the left
-    Alert.alert(title, `${size(it.total)} on this phone.`, Platform.OS === "android" ? buttons.reverse() : buttons);
+    Alert.alert(
+      title,
+      differs
+        ? "This copy isn't the same as the original, so it may have been changed on its way here. Download it again " +
+            "to replace it with the original."
+        : `${size(it.total)} on this phone.`,
+      Platform.OS === "android" ? buttons.reverse() : buttons,
+    );
   } else if (it.status === "ready") remove(id, title, it);
   else
     Alert.alert(`Stop downloading ${title}?`, "What has downloaded so far is deleted.", [
@@ -156,7 +173,9 @@ export function Library() {
           onLongPress={() => offer(id, it)}
         >
           <Text style={[styles.title, { color: c.ink }]}>{byId.get(id)!.title}</Text>
-          <Text style={[styles.detail, { color: c.mute }]}>{statusLine(it, onWifi, cellular)}</Text>
+          <Text style={[styles.detail, { color: it.copy === "differs" ? c.accentText : c.mute }]}>
+            {statusLine(it, onWifi, cellular)}
+          </Text>
         </Card>
       ))}
       {mine.length === 0 && noTryIt ? (

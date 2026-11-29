@@ -11,10 +11,13 @@ export type Item = {
   received: number;
   total: number;
   file?: string; // Kiwix's file, e.g. wikipedia_en_medicine_mini_2026-10.zim
-  sha256?: string; // what Kiwix says it should be
+  sha256?: string; // what it adds up to: what Kiwix says, or for a copy, what the phone worked out as it came
   task?: string; // the phone's download of it
   error?: string;
   from?: KitFile; // copied from the kit at home, not downloaded from Kiwix
+  // A copy, from a file, another phone or the kit at home, not checked yet against what Kiwix publishes, or checked and
+  // not the same. Once it is, it's as good as a download.
+  copy?: "unchecked" | "differs";
 };
 // A map being downloaded: of a new place, or the same place from a newer world map
 export type MapDownload = {
@@ -88,13 +91,15 @@ export function createStore(storage: Storage) {
       if (state.items[id]) return;
       set({ ...state, items: { ...state.items, [id]: { status: "queued", received: 0, total: 0 } } });
     },
-    // A book that's on the phone already, such as one added from a file
-    ready(id: string, file: string, bytes: number) {
-      set({ ...state, items: { ...state.items, [id]: { status: "ready", received: bytes, total: bytes, file } } });
+    // A copy of a book that's on the phone already, such as one added from a file
+    added(id: string, file: string, bytes: number, sha256?: string) {
+      const item: Item = { status: "ready", received: bytes, total: bytes, file, copy: "unchecked" };
+      set({ ...state, items: { ...state.items, [id]: sha256 ? { ...item, sha256 } : item } });
     },
     copy(id: string, from: KitFile) {
       if (state.items[id]) return;
-      set({ ...state, items: { ...state.items, [id]: { status: "queued", received: 0, total: from.bytes, from } } });
+      const item: Item = { status: "queued", received: 0, total: from.bytes, from, copy: "unchecked" };
+      set({ ...state, items: { ...state.items, [id]: item } });
     },
     setHome(home: HomeKit | undefined) {
       set({ ...state, home });

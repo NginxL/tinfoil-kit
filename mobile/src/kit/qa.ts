@@ -17,6 +17,7 @@ export type Fakes = {
   tipCard?: boolean; // the Library's tip card, on or off, whatever the website says
   tipVersion?: "a" | "b"; // a test's version, whichever this phone is in
   locked?: boolean; // a kit at home takes no access code, as after 100 wrong ones; phones it let in still copy
+  differs?: boolean; // each copy of a book, checked against Kiwix's, isn't the same, as a changed one wouldn't be
 };
 
 export const FULL = 2e8; // the room a full phone has left, in bytes

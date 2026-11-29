@@ -5,8 +5,11 @@ import type { Item, MapDownload, State } from "@/kit/store";
 export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string, offline?: boolean): string {
   const sofar = item.received && item.total ? `${size(item.received)} of ${size(item.total)}` : "";
   switch (item.status) {
-    case "ready":
-      return item.total ? `Ready · ${size(item.total)}` : "Ready";
+    case "ready": {
+      if (item.copy === "differs") return "Not the same as the original. Touch and hold to download it again.";
+      const ready = item.total ? `Ready · ${size(item.total)}` : "Ready";
+      return item.copy === "unchecked" ? `${ready} · a copy, not checked yet` : ready; // till the phone is online
+    }
     case "failed":
       return `Stopped: ${(item.error || "something went wrong").replace(/\.$/, "")}. Tap to try again.`;
     case "checking":

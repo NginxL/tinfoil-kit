@@ -54,6 +54,11 @@ test("a phone shares its books that are ready and its map, and names nothing els
 
   // without a map, no fonts or icons either
   expect(shared("iPhone", { items }, here)).toMatchObject({ listing: { map: null }, folders: {} });
+
+  // a copy goes on to another phone, with its sum, unless it isn't the same as Kiwix's
+  const copy = { ...items[first.id], copy: "unchecked" } as const;
+  expect(shared("iPhone", { items: { [first.id]: copy } }, here).listing.books).toHaveLength(1);
+  expect(shared("iPhone", { items: { [first.id]: { ...copy, copy: "differs" } } }, here).listing.books).toEqual([]);
 });
 
 test("the other phone reads it as it reads a kit's: the same book, and the same place's map", () => {

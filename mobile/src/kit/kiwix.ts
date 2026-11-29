@@ -11,7 +11,7 @@ export type ZimFile = {
 
 type Get = (url: string) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
-const ZIM = /^(.+)_(\d{4}-\d{2})\.zim$/;
+export const ZIM = /^(.+)_(\d{4}-\d{2})\.zim$/; // Kiwix's file names: wikipedia_en_medicine_mini_2026-10.zim
 
 function attr(tag: string, name: string): string {
   return new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]?.replace(/&amp;/g, "&") ?? "";

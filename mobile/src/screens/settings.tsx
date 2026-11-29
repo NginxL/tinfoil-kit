@@ -37,7 +37,8 @@ const NEARBY = Platform.OS === "ios" ? "AirDrop" : "Quick Share";
 async function pick() {
   const got = await getDocumentAsync({ type: "*/*", copyToCacheDirectory: false }).catch(() => undefined);
   const file = got && !got.canceled ? got.assets[0] : undefined;
-  if (file) Alert.alert(...describe(await addFile(file.uri, file.name, file.size)));
+  const said = file && describe(await addFile(file.uri, file.name, file.size));
+  if (said) Alert.alert(...said);
 }
 
 // Settings comes in two parts, each headed like a chapter of the manual: getting ready while there's internet, in
