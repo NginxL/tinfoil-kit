@@ -45,6 +45,8 @@ appId: com.tinfoilkit.app
 - takeScreenshot: try-it
 - tapOn:
     id: "get-try-it"
+- tapOn:
+    text: "Library"
     waitToSettleTimeoutMs: 2000
 # By the cards' ids: on an iPhone each card is one button, its words one label ("Downloading, Water treatment, ...")
 - extendedWaitUntil:

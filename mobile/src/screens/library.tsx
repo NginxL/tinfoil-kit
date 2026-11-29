@@ -1,5 +1,5 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { shareAsync } from "expo-sharing";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, type AlertButton } from "react-native";
 
@@ -14,7 +14,7 @@ import { size } from "@/kit/format";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { useJar } from "@/kit/tips";
-import { radius, space, useColors } from "@/theme";
+import { space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -76,8 +76,8 @@ function offer(id: string, it: Item) {
     ]);
 }
 
-// After the first slides, while there are no books: a small kit to start with
-function TryIt() {
+// After the first slides, on Ask and here, while there are no books: a small kit to start with
+export function TryIt() {
   const titles = starter.map((b) => b.title);
   return (
     <Prep
@@ -130,15 +130,24 @@ export function Library() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            // Search is Ask's: the button takes the person there, ready to type
+            <Pressable
+              testID="library-search"
+              accessibilityRole="button"
+              accessibilityLabel="Search your books"
+              hitSlop={space.s}
+              onPress={() => router.navigate({ pathname: "/", params: { type: "1" } })}
+              style={styles.headerButton}
+            >
+              <Icon name="search" color={c.accent} size={22} />
+            </Pressable>
+          ),
+        }}
+      />
       <NoInternet />
-      <Pressable
-        accessibilityRole="search"
-        onPress={() => router.navigate("/ask")}
-        style={[styles.search, { borderColor: c.edge, backgroundColor: c.cell }]}
-      >
-        <Icon name="search" color={c.mute} size={16} />
-        <Text style={[styles.searchText, { color: c.mute }]}>Search everything offline</Text>
-      </Pressable>
       {mine.length === 0 && !noTryIt ? <TryIt /> : null}
       {getting.map(([id, it]) => {
         const paused = offline && it.status !== "failed" && it.status !== "checking"; // until the internet's back
@@ -195,18 +204,7 @@ export function Library() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl },
-  search: {
-    borderWidth: 1.5,
-    borderRadius: radius.cell,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s,
-    paddingHorizontal: space.m,
-    paddingVertical: 10,
-    marginBottom: space.l,
-    marginRight: 3,
-  },
-  searchText: { fontSize: 15 },
+  headerButton: { padding: space.xs },
   title: { fontSize: 17, fontWeight: "700" },
   detail: { fontSize: 14, marginTop: 3 },
   footer: { fontSize: 13, lineHeight: 18, marginTop: space.s, marginHorizontal: space.xs },

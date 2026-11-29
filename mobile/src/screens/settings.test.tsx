@@ -1,14 +1,41 @@
 import { expect, jest, test } from "@jest/globals";
-import { act, render, screen } from "@testing-library/react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { Alert } from "react-native";
 
+import { catalog } from "@/kit/catalog";
 import { fake } from "@/kit/qa";
+import { store } from "@/kit/store";
 
 import { Settings } from "./settings";
 
 let mockReachable: boolean | undefined = true;
 jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: mockReachable }) }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
-jest.mock("../../modules/kit-files", () => ({}));
+const mockRemoved: string[] = [];
+const mockEmptied: string[] = [];
+const mockForgetPages = jest.fn(async () => {});
+jest.mock("../../modules/kit-files", () => ({ forgetPages: () => mockForgetPages() }));
+jest.mock("@/kit/downloads", () => ({
+  libraryPath: () => "/docs/library",
+  removeBook: (id: string) => {
+    mockRemoved.push(id);
+    jest.requireActual<typeof import("@/kit/store")>("@/kit/store").store.remove(id);
+  },
+}));
+jest.mock("@/kit/maps", () => ({ mapsPath: () => "/docs/maps" }));
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: { uri: "file:///caches/" }, totalDiskSpace: 128e9 },
+  Directory: class {
+    exists = true;
+    uri: string;
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+    list() {
+      return [{ delete: () => void mockEmptied.push(this.uri) }];
+    }
+  },
+}));
 
 test("with internet, getting ready comes first; with none, what works when it's down does", async () => {
   const order = () => screen.getAllByTestId(/^chapter-/).map((e) => e.props.testID as string);
@@ -36,4 +63,24 @@ test("This phone shows the room left again when the testing menu pretends the ph
   await act(async () => fake({ full: true }));
   expect(screen.getByText(/^200 MB free of/)).toBeOnTheScreen();
   await act(async () => fake({ full: false }));
+});
+
+test("Wipe all data, once you say so, leaves the phone as a fresh install has it, books' stored pages too", async () => {
+  const [one, two] = catalog;
+  await act(async () => {
+    store.welcome([one.id, two.id]);
+    store.setCellular(true);
+    store.mapReady("us/alabama", "us-alabama-20261127.pmtiles");
+  });
+  const alert = jest.spyOn(Alert, "alert");
+  await render(<Settings />);
+  await userEvent.setup().press(screen.getByRole("button", { name: "Wipe all data" }));
+  expect(store.get().items[one.id]).toBeDefined(); // not until it's confirmed
+  const buttons = alert.mock.calls[0][2]!;
+  expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Wipe"]);
+  await act(async () => buttons[1].onPress!());
+  expect(mockRemoved.sort()).toEqual([one.id, two.id].sort());
+  expect(mockEmptied).toEqual(expect.arrayContaining(["file:///docs/library", "file:///docs/maps", "file:///caches/"]));
+  expect(mockForgetPages).toHaveBeenCalled();
+  expect(store.get()).toEqual({ welcomed: false, cellular: false, items: {} });
 });

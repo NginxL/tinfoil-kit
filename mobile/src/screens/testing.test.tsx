@@ -34,7 +34,7 @@ jest.mock("expo-file-system", () => ({
   },
 }));
 
-const [one, two] = catalog;
+const [one] = catalog;
 
 afterEach(async () => {
   mockRemoved.length = mockEmptied.length = 0;
@@ -90,24 +90,6 @@ test("what the app keeps leaves out the codes and keys that let a phone in, as b
   expect(sent).toContain("Kitchen Mac");
   expect(sent).not.toMatch(/48217736|90517342|tk_secretkey/);
   expect(screen.queryByText(/48217736|90517342|tk_secretkey/)).toBeNull();
-});
-
-test("reset everything, once you say so, leaves the phone as a fresh install has it", async () => {
-  await act(async () => {
-    store.welcome([one.id, two.id]);
-    store.setCellular(true);
-    store.mapReady("us/alabama", "us-alabama-20261127.pmtiles");
-  });
-  const alert = jest.spyOn(Alert, "alert");
-  await render(<Testing />);
-  await userEvent.setup().press(screen.getByTestId("reset-all"));
-  expect(store.get().items[one.id]).toBeDefined(); // not until it's confirmed
-  const buttons = alert.mock.calls[0][2]!;
-  expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Reset"]);
-  await act(async () => buttons[1].onPress!());
-  expect(mockRemoved.sort()).toEqual([one.id, two.id].sort());
-  expect(mockEmptied).toEqual(expect.arrayContaining(["file:///docs/library", "file:///docs/maps", "file:///caches/"]));
-  expect(store.get()).toEqual({ welcomed: false, cellular: false, items: {} });
 });
 
 test("the first screen again keeps the books", async () => {

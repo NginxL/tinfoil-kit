@@ -1,6 +1,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { Alert, type AlertButton } from "react-native";
 
 import { starter } from "@/kit/catalog";
@@ -12,7 +13,11 @@ import { Library } from "./library";
 
 const mockRemove = jest.fn<(id: string) => void>();
 const mockShare = jest.fn<(url: string, o: object) => Promise<void>>(async () => {});
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), navigate: jest.fn() },
+  // The header's button, drawn where the test can press it
+  Stack: { Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => options.headerRight?.() ?? null },
+}));
 jest.mock("expo-sharing", () => ({ shareAsync: (url: string, o: object) => mockShare(url, o) }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library", removeBook: (id: string) => mockRemove(id) }));
 let mockReachable: boolean | undefined;
@@ -87,7 +92,7 @@ test("on a phone's hotspot, which expo-network calls Wi-Fi, a book says it waits
   expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 400 MB")).toBeOnTheScreen();
 });
 
-test("each book is a page; one downloading says how long is left once it can tell, and the search opens Ask", async () => {
+test("each book is a page; one downloading says how long is left once it can tell; Search opens Ask to type in", async () => {
   const [, b] = starter;
   let now = 1e6;
   jest.spyOn(Date, "now").mockImplementation(() => now);
@@ -106,8 +111,8 @@ test("each book is a page; one downloading says how long is left once it can tel
     await act(async () => store.update(b.id, { received: 1e8 + s * 1e7 })); // 10 MB a second
   }
   expect(screen.getByText("150 MB of 400 MB · about 1 min left")).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByText("Search everything offline"));
-  expect(router.navigate).toHaveBeenCalledWith("/ask");
+  await userEvent.setup().press(screen.getByRole("button", { name: "Search your books" }));
+  expect(router.navigate).toHaveBeenCalledWith({ pathname: "/", params: { type: "1" } });
   stop();
 });
 

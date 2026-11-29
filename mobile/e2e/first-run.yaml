@@ -1,9 +1,10 @@
-# The phone app's first run, on a fresh install: three slides, nothing asking for a permission, then the Library's
-# try-it card, and the try-it kit downloading and checked. CI runs this and the other parts (config.yaml) on an iPhone
-# simulator and an Android emulator with qa.py, which films them (tests/drive.py record): a label is what the video's
-# caption says from that step on. e2e/internet.py stands in for Kiwix, serving the test books tests/make_zims.py makes,
-# for Protomaps, serving a piece of the real world map around Huntsville, and for a kit at home. Locally: install the
-# app afresh, then maestro test mobile/e2e. clearState would reinstall it on iOS, under another folder name.
+# The phone app's first run, on a fresh install: three slides, nothing asking for a permission, then Ask, where the app
+# opens, with the try-it card, and the try-it kit downloading and checked. CI runs this and the other parts
+# (config.yaml) on an iPhone simulator and an Android emulator with qa.py, which films them (tests/drive.py record): a
+# label is what the video's caption says from that step on. e2e/internet.py stands in for Kiwix, serving the test books
+# tests/make_zims.py makes, for Protomaps, serving a piece of the real world map around Huntsville, and for a kit at
+# home. Locally: install the app afresh, then maestro test mobile/e2e. clearState would reinstall it on iOS, under
+# another folder name.
 appId: com.tinfoilkit.app
 ---
 # Nothing granted, so a question for a permission would show
@@ -36,18 +37,22 @@ appId: com.tinfoilkit.app
 - takeScreenshot: intro-3
 - tapOn:
     text: "Get started"
-    label: "Then the Library, with the try-it kit on a card"
+    label: "Then Ask, where the app opens, with the try-it kit on a card"
     waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "Start with the try-it kit"
     timeout: 15000
 - assertVisible: "Field medicine books, Military medicine, Post-disaster guides, Water treatment, Food .*"
 - assertVisible: "Not now"
+- assertVisible:
+    id: "ask-question"
 - assertNotVisible: "Allow"
 - takeScreenshot: first-screen
 - tapOn:
     id: "get-try-it"
     label: "The try-it kit downloads, and each book is checked"
+- tapOn:
+    text: "Library"
     waitToSettleTimeoutMs: 2000 # the downloads' gauges move until they're done
 - assertVisible: "On this phone"
 # Every book downloads in the background, is checked and moves to On this phone

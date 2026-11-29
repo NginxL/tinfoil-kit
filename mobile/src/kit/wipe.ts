@@ -1,0 +1,42 @@
+// Starting over: Wipe all data in Settings, which leaves the app as a fresh install has it, and the testing menu's
+// smaller ways
+import { Directory, Paths } from "expo-file-system";
+
+import { forgetPages } from "../../modules/kit-files";
+import { libraryPath, removeBook } from "./downloads";
+import { mapsPath } from "./maps";
+import { store } from "./store";
+
+// Everything in a folder, gone; the folder stays
+function empty(path: string) {
+  const dir = new Directory(path.startsWith("file:") ? path : `file://${path}`);
+  if (!dir.exists) return;
+  for (const entry of dir.list())
+    try {
+      entry.delete();
+    } catch {} // in use: the rest still go
+}
+
+export function removeBooks() {
+  for (const id of Object.keys(store.get().items)) removeBook(id);
+}
+
+export function removeMap() {
+  store.forgetMap();
+  empty(mapsPath());
+}
+
+export function clearCaches() {
+  empty(Paths.cache.uri);
+}
+
+// Every book, the map, every setting and what books' pages kept. The key this phone shares with stays, so phones that
+// copied from it before still know it.
+export function wipeAll() {
+  removeBooks();
+  empty(libraryPath());
+  removeMap();
+  clearCaches();
+  void forgetPages().catch(() => {});
+  store.startOver(false);
+}

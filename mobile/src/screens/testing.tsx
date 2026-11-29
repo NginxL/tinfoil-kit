@@ -1,15 +1,13 @@
 import Constants from "expo-constants";
-import { Directory, Paths } from "expo-file-system";
 import { Stack } from "expo-router";
 import { Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "react-native";
 
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
-import { libraryPath, removeBook } from "@/kit/downloads";
-import { mapsPath } from "@/kit/maps";
 import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
 import { readSettings, useJar } from "@/kit/tips";
+import { clearCaches, removeBooks, removeMap } from "@/kit/wipe";
 import { space, useColors } from "@/theme";
 
 // What each platform's AI can say it is (modules/kit-files), to pretend
@@ -35,37 +33,6 @@ const VERSIONS: [Fakes["tipVersion"], string][] = [
 ];
 
 const stand = process.env.EXPO_PUBLIC_KIWIX_CATALOG;
-
-// Everything in a folder, gone; the folder stays
-function empty(path: string) {
-  const dir = new Directory(path.startsWith("file:") ? path : `file://${path}`);
-  if (!dir.exists) return;
-  for (const entry of dir.list())
-    try {
-      entry.delete();
-    } catch {} // in use: the rest still go
-}
-
-function removeBooks() {
-  for (const id of Object.keys(store.get().items)) removeBook(id);
-}
-
-function removeMap() {
-  store.forgetMap();
-  empty(mapsPath());
-}
-
-function clearCaches() {
-  empty(Paths.cache.uri);
-}
-
-function resetAll() {
-  removeBooks();
-  empty(libraryPath());
-  removeMap();
-  clearCaches();
-  store.startOver(false);
-}
 
 function sure(title: string, message: string, verb: string, act: () => void) {
   Alert.alert(`${title}?`, message, [
@@ -245,14 +212,6 @@ export function Testing() {
           title="Clear the caches"
           detail="Files opened from books, and other leftovers"
           onPress={() => sure("Clear the caches", "Books, the map and settings stay.", "Clear", clearCaches)}
-        />
-        <Row
-          testID="reset-all"
-          title="Reset everything"
-          detail="As a fresh install: every book, the map and every setting gone"
-          onPress={() =>
-            sure("Reset everything", "Everything on this phone from Tinfoil Kit is deleted.", "Reset", resetAll)
-          }
         />
       </Group>
       <Group label="What the app keeps">

@@ -1,5 +1,5 @@
-# The hidden testing menu: what this build is, the intro again with the books kept,
-# and Reset everything, which leaves the app as a fresh install has it; then Not now, and nothing downloads
+# The hidden testing menu: what this build is, and the intro again with the books kept; then Wipe all data in Settings,
+# which leaves the app as a fresh install has it, and Not now: nothing downloads
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -12,7 +12,7 @@ appId: com.tinfoilkit.app
 # Scrolled down, past the commit, which changes with each run
 - scrollUntilVisible:
     element:
-      id: "reset-all"
+      text: "Clear the caches"
     timeout: 20000
 - takeScreenshot: testing
 # Off the bars: iOS's are see-through, and Maestro counts a row under one as on screen, where a tap lands on the bar
@@ -29,16 +29,16 @@ appId: com.tinfoilkit.app
 - tapOn: "Library"
 - assertVisible:
     id: "ready-zimgit-medicine_en"
-- runFlow: steps/menu.yaml
+- runFlow: steps/settings.yaml
 - scrollUntilVisible:
     centerElement: true
     element:
-      id: "reset-all"
+      id: "wipe-all"
     timeout: 20000
 - tapOn:
-    id: "reset-all"
-    label: "Reset everything, as a fresh install"
-- tapOn: "Reset"
+    id: "wipe-all"
+    label: "Wipe all data, in Settings: as a fresh install"
+- tapOn: "Wipe"
 - runFlow: steps/intro.yaml
 - extendedWaitUntil:
     visible:
@@ -47,10 +47,9 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "not-now"
     label: "Not now: nothing downloads"
+- assertVisible: "No books yet"
+- takeScreenshot: ask-empty
 - tapOn: "Library"
 - assertVisible: "Nothing yet"
 - assertNotVisible: "Downloading"
 - takeScreenshot: library-empty
-- tapOn: "Ask"
-- assertVisible: "No books yet"
-- takeScreenshot: ask-empty

@@ -20,6 +20,7 @@ const light = {
   onNight: "#F3F0E6",
   nightMute: "#C9C5B8",
   paused: "#BDB8A8", // a download's gauge while it waits for the internet
+  danger: "#C4261D", // what can't be undone: Wipe all data
 };
 
 const dark: typeof light = {
@@ -39,6 +40,7 @@ const dark: typeof light = {
   onNight: "#F3F0E6",
   nightMute: "#A9A596",
   paused: "#4A4F44",
+  danger: "#FF6B5E",
 };
 
 export type Colors = typeof light;

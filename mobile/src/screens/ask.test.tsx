@@ -9,6 +9,8 @@ import { Ask } from "./ask";
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
+const mockSetParams = jest.fn();
+let mockParams: { type?: string } = {};
 const mockOpened: string[] = [];
 const mockSurvival = book([
   {
@@ -30,9 +32,14 @@ jest.mock("expo-network", () => ({
   useNetworkState: () => ({ isInternetReachable: true }),
 }));
 jest.mock("expo-router", () => ({
-  router: { push: (to: unknown) => mockPush(to), navigate: (to: unknown) => mockNavigate(to) },
+  router: {
+    push: (to: unknown) => mockPush(to),
+    navigate: (to: unknown) => mockNavigate(to),
+    setParams: (p: unknown) => mockSetParams(p),
+  },
   useFocusEffect: (effect: () => () => void) =>
     jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => mockAI,
@@ -48,13 +55,31 @@ jest.mock("@/kit/books", () => {
   };
 });
 
-test("a question finds the best passages in the books on this phone, and each opens its page", async () => {
+test("the app opens on Ask, which offers books first: the try-it kit, then Settings, and says when they're coming", async () => {
   const user = userEvent.setup();
   await render(<Ask />);
+  expect(screen.getByText("Start with the try-it kit")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Not now" }));
   expect(screen.getByText("No books yet")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Choose books" }));
   expect(mockNavigate).toHaveBeenCalledWith("/settings");
 
+  await act(async () => store.queue(starter[0].id));
+  expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Open the Library" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/library");
+});
+
+test("from the Library's search button, the question's field is ready to type in", async () => {
+  mockParams = { type: "1" };
+  await render(<Ask />);
+  expect(mockSetParams).toHaveBeenCalledWith({ type: undefined });
+  mockParams = {};
+});
+
+test("a question finds the best passages in the books on this phone, and each opens its page", async () => {
+  const user = userEvent.setup();
+  await render(<Ask />);
   const id = starter[0].id;
   await act(async () => {
     store.queue(id);

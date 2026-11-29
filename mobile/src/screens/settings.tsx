@@ -10,6 +10,7 @@ import { catalog, groups } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
+import { wipeAll } from "@/kit/wipe";
 import { mono, page, space, useColors } from "@/theme";
 
 function freeSpace(): string {
@@ -34,6 +35,17 @@ const openTesting = tapper(() => router.push("/settings/testing"));
 const NEARBY = Platform.OS === "ios" ? "AirDrop" : "Quick Share";
 
 // A book another phone sent, or one saved on this one, from the phone's own file picker
+function wipe() {
+  Alert.alert(
+    "Wipe all data?",
+    "Every book, the map and every setting come off this phone, and the app starts over from the first slides.",
+    [
+      { text: "Cancel", style: "cancel" },
+      { text: "Wipe", style: "destructive", onPress: wipeAll },
+    ],
+  );
+}
+
 async function pick() {
   const got = await getDocumentAsync({ type: "*/*", copyToCacheDirectory: false }).catch(() => undefined);
   const file = got && !got.canceled ? got.assets[0] : undefined;
@@ -195,6 +207,9 @@ export function Settings() {
           />
         </Group>
       )}
+      <Group footer="Takes every book, the map and your settings off this phone.">
+        <Row testID="wipe-all" title="Wipe all data" danger onPress={wipe} />
+      </Group>
       <View style={styles.end} />
     </ScrollView>
   );

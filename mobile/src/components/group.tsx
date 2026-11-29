@@ -193,6 +193,7 @@ type RowProps = {
   detail?: string;
   icon?: keyof typeof icons;
   accent?: boolean; // an orange tile, for what's happening now
+  danger?: boolean; // in red, for what can't be undone
   right?: ReactNode;
   below?: ReactNode; // under the words, such as a progress bar
   onPress?: () => void;
@@ -200,7 +201,7 @@ type RowProps = {
   testID?: string;
 };
 
-export function Row({ title, detail, icon, accent, right, below, onPress, onLongPress, testID }: RowProps) {
+export function Row({ title, detail, icon, accent, danger, right, below, onPress, onLongPress, testID }: RowProps) {
   const c = useColors();
   const body = (
     <View style={styles.row}>
@@ -210,7 +211,7 @@ export function Row({ title, detail, icon, accent, right, below, onPress, onLong
         </View>
       ) : null}
       <View style={styles.text}>
-        <Text style={[styles.title, { color: c.ink }]}>{title}</Text>
+        <Text style={[styles.title, { color: danger ? c.danger : c.ink }]}>{title}</Text>
         {detail ? <Text style={[styles.detail, { color: c.mute }]}>{detail}</Text> : null}
         {below}
       </View>

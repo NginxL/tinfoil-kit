@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
@@ -11,6 +11,7 @@ import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
 import { search, type Passage } from "@/kit/search";
 import { useKit } from "@/kit/store";
+import { TryIt } from "@/screens/library";
 import { space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
@@ -27,16 +28,28 @@ type Results = {
 const since = (started: number) => ((Date.now() - started) / 1000).toFixed(1);
 
 // Ask, as on the kit page: a question, then the best passages from the books on this phone, each opening its page,
-// and on a phone with AI built in, its answer from them.
+// and on a phone with AI built in, its answer from them. The app opens on it, so with no books yet it offers some first.
 export function Ask() {
   const c = useColors();
-  const { items, cellular } = useKit();
+  const { items, cellular, noTryIt } = useKit();
+  const { type } = useLocalSearchParams<{ type?: string }>(); // from the Library's search button: ready to type
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const [ai, setAI] = useState<AIState>("none");
   const [aiError, setAIError] = useState<string>();
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState<"searching" | "answering">();
   const [found, setFound] = useState<Results>();
-  const books = Object.entries(items).filter(([id, it]) => it.status === "ready" && it.file && byId.has(id));
+  const mine = Object.entries(items).filter(([id]) => byId.has(id));
+  const books = mine.filter(([, it]) => it.status === "ready" && it.file);
+  const coming = mine.some(([, it]) => it.status !== "ready" && it.status !== "failed");
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!type) return;
+      field.current?.focus();
+      router.setParams({ type: undefined });
+    }, [type]),
+  );
 
   // What the phone's AI can do: again each time Ask shows, and every few seconds while its model downloads
   useFocusEffect(
@@ -115,8 +128,31 @@ export function Ask() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
       <NoInternet style={styles.band} />
+      {books.length > 0 ? null : coming ? (
+        <Prep
+          testID="books-coming"
+          title="Your books are on their way"
+          text="Search reads them once they're in. The Library shows how they're going."
+          style={styles.prep}
+        >
+          <Button testID="open-library" title="Open the Library" onPress={() => router.navigate("/library")} />
+        </Prep>
+      ) : mine.length === 0 && !noTryIt ? (
+        <View style={styles.prep}>
+          <TryIt />
+        </View>
+      ) : (
+        <Prep
+          title="No books yet"
+          text="Search reads the books on this phone. Get some in Settings."
+          style={styles.prep}
+        >
+          <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
+        </Prep>
+      )}
       <Group label="Your question">
         <TextInput
+          ref={field}
           testID="ask-question"
           value={question}
           onChangeText={setQuestion}
@@ -153,15 +189,6 @@ export function Ask() {
         <Group>
           <Row title={busy === "searching" ? "Searching your books" : "The AI is reading your books"} />
         </Group>
-      ) : null}
-      {books.length === 0 ? (
-        <Prep
-          title="No books yet"
-          text="Search reads the books on this phone. Get some in Settings."
-          style={styles.prep}
-        >
-          <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
-        </Prep>
       ) : null}
       {found && (found.answer || found.failed) ? (
         <View style={styles.found}>
