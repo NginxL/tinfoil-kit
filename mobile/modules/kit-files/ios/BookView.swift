@@ -27,7 +27,9 @@ final class BookView: ExpoView, WKNavigationDelegate, WKUIDelegate {
     super.init(appContext: appContext)
     let config = WKWebViewConfiguration()
     config.setURLSchemeHandler(files, forURLScheme: BookFiles.scheme)
-    config.websiteDataStore = .nonPersistent()
+    // What pages store stays on the phone, each book apart by its origin, until Wipe all data. Some books keep their
+    // list of documents in IndexedDB, and a store with nothing on disk can't hold files there: they'd spin forever.
+    config.websiteDataStore = .default()
     config.allowsInlineMediaPlayback = true
     config.dataDetectorTypes = []
     config.preferences.javaScriptCanOpenWindowsAutomatically = false

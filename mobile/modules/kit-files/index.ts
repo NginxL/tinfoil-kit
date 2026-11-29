@@ -21,6 +21,7 @@ const native = requireOptionalNativeModule<{
   adding(): { done: number; total: number };
   moveBook(from: string, to: string): void;
   unzstd?(path: string, offset: number, length: number): Uint8Array; // missing from builds before it
+  forgetPages?(): Promise<void>; // missing from builds before it
   findKits(seconds: number): Promise<FoundKit[]>;
   kitRequest?(o: KitRequest): Promise<KitAnswer>; // missing from builds before it
   cameraAccess?(): Promise<boolean>; // missing from builds before the camera
@@ -115,6 +116,11 @@ export function moveBook(from: string, to: string) {
 // A cluster of a book's pages, a Zstandard frame at `offset` in its file, decompressed by zstd's own decoder: for the
 // ZIM reader, where the phone has it
 export const unzstd = native?.unzstd && native.unzstd.bind(native);
+
+// What books' pages stored on the phone (some keep their list of documents), gone: for Wipe all data
+export function forgetPages(): Promise<void> {
+  return native?.forgetPages?.() ?? Promise.resolve();
+}
 
 export type DownloadOptions = {
   url: string;

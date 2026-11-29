@@ -32,6 +32,28 @@ Give small frequent sips. Severe dehydration with confusion or no urine for 8 ho
                 """<p>A <b>tourniquet</b> stops severe limb bleeding when direct pressure fails. Place it 5 to 7 cm (2 to 3 inches) above the wound,
 not on a joint, and tighten until the bleeding stops. Note the time it was applied.</p>""",
             ),
+            # As the books nautilus makes (zimgit-*) do: their list of documents in the page's own database, with a file
+            "Storage": (
+                "Storage",
+                """<p id="kept">Checking that this page can keep its list.</p>
+<script>
+function say(text) { document.getElementById("kept").textContent = text; }
+function fail() { say("This page can't keep its list."); }
+try {
+  var open = indexedDB.open("check", 1);
+  open.onupgradeneeded = function () { open.result.createObjectStore("files"); };
+  open.onerror = fail;
+  open.onsuccess = function () {
+    try {
+      var tx = open.result.transaction("files", "readwrite");
+      tx.objectStore("files").put(new Blob(["x"]), "x");
+      tx.oncomplete = function () { say("This page keeps its list."); };
+      tx.onabort = fail;
+    } catch (e) { fail(); }
+  };
+} catch (e) { fail(); }
+</script>""",
+            ),
         },
     ),
     "testsurvival_en": (

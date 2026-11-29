@@ -81,6 +81,15 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - assertVisible:
     id: "book-home"
+- tapOn:
+    id: "search-book"
+    label: "A page keeps its list in its own database, with a file in it, as the zimgit books do"
+- inputText: "Stora"
+- tapOn:
+    id: "found-Storage"
+- extendedWaitUntil:
+    visible: "This page keeps its list."
+    timeout: 30000
 # Android's back button, in a book opened afresh. The first back may only put the keyboard away, and closing the
 # search with it keeps what was typed.
 - runFlow:

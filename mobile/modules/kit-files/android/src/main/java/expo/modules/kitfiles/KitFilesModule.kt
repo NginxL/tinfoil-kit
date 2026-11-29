@@ -4,9 +4,12 @@ import android.Manifest
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -104,6 +107,12 @@ class KitFilesModule : Module() {
     Function("unzstd") { path: String, offset: Double, length: Double ->
       Clusters.unzstd(path, offset, length)
     }
+
+    // What books' pages stored (BookView keeps it), gone, for Wipe all data
+    AsyncFunction("forgetPages") { promise: Promise ->
+      WebStorage.getInstance().deleteAllData()
+      CookieManager.getInstance().removeAllCookies { promise.resolve(null) }
+    }.runOnQueue(Queues.MAIN)
 
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.kt
     AsyncFunction("findKits") { seconds: Double, promise: Promise ->

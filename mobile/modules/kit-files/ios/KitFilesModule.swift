@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Network
+import WebKit
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -97,6 +98,13 @@ public class KitFilesModule: Module {
     Function("unzstd") { (path: String, offset: Double, length: Double) throws -> Data in
       try Clusters.unzstd(path, offset: offset, length: length)
     }
+
+    // What books' pages stored (BookView keeps it), gone, for Wipe all data
+    AsyncFunction("forgetPages") { (promise: Promise) in
+      WKWebsiteDataStore.default().removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
+      ) { promise.resolve() }
+    }.runOnQueue(.main)
 
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.swift
     AsyncFunction("findKits") { (seconds: Double) async -> [[String: Any]] in
