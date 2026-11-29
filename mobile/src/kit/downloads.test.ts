@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 
 import type { BookOptions, BookState } from "../../modules/kit-files";
 
-import { catalog, lookFor } from "./catalog";
+import { catalog, lookFor, MODEL } from "./catalog";
 import { createDownloads, type Phone } from "./downloads";
 import { fake } from "./qa";
 import { createStore } from "./store";
@@ -120,6 +120,36 @@ test("a book downloads over Wi-Fi only, then the phone checks it and puts it on 
   expect(phone.forgotten).toEqual([o.id]);
   await later();
   expect(jest.getTimerCount()).toBe(0); // nothing going: it stops looking
+});
+
+test("the AI a phone downloads comes as a book does, from its publisher, checked by the sum the app carries", async () => {
+  const { store, phone, downloads } = await setup();
+  await downloads.start();
+  store.queue(MODEL.id);
+  await settle();
+  const [o] = phone.started;
+  expect(o).toMatchObject({
+    book: MODEL.id,
+    title: "AI for this phone",
+    url: MODEL.url,
+    incoming: `/docs/library/incoming/${MODEL.file}`,
+    path: `/docs/library/${MODEL.file}`,
+    sha256: MODEL.sha256,
+    cellular: false,
+  });
+  expect(MODEL.url).toMatch(
+    /^https:\/\/huggingface\.co\/litert-community\/.+\/resolve\/[0-9a-f]{40}\/gemma-4-E2B-it\.litertlm$/,
+  );
+  expect(phone.asked).toEqual([]); // nothing asked of Kiwix
+
+  phone.space = MODEL.bytes; // without room for it and some to spare, it stops and says so
+  downloads.remove(MODEL.id);
+  store.queue(MODEL.id);
+  await settle();
+  expect(store.get().items[MODEL.id]).toMatchObject({
+    status: "failed",
+    error: "Not enough free space for its 2.6 GB",
+  });
 });
 
 test("a download that failed says why, and can be tried again", async () => {

@@ -3,12 +3,13 @@
 // SHA-256 and files it in the library as it lands, also with the app closed. It waits for Wi-Fi unless the person
 // allows mobile data. A book copied from the kit at home comes the same way, from the kit, over its Wi-Fi only.
 // A copy, from the kit, another phone or a file, is checked against Kiwix's SHA-256 for the same file once the phone
-// can reach Kiwix: until then nothing shows it's what Kiwix published.
+// can reach Kiwix: until then nothing shows it's what Kiwix published. The AI a phone downloads comes the same way.
 import { Directory, File, Paths } from "expo-file-system";
 import { addNetworkStateListener } from "expo-network";
 import { AppState, Platform } from "react-native";
 
 import {
+  aiRelease,
   books,
   excludeFromBackup,
   forgetBook,
@@ -20,7 +21,7 @@ import {
 } from "../../modules/kit-files";
 
 import { closeBook } from "@/kit/books";
-import { catalog, lookFor } from "@/kit/catalog";
+import { catalog, lookFor, MODEL } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { FORGOTTEN, fileName, fileUrl, headers } from "@/kit/home";
 import { checksum, findFile, ZIM, type ZimFile } from "@/kit/kiwix";
@@ -149,10 +150,10 @@ export function createDownloads(store: Store, phone: Phone) {
 
   async function begin(id: string) {
     const book = byId.get(id);
-    if (!book) return; // not in this version of the app
+    if (!book && id !== MODEL.id) return; // not in this version of the app
     busy.add(id);
     try {
-      const got = await source(id, lookFor(book, store.get().items[id]?.edition));
+      const got: Source | string = book ? await source(id, lookFor(book, store.get().items[id]?.edition)) : MODEL;
       if (typeof got === "string") return store.update(id, { status: "failed", error: got });
       const { items } = store.get();
       if (items[id]?.status !== "queued") return; // removed while looking
@@ -169,7 +170,7 @@ export function createDownloads(store: Store, phone: Phone) {
         await phone.start({
           id: task,
           book: id,
-          title: book.title,
+          title: book?.title ?? MODEL.title,
           url: got.url,
           incoming: `${phone.library}/incoming/${got.file}`,
           path: `${phone.library}/${got.file}`,
@@ -290,8 +291,9 @@ export function startDownloads() {
   addNetworkStateListener(() => downloads.wake());
 }
 
-// Takes a book off the phone, or stops its download
+// Takes a book off the phone, or stops its download. The AI's file is let go of first.
 export function removeBook(id: string) {
+  if (id === MODEL.id) aiRelease();
   if (running) running.remove(id);
   else kitStore.remove(id);
 }

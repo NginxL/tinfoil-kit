@@ -131,6 +131,7 @@ jobs:
           EXPO_PUBLIC_BASEMAPS_ASSETS: http://10.0.2.2:19100/assets
           EXPO_PUBLIC_PHONE_SETTINGS: http://10.0.2.2:19100/phone.json # the tip jar's words
           EXPO_PUBLIC_GEOFABRIK: http://10.0.2.2:19100/geofabrik # road data for directions
+          EXPO_PUBLIC_HUGGING_FACE: http://10.0.2.2:19100/huggingface # nothing: no test downloads the phone's AI
           EXPO_PUBLIC_COMMIT: ${{ github.sha }} # for the testing menu (src/kit/qa.ts)
           EXPO_PUBLIC_SENTRY_DSN: "" # the tests send Sentry nothing (src/kit/sentry.ts)
           SENTRY_DISABLE_AUTO_UPLOAD: "true" # nor does the build, with no token here
@@ -392,6 +393,7 @@ jobs:
           EXPO_PUBLIC_BASEMAPS_ASSETS: http://localhost:19100/assets
           EXPO_PUBLIC_PHONE_SETTINGS: http://localhost:19100/phone.json
           EXPO_PUBLIC_GEOFABRIK: http://localhost:19100/geofabrik
+          EXPO_PUBLIC_HUGGING_FACE: http://localhost:19100/huggingface
           EXPO_PUBLIC_COMMIT: ${{ github.sha }}
           EXPO_PUBLIC_SENTRY_DSN: ""
           SENTRY_DISABLE_AUTO_UPLOAD: "true"

@@ -26,18 +26,20 @@ import { Group, NoInternet, Prep, useOnline } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
-import { aiDownload, aiState, aiStream, type AIState } from "@/kit/ai";
+import { aiDownload, aiStream, useAI, type AI, type AIState } from "@/kit/ai";
 import { parts, prompt, spoken, type Part } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
-import { catalog } from "@/kit/catalog";
+import { catalog, MODEL } from "@/kit/catalog";
 import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Turn } from "@/kit/chats";
 import { libraryPath } from "@/kit/downloads";
+import { size } from "@/kit/format";
 import { place as placeOf } from "@/kit/places";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
 import { joined, useDictation } from "@/kit/speech";
 import { store, useKit } from "@/kit/store";
+import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors, useStill } from "@/theme";
 import { roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
@@ -121,27 +123,27 @@ function emergencyNumber(): string {
 // Why the phone's AI can't answer, and what to do about it, in each phone's own words. Ask needs it; the map and the
 // books work without it.
 const device = Platform.OS === "ios" ? (Platform.isPad ? "iPad" : "iPhone") : "phone";
-const WHY: Record<Exclude<AIState, "ready">, { title: string; text: string }> = {
+type Why = { title: string; text: string };
+const GEMMA = `Answers come from Gemma, Google's open AI, which runs on this ${device} with no internet.`;
+// The AI the app downloads, on a phone with none built in (ai.ts)
+const GET: Record<"downloadable" | "downloading", Why> = {
   downloadable: {
-    title: "Get the phone's AI",
-    text: "Answers come from Google's Gemini Nano, the AI built into this phone. It downloads once, then works with no internet.",
+    title: `Get an AI for this ${device}`,
+    text: `${GEMMA} It downloads once, ${size(MODEL.bytes)}, over Wi-Fi unless you allow mobile data in Settings.`,
   },
+  downloading: { title: "The AI is downloading", text: `${GEMMA} Answers start once it's in.` },
+};
+const WHY: Record<Exclude<AIState, "ready" | "downloadable">, Why> = {
   off: {
     title: "Turn on Apple Intelligence",
     text:
       `Answers come from the AI built into your ${device}, and it's turned off. Turn it on in the ${device}'s Settings, ` +
       "under Apple Intelligence & Siri. It downloads once, then works with no internet.",
   },
-  downloading:
-    Platform.OS === "ios"
-      ? {
-          title: "Apple Intelligence is getting ready",
-          text: `Your ${device} is downloading its AI. Answers start once it's in. Keep it on Wi-Fi and charging.`,
-        }
-      : {
-          title: "The phone's AI is downloading",
-          text: "Google's Gemini Nano is coming to this phone. Answers start once it's in.",
-        },
+  downloading: {
+    title: "Apple Intelligence is getting ready",
+    text: `Your ${device} is downloading its AI. Answers start once it's in. Keep it on Wi-Fi and charging.`,
+  },
   none:
     Platform.OS === "ios"
       ? {
@@ -151,10 +153,10 @@ const WHY: Record<Exclude<AIState, "ready">, { title: string; text: string }> = 
             `newer. The map and your books still work on this ${device}.`,
         }
       : {
-          title: "This phone has no built-in AI",
+          title: "This phone can't run the AI",
           text:
-            "Answers come from Google's Gemini Nano, which recent Pixel, Samsung and other phones have, and this one " +
-            "doesn't. The map and your books still work on it.",
+            "Answers come from an AI that runs on the phone itself, which needs 6 GB of memory or more. The map and " +
+            "your books still work on this one.",
         },
   old: {
     title: `Update your ${device} for answers`,
@@ -162,12 +164,18 @@ const WHY: Record<Exclude<AIState, "ready">, { title: string; text: string }> = 
   },
 };
 
+function whyNot({ state, downloads }: AI): Why | undefined {
+  if (state === "ready") return undefined;
+  if (state === "downloadable" || (downloads && state === "downloading")) return GET[state];
+  return WHY[state];
+}
+
 // Ask: a chat with the phone's AI about what's in the books on this phone. Each question searches the books afresh,
 // and the AI writes its answer from what it finds, steps first, citing each passage, with the nearest help on the map
 // when the question calls for it. The chats before are in the menu.
 export function Ask() {
   const c = useColors();
-  const { items, cellular, understood } = useKit();
+  const { items, understood } = useKit();
   const online = useOnline();
   const all = useChats();
   const chatId = useOpenChat();
@@ -180,7 +188,8 @@ export function Ask() {
   const [box, setBox] = useState({ height: 0, under: 0 }); // the chat's height on screen, and how much is under the header
   const rise = useRef(true); // to bring the last question to the top once it's laid out
   const writing = useRef<{ stop(): void }>(undefined);
-  const [ai, setAI] = useState<AIState>("none");
+  const ai = useAI();
+  const ready = ai?.state === "ready";
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const talk = useDictation((words) => setQuestion((q) => joined(q, words))); // what's said goes in the box, to send
@@ -201,46 +210,12 @@ export function Ask() {
     writing.current?.stop();
   }, [chatId]);
 
-  // What the phone's AI can do: again each time Ask shows, and every few seconds while its model downloads
-  useFocusEffect(
-    useCallback(() => {
-      let on = true;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const check = () =>
-        aiState().then((s) => {
-          if (!on) return;
-          setAI(s);
-          if (s === "downloading") timer = setTimeout(check, 5000);
-        });
-      check();
-      return () => {
-        on = false;
-        clearTimeout(timer);
-        talking.current.stop(); // no listening once Ask is left
-      };
-    }, []),
-  );
-
-  // Android: Gemini Nano, from Google
-  function getAI() {
-    setAI("downloading");
-    aiDownload(cellular)
-      .catch((e: { code?: string }) =>
-        Alert.alert(
-          "The phone's AI didn't download",
-          e.code === "ERR_NOT_ON_WIFI"
-            ? "Connect to Wi-Fi to get it, or allow mobile data in Settings."
-            : e.code === "ERR_OFFLINE"
-              ? "Connect to the internet to get it."
-              : "Try again later.",
-        ),
-      )
-      .finally(() => aiState().then(setAI));
-  }
+  // No listening once Ask is left
+  useFocusEffect(useCallback(() => () => talking.current.stop(), []));
 
   function send(asked = question, ok = understood) {
     const q = asked.trim();
-    if (busy || ai !== "ready") return;
+    if (busy || !ready) return;
     if (!q) {
       field.current?.focus();
       return;
@@ -282,7 +257,7 @@ export function Ask() {
       }
       chats.turn(id, { passages, state: "writing" });
       const p = prompt(q, passages, earlier);
-      const w = aiStream(p.instructions, p.prompt, (answer) => chats.turn(id, { answer }));
+      const w = aiStream(p.instructions, p.prompt, (answer) => chats.turn(id, { answer }), ai?.downloads);
       writing.current = w;
       w.done
         .then((answer) => chats.turn(id, { answer, state: "done", seconds: since(started) }))
@@ -368,10 +343,10 @@ export function Ask() {
             );
           })
         ) : (
-          <Start ai={ai} ideas={ideas} books={books.length} coming={coming} onAsk={(q) => send(q)} onGetAI={getAI} />
+          <Start ai={ai} ideas={ideas} books={books.length} coming={coming} onAsk={(q) => send(q)} />
         )}
       </ScrollView>
-      {understood || ai !== "ready" ? (
+      {understood || !ready ? (
         <Composer
           field={field}
           value={question}
@@ -379,7 +354,7 @@ export function Ask() {
           onSend={() => send()}
           onStop={() => writing.current?.stop()}
           writing={busy}
-          off={ai !== "ready"}
+          off={!ready}
           online={online}
           talk={talk}
         />
@@ -413,29 +388,34 @@ function Start({
   books,
   coming,
   onAsk,
-  onGetAI,
 }: {
-  ai: AIState;
+  ai?: AI;
   ideas: typeof SITUATIONS;
   books: number;
   coming: boolean;
   onAsk(question: string): void;
-  onGetAI(): void;
 }) {
   const c = useColors();
   // Where the AI can't answer, the reason takes the place of the question, so nothing promises what it can't do
-  const why = ai === "ready" ? undefined : WHY[ai];
+  const why = ai && whyNot(ai);
+  const model = ai?.downloads ? ai.model : undefined; // the AI's download, once asked for
   return (
     <View>
-      <View style={styles.start} testID={why ? `ask-why-${ai}` : undefined}>
+      <View style={styles.start} testID={why ? `ask-why-${ai!.state}` : undefined}>
         <Mark size={64} />
         <Text style={[styles.startTitle, { color: c.ink }]}>{why?.title ?? "What do you need to know?"}</Text>
         <Text style={[styles.startText, { color: c.mute }]}>
           {why?.text ?? "Ask in your own words. The answers come from your books, on this phone, with no internet."}
         </Text>
-        {ai === "downloadable" ? (
-          <Button testID="ask-get-ai" title="Get it" onPress={onGetAI} style={styles.startButton} />
-        ) : ai === "downloading" ? (
+        {model && ai!.state !== "ready" ? <Getting id={MODEL.id} it={model} centered /> : null}
+        {ai?.state === "downloadable" ? (
+          <Button
+            testID="ask-get-ai"
+            title={model ? "Try again" : "Get it"}
+            onPress={aiDownload}
+            style={styles.startButton}
+          />
+        ) : ai?.state === "downloading" && !model ? (
           <ActivityIndicator color={c.mute} style={styles.startButton} />
         ) : null}
       </View>
@@ -450,7 +430,7 @@ function Start({
       ) : (
         <ReadyCard />
       )}
-      {ideas.length > 0 && ai === "ready" ? (
+      {ideas.length > 0 && ai?.state === "ready" ? (
         <View style={styles.ideas}>
           {ideas.map((t, i) => (
             <Pressable

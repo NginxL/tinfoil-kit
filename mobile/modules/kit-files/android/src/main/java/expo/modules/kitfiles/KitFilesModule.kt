@@ -249,26 +249,23 @@ class KitFilesModule : Module() {
       (1..8).joinToString("") { random.nextInt(10).toString() }
     }
 
-    // The AI built into the phone, where there is one: see AI.kt
-    AsyncFunction("aiState") Coroutine { ->
-      ai.state()
+    // Ask's AI, Google's open Gemma, run on the phone: see AI.kt. Whether this phone can run it
+    Function("aiFits") {
+      ai.fits()
     }
 
-    AsyncFunction("aiDownload") Coroutine { cellular: Boolean ->
-      ai.download(cellular)
-    }
-
-    AsyncFunction("aiAnswer") Coroutine { instructions: String, prompt: String ->
-      ai.answer(instructions, prompt)
-    }
-
-    // Its answer as it's written, each time all of it so far, as onAIText with the app's id for it
-    AsyncFunction("aiStream") Coroutine { id: String, instructions: String, prompt: String ->
-      ai.stream(id, instructions, prompt) { text -> sendEvent("onAIText", mapOf("id" to id, "text" to text)) }
+    // Its answer as it's written, from the model's file, each time all of it so far, as onAIText with the app's id for it
+    AsyncFunction("aiStream") Coroutine { id: String, instructions: String, prompt: String, model: String ->
+      ai.stream(id, model, instructions, prompt) { text -> sendEvent("onAIText", mapOf("id" to id, "text" to text)) }
     }
 
     Function("aiStop") { id: String ->
       ai.stop(id)
+    }
+
+    // Lets the model's file go, before it's deleted
+    Function("aiRelease") {
+      ai.release()
     }
 
     // Tips through Google Play: see Tips.kt

@@ -39,8 +39,8 @@ android {
 }
 
 dependencies {
-  // The AI built into the phone (Gemini Nano): see AI.kt. Its betas after this one need a newer Kotlin than Expo's
-  implementation 'com.google.mlkit:genai-prompt:1.0.0-beta4'
+  // Google's LiteRT-LM, which runs Ask's AI on the phone: see AI.kt
+  implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'
   // Tips through Google Play: see Tips.kt
   implementation 'com.android.billingclient:billing:9.1.0'
   // zstd's decoder, for the books' clusters: see Clusters in Books.kt. Its later builds need compileSdk 37

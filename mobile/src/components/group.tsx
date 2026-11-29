@@ -1,8 +1,9 @@
-import { useNetworkState } from "expo-network";
+import { NetworkStateType, useNetworkState } from "expo-network";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useMetered } from "../../modules/kit-files";
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
 import { ios26, radius, space, useColors } from "@/theme";
@@ -22,6 +23,13 @@ export function useOffline(): boolean {
 export function useOnline(): boolean {
   const reachable = useNetworkState().isInternetReachable;
   return useFakes().offline !== true && reachable === true;
+}
+
+// On Wi-Fi, which big downloads wait for unless mobile data is allowed: a phone's hotspot counts as mobile data
+export function useOnWifi(): boolean {
+  const net = useNetworkState().type;
+  const metered = useMetered();
+  return !metered && (net === NetworkStateType.WIFI || net === NetworkStateType.ETHERNET);
 }
 
 // At the top of each part of the app while there's no internet: what's changed, and what still works

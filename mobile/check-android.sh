@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Type-checks the phone app's native Android code (modules/*/android) in about a minute, without an Android build: a
-# few lines below stand in for the Expo types the code uses, for Google's ML Kit and Play Billing as their references
-# describe them, which cloud machines can't download, and for the one class of zstd-jni the code uses. It only compiles, and leaves the
+# few lines below stand in for the Expo types the code uses, for Google's LiteRT-LM and Play Billing as their sources
+# and references describe them, which cloud machines can't download, and for the one class of zstd-jni the code uses. It only compiles, and leaves the
 # files in Expo's module and view DSL (KitFilesModule.kt, BookView.kt, ScannerView.kt) to CI's build. Needs a JDK, and Gradle or the
 # app's packages (React Native's Gradle downloads itself). The first run downloads the Kotlin compiler and, without the
 # Android SDK, Robolectric's copy of Android's classes: up to 300 MB.
@@ -9,10 +9,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 work="${TMPDIR:-/tmp}/tinfoilkit-check-android"
 expo="$work/stubs/expo/modules/kotlin"
-mlkit="$work/stubs/com/google/mlkit/genai"
+litertlm="$work/stubs/com/google/ai/edge/litertlm"
 zstd="$work/stubs/com/github/luben/zstd"
 billing="$work/stubs/com/android/billingclient/api"
-mkdir -p "$expo/exception" "$expo/records" "$mlkit/common" "$mlkit/prompt" "$zstd" "$billing"
+rm -rf "$work/stubs" # none left over from libraries the app no longer uses
+mkdir -p "$expo/exception" "$expo/records" "$litertlm" "$zstd" "$billing"
 
 # Google's copy of Maven Central first: Maven Central itself often answers cloud machines with 429
 repos='maven("https://maven-central.storage-download.googleapis.com/maven2"); mavenCentral()'
@@ -61,47 +62,36 @@ package expo.modules.kotlin.records
 interface Record
 annotation class Field(val key: String = "")
 EOF
-cat > "$mlkit/common/Common.kt" << 'EOF'
-package com.google.mlkit.genai.common
-class GenAiException(message: String?) : Exception(message) {
-  val errorCode: Int = 0
-  annotation class ErrorCode { companion object { const val BUSY = 9 } }
+cat > "$litertlm/LiteRtLm.kt" << 'EOF'
+package com.google.ai.edge.litertlm
+sealed class Backend(val name: String) {
+  data class CPU(val threadCount: Int? = null) : Backend("CPU")
+  class GPU : Backend("GPU")
 }
-annotation class FeatureStatus {
-  companion object { const val UNAVAILABLE = 0; const val DOWNLOADABLE = 1; const val DOWNLOADING = 2; const val AVAILABLE = 3 }
+data class EngineConfig(val modelPath: String, val backend: Backend = Backend.CPU(), val maxNumTokens: Int? = null, val cacheDir: String? = null)
+data class SamplerConfig(val topK: Int, val topP: Double, val temperature: Double, val seed: Int = 0)
+data class ThinkingConfig(val enableThinking: Boolean = true, val thinkingTokenBudget: Int = -1)
+data class ConversationConfig(val systemInstruction: Contents? = null, val samplerConfig: SamplerConfig? = null, val thinkingConfig: ThinkingConfig? = null)
+class Contents private constructor(val text: String) {
+  companion object { fun of(text: String) = Contents(text) }
 }
-sealed class DownloadStatus {
-  data class DownloadStarted(val bytesToDownload: Long) : DownloadStatus()
-  data class DownloadProgress(val totalBytesDownloaded: Long) : DownloadStatus()
-  object DownloadCompleted : DownloadStatus()
-  data class DownloadFailed(val e: GenAiException) : DownloadStatus()
+class Message private constructor(val contents: Contents) {
+  companion object { fun user(text: String) = Message(Contents.of(text)) }
 }
-EOF
-cat > "$mlkit/prompt/Prompt.kt" << 'EOF'
-package com.google.mlkit.genai.prompt
-import com.google.mlkit.genai.common.DownloadStatus
-import kotlinx.coroutines.flow.Flow
-class TextPart(val text: String)
-class Candidate(val text: String)
-class GenerateContentResponse(val candidates: List<Candidate>)
-class GenerateContentRequest {
-  class Builder(text: TextPart) {
-    var temperature: Float? = null
-    var topK: Int? = null
-    fun build() = GenerateContentRequest()
-  }
+interface MessageCallback {
+  fun onMessage(message: Message)
+  fun onDone()
+  fun onError(throwable: Throwable)
 }
-fun generateContentRequest(text: TextPart, init: GenerateContentRequest.Builder.() -> Unit) =
-  GenerateContentRequest.Builder(text).apply(init).build()
-interface GenerativeModel {
-  suspend fun checkStatus(): Int
-  fun download(): Flow<DownloadStatus>
-  suspend fun generateContent(request: GenerateContentRequest): GenerateContentResponse
-  fun generateContentStream(request: GenerateContentRequest): Flow<GenerateContentResponse>
-  fun close()
+class Conversation : AutoCloseable {
+  fun sendMessageAsync(message: Message, callback: MessageCallback): Unit = throw NotImplementedError()
+  fun cancelProcess(): Unit = throw NotImplementedError()
+  override fun close() {}
 }
-object Generation {
-  fun getClient(): GenerativeModel = throw NotImplementedError()
+class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+  fun initialize(): Unit = throw NotImplementedError()
+  fun createConversation(conversationConfig: ConversationConfig = ConversationConfig()): Conversation = throw NotImplementedError()
+  override fun close() {}
 }
 EOF
 cat > "$zstd/ZstdInputStreamNoFinalizer.kt" << 'EOF'

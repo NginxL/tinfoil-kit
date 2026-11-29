@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
 import { closeMenu, SideMenu } from "@/components/menu";
-import { starter } from "@/kit/catalog";
+import { MODEL, starter } from "@/kit/catalog";
 import { chats, openChat } from "@/kit/chats";
 import { fake } from "@/kit/qa";
 import { getTrip } from "@/kit/roads";
@@ -33,10 +33,11 @@ const mockSurvival = book([
   },
 ]);
 
-let mockAI = "ready"; // what the phone's AI can do
+let mockAI = "ready"; // what the phone's built-in AI can do
+let mockFits = false; // whether the phone can run the AI the app downloads
 type Writing = { done: Promise<string>; stop(): void };
-const mockStream = jest.fn<(instructions: string, prompt: string, onText: (text: string) => void) => Writing>();
-const mockDownload = jest.fn<(cellular: boolean) => Promise<void>>();
+const mockStream =
+  jest.fn<(instructions: string, prompt: string, onText: (text: string) => void, model?: string) => Writing>();
 let mockHere: [number, number] | undefined; // where the map last found the person
 const mockSpeak = jest.fn<(text: string) => Promise<boolean>>(async () => true);
 const mockNearest = jest.fn<(file: string, kind: string, near: [number, number], limit: number) => Promise<Found[]>>();
@@ -81,9 +82,10 @@ jest.mock(
 );
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => mockAI,
-  aiDownload: (cellular: boolean) => mockDownload(cellular),
-  aiStream: (instructions: string, prompt: string, onText: (text: string) => void) =>
-    mockStream(instructions, prompt, onText),
+  aiFits: () => mockFits,
+  aiStream: (instructions: string, prompt: string, onText: (text: string) => void, model?: string) =>
+    mockStream(instructions, prompt, onText, model),
+  useMetered: () => false,
   roadsNearest: (file: string, kind: string, near: [number, number], limit: number) =>
     mockNearest(file, kind, near, limit),
   speak: (text: string) => mockSpeak(text),
@@ -113,6 +115,7 @@ const call = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 
 beforeEach(async () => {
   mockAI = "ready";
+  mockFits = false;
   mockHere = undefined;
   mockStream.mockClear();
   mockFeedback.mockClear();
@@ -374,22 +377,27 @@ test.each([
   expect(screen.getByPlaceholderText("Answers need the phone's AI").props.editable).toBe(false);
 });
 
-test("on an Android phone that can have Gemini Nano, it comes when the person asks, over Wi-Fi only", async () => {
-  mockAI = "downloadable";
-  mockDownload.mockRejectedValueOnce(Object.assign(new Error("Waiting for Wi-Fi"), { code: "ERR_NOT_ON_WIFI" }));
+test("a phone with no AI built in that can run Gemma gets it when the person asks, then answers with it", async () => {
+  mockAI = "none";
+  mockFits = true;
+  await withBook("water");
   const user = userEvent.setup();
   await render(<Ask />);
-  await user.press(await screen.findByTestId("ask-get-ai"));
-  expect(mockDownload).toHaveBeenCalledWith(false); // no mobile data unless allowed
-  expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
-    "The phone's AI didn't download",
-    "Connect to Wi-Fi to get it, or allow mobile data in Settings.",
-  ]);
+  expect(await screen.findByText("Get an AI for this iPhone")).toBeOnTheScreen();
+  expect(screen.getByText(/It downloads once, 2\.6 GB, over Wi-Fi unless you allow mobile data/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId("ask-get-ai"));
+  expect(store.get().items[MODEL.id]?.status).toBe("queued"); // as a book downloads
+  expect(await screen.findByTestId("ask-why-downloading")).toBeOnTheScreen();
+  expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Waiting for Wi-Fi");
 
-  mockDownload.mockImplementationOnce(async () => {
-    mockAI = "ready";
-  });
-  await user.press(await screen.findByTestId("ask-get-ai"));
-  expect(await screen.findByPlaceholderText("Ask anything")).toBeOnTheScreen();
-  expect(screen.queryByTestId("ask-get-ai")).toBeNull();
+  await act(async () => store.update(MODEL.id, { status: "failed", error: "The download stopped" }));
+  expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Stopped: The download stopped.");
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(store.get().items[MODEL.id]?.status).toBe("queued");
+
+  await act(async () => store.update(MODEL.id, { status: "ready", file: MODEL.file }));
+  writes("1. Bring water to a rolling boil for 1 minute [1].");
+  await ask("How do I purify water?");
+  expect(await screen.findByText(/rolling boil/)).toBeOnTheScreen();
+  expect(mockStream.mock.calls.at(-1)![3]).toBe(`/library/${MODEL.file}`); // the AI the phone downloaded
 });

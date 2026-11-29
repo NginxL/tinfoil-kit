@@ -1,36 +1,59 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 
-import { PRETEND, aiDownload, aiState, aiStream } from "@/kit/ai";
-import { FAILED, fake } from "@/kit/qa";
+import { PRETEND, aiDownload, aiFor, aiStream } from "@/kit/ai";
+import { MODEL } from "@/kit/catalog";
+import { FAILED, fake, faked } from "@/kit/qa";
+import { store, type Item } from "@/kit/store";
 
+const mockStream = jest.fn((_i: string, _p: string, onText: (text: string) => void, _model?: string) => {
+  onText("the phone's");
+  onText("the phone's own answer");
+  return { done: Promise.resolve("the phone's own answer"), stop() {} };
+});
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => "none",
-  aiDownload: async () => {
-    throw new Error("This phone can't get an AI");
-  },
-  aiStream: (_i: string, _p: string, onText: (text: string) => void) => {
-    onText("the phone's");
-    onText("the phone's own answer");
-    return { done: Promise.resolve("the phone's own answer"), stop() {} };
-  },
+  aiFits: () => true,
+  aiStream: (i: string, p: string, onText: (text: string) => void, model?: string) => mockStream(i, p, onText, model),
 }));
+jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));
 
 afterEach(() => {
   fake({ ai: undefined });
+  store.startOver(false);
   jest.useRealTimers();
 });
 
-test("with nothing pretend, it's the phone's own AI", async () => {
-  expect(await aiState()).toBe("none");
-  await expect(aiDownload(false)).rejects.toThrow("can't get an AI");
+const item = (status: Item["status"]): Item => ({ status, received: 0, total: MODEL.bytes });
+
+test("a phone with an AI built in uses it; one without that can run Gemma gets it, and answers once it's in", () => {
+  expect(aiFor("ready", true)).toEqual({ state: "ready", downloads: false });
+  expect(aiFor("off", true)).toEqual({ state: "off", downloads: false });
+  expect(aiFor("none", false)).toEqual({ state: "none", downloads: false }); // not enough memory for it
+  expect(aiFor("none", true)).toEqual({ state: "downloadable", downloads: true });
+  expect(aiFor("old", true).state).toBe("downloadable");
+  expect(aiFor("none", true, item("queued")).state).toBe("downloading");
+  expect(aiFor("none", true, item("checking")).state).toBe("downloading");
+  expect(aiFor("none", true, item("failed")).state).toBe("downloadable"); // to try again
+  expect(aiFor("none", true, item("ready"))).toEqual({ state: "ready", downloads: true, model: item("ready") });
 });
 
-test("an answer as it's written: all of it so far, each time, from the phone's AI or the pretend one", async () => {
+test("Get it downloads Gemma as a book is downloaded, and tries again after it failed", () => {
+  aiDownload();
+  expect(store.get().items[MODEL.id]).toEqual({ status: "queued", received: 0, total: 0 });
+  store.update(MODEL.id, { status: "failed", error: "The download stopped" });
+  aiDownload();
+  expect(store.get().items[MODEL.id]?.status).toBe("queued");
+});
+
+test("an answer as it's written: all of it so far, each time, from the phone's AI, Gemma or the pretend one", async () => {
   const seen: string[] = [];
   expect(await aiStream("Answer from the passages.", "Question", (t) => seen.push(t)).done).toBe(
     "the phone's own answer",
   );
   expect(seen).toEqual(["the phone's", "the phone's own answer"]);
+  expect(mockStream.mock.calls.at(-1)![3]).toBeUndefined(); // the AI built in
+  await aiStream("Answer from the passages.", "Question", () => {}, true).done;
+  expect(mockStream.mock.calls.at(-1)![3]).toBe(`/library/${MODEL.file}`);
 
   jest.useFakeTimers();
   fake({ ai: "ready" });
@@ -55,17 +78,12 @@ test("an answer as it's written: all of it so far, each time, from the phone's A
   await failing;
 });
 
-test("the testing menu's pretend AI says it's ready, even when its answers fail, and downloads after a moment", async () => {
+test("the testing menu's pretend AI downloads in a few seconds, with nothing downloaded", async () => {
   jest.useFakeTimers();
-  fake({ ai: "ready" });
-  expect(await aiState()).toBe("ready");
-  fake({ ai: "failing" });
-  expect(await aiState()).toBe("ready");
-
   fake({ ai: "downloadable" });
-  expect(await aiState()).toBe("downloadable");
-  const got = aiDownload(false);
+  aiDownload();
+  expect(faked().ai).toBe("downloading");
   await jest.advanceTimersByTimeAsync(3000);
-  await got;
-  expect(await aiState()).toBe("ready");
+  expect(faked().ai).toBe("ready");
+  expect(store.get().items).toEqual({});
 });

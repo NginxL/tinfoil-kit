@@ -14,10 +14,10 @@ The rest of the repository is under the MIT license in ../LICENSE.
 Additional permission under GNU GPL version 3 section 7
 
 If you modify this Program, or any covered work, by linking or combining it
-with the Google Play Billing Library (com.android.billingclient) or ML Kit
-(com.google.mlkit), or a modified version of either, containing parts covered
-by the terms of their own licenses, the licensors of this Program grant you
-additional permission to convey the resulting work.
+with the Google Play Billing Library (com.android.billingclient), or a modified
+version of it, containing parts covered by the terms of its own license, the
+licensors of this Program grant you additional permission to convey the
+resulting work.
 
 --------------------------------------------------------------------------------
 

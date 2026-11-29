@@ -46,9 +46,9 @@ jest.mock("expo-router", () => {
 });
 jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: true }) }));
 jest.mock("expo-file-system", () => ({ Paths: { availableDiskSpace: 64e9 } }));
-let mockAI = "ready";
-const mockGetAI = jest.fn(async () => {});
-jest.mock("@/kit/ai", () => ({ aiState: async () => mockAI, aiDownload: () => mockGetAI() }));
+let mockAI = { state: "ready", downloads: false }; // what the phone's AI can do (ai.ts)
+const mockGetAI = jest.fn();
+jest.mock("@/kit/ai", () => ({ useAI: () => mockAI, aiDownload: () => mockGetAI() }));
 jest.mock("@/kit/downloads", () => ({ removeBook: () => {} }));
 jest.mock("@/kit/kiwix", () => ({
   ...jest.requireActual<object>("@/kit/kiwix"),
@@ -73,7 +73,7 @@ afterEach(async () => {
   mockPush.mockClear();
   mockBack.mockClear();
   mockClose.mockClear();
-  mockAI = "ready";
+  mockAI = { state: "ready", downloads: false };
 });
 
 test("the guide opens on where you live; a place picked goes on to what to download, with its map", async () => {
@@ -158,8 +158,8 @@ test("a pack that won't fit can't be switched on, and says so", async () => {
   expect(screen.getAllByText(/^Needs [\d.]+ GB, and 1 MB is left\.$/).length).toBe(PACKS.length);
 });
 
-test("on Android, the phone's AI comes first and downloads with the rest; an iPhone's says to turn it on", async () => {
-  mockAI = "downloadable";
+test("the AI a phone downloads comes first and downloads with the rest; an iPhone's own says to turn it on", async () => {
+  mockAI = { state: "downloadable", downloads: true };
   const user = userEvent.setup();
   const { unmount } = await render(
     <Guide>
@@ -167,11 +167,14 @@ test("on Android, the phone's AI comes first and downloads with the rest; an iPh
     </Guide>,
   );
   expect(await screen.findByTestId("guide-ai-downloadable")).toBeOnTheScreen();
+  expect(screen.getByText(/^3\.2 GB of books, and 2\.6 GB for the AI\.$/)).toBeOnTheScreen();
+  await user.press(screen.getByTestId("guide-ai-downloadable"));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/guide/item/[id]", params: { id: "gemma-4-E2B-it" } });
   await user.press(screen.getByTestId("guide-download"));
   expect(mockGetAI).toHaveBeenCalled();
   await unmount();
 
-  mockAI = "off";
+  mockAI = { state: "off", downloads: false };
   await render(
     <Guide>
       <GuidePlan first />

@@ -2,7 +2,7 @@
 // if there's room, and each download's own page: what it is, why it matters when the internet's down, what's inside
 // and what it can answer.
 import type { icons } from "@/components/icon";
-import { book, bytesIn, catalog, type Book } from "@/kit/catalog";
+import { book, bytesIn, catalog, MODEL, type Book } from "@/kit/catalog";
 import type { Place } from "@/kit/places";
 import type { Item } from "@/kit/store";
 
@@ -31,7 +31,7 @@ export type Info = {
   by: string; // who makes it
 };
 
-// The map isn't a book, but it's on the list with them, and has a page like theirs
+// The map isn't a book, nor is the AI a phone downloads (MODEL), but they're on the list with them, with pages like theirs
 export const MAP = "map";
 
 const STACK = "Stack Exchange's community";
@@ -49,6 +49,14 @@ export const INFO: Record<string, Info> = {
     ],
     asks: ["Where's the nearest hospital?", "How do I get to the shelter on foot?"],
     by: "OpenStreetMap's mappers, through Protomaps and Geofabrik",
+  },
+  [MODEL.id]: {
+    topics: ["medical", "water", "shelter"],
+    about: "Google's open AI, Gemma, in its build for phones. It writes Ask's answers from the books on this phone.",
+    why: "With no internet and no one to ask, it reads your books for you and answers in steps.",
+    inside: ["Answers in steps, from your books", "The page each step comes from", "Works on the phone alone"],
+    asks: ["How do I treat a burn?", "How do I make water safe to drink?"],
+    by: "Google, through Hugging Face",
   },
   mdwiki_en_all_maxi: {
     topics: ["medical"],

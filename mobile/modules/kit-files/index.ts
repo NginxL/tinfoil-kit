@@ -2,7 +2,7 @@
 // books from a file checked the same way, unpacking the books' pages fast, keeping books out of iOS backups, downloads
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
 // need and reaching nothing else, finding a kit shared on the Wi-Fi, reading its QR code with the camera, sharing this
-// phone like one, whether the connection is a phone's hotspot, the AI built into the phone, tips through the App Store
+// phone like one, whether the connection is a phone's hotspot, the phone's AI, tips through the App Store
 // or Google Play, directions and address search from the region's road data, speaking in the phone's own voice, and
 // turning what someone says into text.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
@@ -31,11 +31,12 @@ const native = requireOptionalNativeModule<{
   sharing(): Sharing;
   newCode(): string;
   phoneName?(): string; // Android only, and missing from builds before it
-  aiState?(): string | Promise<string>; // a promise on Android
-  aiDownload?(cellular: boolean): Promise<void>; // Android only
-  aiAnswer?(instructions: string, prompt: string): Promise<string>;
-  aiStream?(id: string, instructions: string, prompt: string): Promise<string>; // missing from builds before it
+  aiState?(): string; // iOS only: Apple Intelligence
+  aiAnswer?(instructions: string, prompt: string): Promise<string>; // iOS only
+  aiFits?(): boolean; // whether the phone can run the AI it downloads: Android, from the builds that have it
+  aiStream?(id: string, instructions: string, prompt: string, model?: string): Promise<string>; // model: Android only
   aiStop?(id: string): void;
+  aiRelease?(): void; // Android only
   settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
   tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
@@ -313,13 +314,13 @@ export function newCode(): string {
   return native.newCode();
 }
 
-// The AI built into the phone, where there is one: Apple Intelligence on iPhones from iOS 26, Google's Gemini Nano on
-// the Android phones it runs on. "off" until the person turns Apple Intelligence on in Settings, "downloadable" while
-// Gemini Nano waits to be asked for (aiDownload), "downloading" while the model comes, "none" on a phone without it,
-// "old" on an iPhone before iOS 26.
+// The AI built into the phone, where there is one: Apple Intelligence on iPhones from iOS 26. "off" until the person
+// turns it on in Settings, "downloading" while its model comes, "old" on an iPhone before iOS 26, and "none" on a phone
+// without it, as every Android phone is: those that can run it get Google's Gemma instead, which the app downloads
+// (src/kit/ai.ts), "downloadable" until it's got.
 export type AIState = "ready" | "off" | "downloadable" | "downloading" | "none" | "old";
 
-const states = ["ready", "off", "downloadable", "downloading", "old"];
+const states = ["ready", "off", "downloading", "old"];
 
 export async function aiState(): Promise<AIState> {
   try {
@@ -330,11 +331,18 @@ export async function aiState(): Promise<AIState> {
   }
 }
 
-// Android: asks for Gemini Nano, which the phone then downloads from Google, over Wi-Fi unless mobile data is allowed
-// (else ERR_NOT_ON_WIFI). Resolves once it's on the phone.
-export function aiDownload(cellular: boolean): Promise<void> {
-  if (!native?.aiDownload) return Promise.reject(new Error("This phone can't get an AI"));
-  return native.aiDownload(cellular);
+// Whether the phone can run the AI the app downloads: an Android phone with enough memory (AI.kt)
+export function aiFits(): boolean {
+  try {
+    return native?.aiFits?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+// Lets the downloaded AI's file go, before it's deleted
+export function aiRelease() {
+  native?.aiRelease?.();
 }
 
 // Its answer to a prompt, following the instructions
@@ -343,17 +351,19 @@ export function aiAnswer(instructions: string, prompt: string): Promise<string> 
   return native.aiAnswer(instructions, prompt);
 }
 
-// Its answer as it's written: onText gets all of it so far, again as each part comes, and `done` the whole. stop() ends
-// it early, and `done` fails with ERR_AI_STOPPED. Builds from before answer all at once. Its errors' codes:
-// ERR_AI_REFUSED (its own safety rules stopped it), ERR_AI_TOO_LONG (more than it holds at once), ERR_AI_BUSY,
-// ERR_AI_FAILED.
+// Its answer as it's written, from the AI built in, or from the downloaded model's file: onText gets all of it so far,
+// again as each part comes, and `done` the whole. stop() ends it early, and `done` fails with ERR_AI_STOPPED. Builds
+// from before answer all at once. Its errors' codes: ERR_AI_REFUSED (its own safety rules stopped it), ERR_AI_TOO_LONG
+// (more than it holds at once), ERR_AI_BUSY, ERR_AI_FAILED.
 export function aiStream(
   instructions: string,
   prompt: string,
   onText: (text: string) => void,
+  model?: string,
 ): { done: Promise<string>; stop(): void } {
   const kit = native;
   if (!kit?.aiStream) {
+    if (model) return { done: Promise.reject(new Error("This build can't run the AI it downloads")), stop() {} };
     const done = aiAnswer(instructions, prompt).then((text) => {
       onText(text);
       return text;
@@ -364,8 +374,7 @@ export function aiStream(
   const listening = kit.addListener("onAIText", (e) => {
     if (e.id === id) onText(e.text);
   });
-  const done = kit
-    .aiStream(id, instructions, prompt)
+  const done = (model ? kit.aiStream(id, instructions, prompt, model) : kit.aiStream(id, instructions, prompt))
     .then((text) => {
       onText(text); // the last part, whichever way the bridge delivers it
       return text;

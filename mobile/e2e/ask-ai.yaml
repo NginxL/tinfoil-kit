@@ -1,5 +1,5 @@
 # The phone's AI in each state, pretended from the testing menu: ready but failing, turned off (iPhone) or to be
-# downloaded (Android), downloading, and none. Where it can't answer, Ask says why and waits for it.
+# downloaded (Android, Google's Gemma), downloading, and none. Where it can't answer, Ask says why and waits for it.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -70,7 +70,7 @@ appId: com.tinfoilkit.app
             id: "ai-downloadable"
       - tapOn:
           id: "ai-downloadable"
-          label: "The phone's AI to be downloaded: Get the phone's AI"
+          label: "The phone's AI to be downloaded: Get an AI for this phone"
       - runFlow:
           file: steps/back.yaml
           env:
@@ -133,7 +133,7 @@ appId: com.tinfoilkit.app
     visible:
       id: "ask-why-none"
     timeout: 10000
-- assertVisible: "This .* has no built-in AI"
+- assertVisible: "This .* (has no built-in AI|can't run the AI)"
 - assertNotVisible:
     id: "try-0"
 - takeScreenshot: ask-ai-none

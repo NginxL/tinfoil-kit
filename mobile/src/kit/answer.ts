@@ -1,4 +1,4 @@
-// What the AI built into the phone is asked, and its answer in parts to show: steps first, the warning signs apart
+// What the phone's AI is asked, and its answer in parts to show: steps first, the warning signs apart
 import type { Passage } from "./search";
 
 // Both phones' AIs hold about 3,000 words at once, these instructions, the excerpts, the chat so far and the answer

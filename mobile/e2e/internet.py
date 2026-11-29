@@ -17,7 +17,8 @@ server answer. The app reaches it when the address is typed in. Like a kit's gat
 a P-256 key of its own, made afresh with openssl (its pin is in the log), for the app to keep and hold it to.
 
 The website's phone.json (site/public/phone.json), which says which words the tip jar shows, so no test reads the
-real one. And /generate_204, the page Android asks to know it's online, in place of Google's (qa.py).
+real one. And /generate_204, the page Android asks to know it's online, in place of Google's (qa.py). Hugging Face,
+where the AI a phone downloads comes from, has nothing here: no test downloads its 2.6 GB, and one that tries stops.
 
 Another phone on the Wi-Fi, for the phone under test sharing like a kit at home (e2e/share*.js): Maestro's scripts run
 on this computer, and can't speak TLS to a key of the phone's own, so they ask here, and this asks the phone, over TLS
@@ -31,6 +32,7 @@ EXPO_PUBLIC_PROTOMAPS_BUILD_BASE=http://localhost:PORT/protomaps
 EXPO_PUBLIC_BASEMAPS_ASSETS=http://localhost:PORT/assets
 EXPO_PUBLIC_PHONE_SETTINGS=http://localhost:PORT/phone.json
 EXPO_PUBLIC_GEOFABRIK=http://localhost:PORT/geofabrik
+EXPO_PUBLIC_HUGGING_FACE=http://localhost:PORT/huggingface
 
 or, for an Android emulator, 10.0.2.2:PORT in place of localhost:PORT: the emulator's own way to the computer.
 """

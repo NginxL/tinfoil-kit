@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { catalog } from "./catalog";
+import { catalog, MODEL } from "./catalog";
 import {
   bytesToGet,
   ESSENTIALS,
@@ -28,7 +28,7 @@ const gb = (ids: string[]) => ids.reduce((n, id) => n + sizeOf(id), 0) / 1e9;
 
 test("every download has its page: topics, what it is, why, what's inside and what it answers", () => {
   const topics = new Set(TOPICS.map((t) => t.id));
-  for (const id of [MAP, ...catalog.map((b) => b.id)]) {
+  for (const id of [MAP, MODEL.id, ...catalog.map((b) => b.id)]) {
     const i = INFO[id];
     expect([id, !!i]).toEqual([id, true]);
     expect(i.topics.length).toBeGreaterThan(0);
@@ -42,7 +42,8 @@ test("every download has its page: topics, what it is, why, what's inside and wh
     for (const ask of i.asks) expect(ask.endsWith("?")).toBe(true);
   }
   // and nothing the catalog doesn't have
-  for (const id of Object.keys(INFO)) expect([id, id === MAP || catalog.some((b) => b.id === id)]).toEqual([id, true]);
+  for (const id of Object.keys(INFO))
+    expect([id, id === MAP || id === MODEL.id || catalog.some((b) => b.id === id)]).toEqual([id, true]);
 });
 
 test("every topic has downloads for it", () => {

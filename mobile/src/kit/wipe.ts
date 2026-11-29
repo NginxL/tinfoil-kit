@@ -3,6 +3,7 @@
 import { Directory, Paths } from "expo-file-system";
 
 import { closeRoads, forgetPages } from "../../modules/kit-files";
+import { MODEL } from "./catalog";
 import { chats } from "./chats";
 import { libraryPath, removeBook } from "./downloads";
 import { mapsPath } from "./maps";
@@ -19,8 +20,9 @@ function empty(path: string) {
     } catch {} // in use: the rest still go
 }
 
-export function removeBooks() {
-  for (const id of Object.keys(store.get().items)) removeBook(id);
+// Every book, and not the AI the phone downloaded, unless `ai`
+export function removeBooks(ai = false) {
+  for (const id of Object.keys(store.get().items)) if (ai || id !== MODEL.id) removeBook(id);
 }
 
 // The map, and directions for its place
@@ -40,7 +42,7 @@ export function clearCaches() {
 // Every book, the map, every chat, every setting and what books' pages kept. The key this phone shares with stays, so phones that
 // copied from it before still know it.
 export function wipeAll() {
-  removeBooks();
+  removeBooks(true);
   empty(libraryPath());
   removeMap();
   chats.clear();

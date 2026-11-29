@@ -1,15 +1,18 @@
 // Everything a phone can download, by the need it meets: the full list, searched as it's typed, by topic, in the
 // guide's order, smallest first or by name; and each download's own page: what it is, why it matters when the
-// internet's down, what's inside, what it can answer, its sizes, and Get or Remove.
+// internet's down, what's inside, what it can answer, its sizes, and Get or Remove. A phone that takes the AI the app
+// downloads (ai.ts) has it on the list too.
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActionSheetIOS, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, PageEnd, Row, useOffline } from "@/components/group";
+import { Group, NoInternet, PageEnd, Row, useOffline, useOnWifi } from "@/components/group";
 import { Icon } from "@/components/icon";
-import { book, bytesIn, lookFor, type Book } from "@/kit/catalog";
+import { Progress } from "@/components/progress";
+import { aiDownload, useAI } from "@/kit/ai";
+import { book, bytesIn, lookFor, MODEL, type Book } from "@/kit/catalog";
 import { removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import {
@@ -32,6 +35,7 @@ import {
 import { findFile, monthOf, viewerUrl, ZIM, type ZimFile } from "@/kit/kiwix";
 import { mapDay } from "@/kit/maps";
 import { place } from "@/kit/places";
+import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { usePlan } from "@/screens/guide";
 import { column, radius, space, useColors } from "@/theme";
@@ -58,10 +62,10 @@ function chooseSort(set: (s: Sort) => void) {
     );
 }
 
-// The map's place on the list: where it matches the topic and the words typed
-function mapShown(t: TopicId | undefined, words: string): boolean {
-  const info = INFO[MAP];
-  const text = ["Map", info.about, info.why, ...info.inside].join(" ").toLowerCase();
+// The map's or the AI's place on the list: where it matches the topic and the words typed
+function shown(id: string, title: string, t: TopicId | undefined, words: string): boolean {
+  const info = INFO[id];
+  const text = [title, info.about, info.why, ...info.inside].join(" ").toLowerCase();
   return (
     (!t || info.topics.includes(t)) &&
     words
@@ -135,6 +139,68 @@ function BookRow({ id, it }: { id: string; it?: Item }) {
   );
 }
 
+// A download's line and gauge, as Reading shows a book's: the AI's on its page, and centered in Ask
+export function Getting({ id, it, centered }: { id: string; it: Item; centered?: boolean }) {
+  const c = useColors();
+  const { cellular } = useKit();
+  const offline = useOffline();
+  const onWifi = useOnWifi();
+  const failed = it.status === "failed";
+  const paused = offline && !failed && it.status !== "checking";
+  return (
+    <View style={centered ? styles.gettingCentered : styles.getting}>
+      <Text testID={`getting-${id}`} style={[styles.gettingText, centered && styles.centered, { color: c.mute }]}>
+        {failed
+          ? `Stopped: ${(it.error || "something went wrong").replace(/\.$/, "")}.`
+          : statusLine(it, onWifi, cellular, timeLeft(id, it.received, it.total), offline)}
+      </Text>
+      {failed ? null : (
+        <Progress
+          value={it.status === "downloading" && it.total && it.received ? percent(it) : undefined}
+          moving={(onWifi || cellular) && it.status !== "queued"}
+          paused={paused}
+        />
+      )}
+    </View>
+  );
+}
+
+function AIRow() {
+  const c = useColors();
+  const it = useKit().items[MODEL.id];
+  return (
+    <Row
+      testID="book-ai"
+      icon="ai"
+      title={MODEL.title}
+      detail={
+        it?.status === "ready"
+          ? `On this phone. ${size(it.total)}.`
+          : it
+            ? "Downloading"
+            : `Writes Ask's answers from your books. ${size(MODEL.bytes)}.`
+      }
+      right={
+        it ? (
+          <Icon name={it.status === "ready" ? "ready" : "download"} color={c.mute} size={22} />
+        ) : (
+          <Pressable
+            testID="get-ai"
+            accessibilityRole="button"
+            accessibilityLabel={`Get ${MODEL.title}`}
+            hitSlop={12}
+            onPress={aiDownload}
+            style={styles.add}
+          >
+            <Icon name="add" color={c.accent} size={24} />
+          </Pressable>
+        )
+      }
+      onPress={() => router.push({ pathname: "/download/[id]", params: { id: MODEL.id } })}
+    />
+  );
+}
+
 function MapRow() {
   const { map, mapDownload } = useKit();
   const p = place(map?.place ?? mapDownload?.place ?? "");
@@ -153,20 +219,22 @@ function MapRow() {
 export function Downloads() {
   const c = useColors();
   const { items } = useKit();
+  const ai = useAI();
   const [typed, setTyped] = useState("");
   const [t, setTopic] = useState<TopicId>();
   const [sort, setSort] = useState<Sort>("recommended");
   const ids = listOf({ topic: t, words: typed, sort });
-  const withMap = mapShown(t, typed);
-  const sections =
+  const map = shown(MAP, "Map", t, typed);
+  const withAI = !!ai?.downloads && shown(MODEL.id, MODEL.title, t, typed);
+  const sections: { label?: string; ids: string[]; map?: boolean; ai?: boolean }[] =
     sort === "recommended"
       ? [
-          { label: "Everyone gets these", ids: ids.filter((id) => ESSENTIALS.includes(id)), map: withMap },
-          ...PACKS.map((p) => ({ label: p.title, ids: ids.filter((id) => p.books.includes(id)), map: false })),
-          { label: "More", ids: ids.filter((id) => !ESSENTIALS.includes(id) && !packOf(id)), map: false },
+          { label: "Everyone gets these", ids: ids.filter((id) => ESSENTIALS.includes(id)), map, ai: withAI },
+          ...PACKS.map((p) => ({ label: p.title, ids: ids.filter((id) => p.books.includes(id)) })),
+          { label: "More", ids: ids.filter((id) => !ESSENTIALS.includes(id) && !packOf(id)) },
         ]
-      : [{ label: undefined, ids, map: withMap }];
-  const shown = sections.filter((s) => s.ids.length || s.map);
+      : [{ label: undefined, ids, map, ai: withAI }];
+  const listed = sections.filter((s) => s.ids.length || s.map || s.ai);
 
   return (
     <ScrollView
@@ -216,15 +284,16 @@ export function Downloads() {
           <Text style={[styles.sortText, { color: c.accent }]}>{SORTS.find((s) => s.id === sort)!.label}</Text>
         </Pressable>
       </View>
-      {shown.map((s, i) => (
+      {listed.map((s, i) => (
         <Group key={s.label ?? i} label={s.label}>
+          {s.ai ? <AIRow /> : null}
           {s.map ? <MapRow /> : null}
           {s.ids.map((id) => (
             <BookRow key={id} id={id} it={items[id]} />
           ))}
         </Group>
       ))}
-      {shown.length === 0 ? (
+      {listed.length === 0 ? (
         <Group>
           <Row title="Nothing by that name" detail="Try another word, or another topic." />
         </Group>
@@ -315,10 +384,10 @@ function Bar({ children }: { children: React.ReactNode }) {
   );
 }
 
-function stop(id: string, title: string, ready: boolean) {
+function stop(id: string, title: string, ready: boolean, gone = "It comes off this phone. You can get it again here.") {
   Alert.alert(
     ready ? `Remove ${title}?` : `Stop downloading ${title}?`,
-    ready ? "It comes off this phone. You can get it again here." : "What has downloaded so far is deleted.",
+    ready ? gone : "What has downloaded so far is deleted.",
     [
       { text: "Cancel", style: "cancel" },
       { text: ready ? "Remove" : "Stop", style: "destructive", onPress: () => removeBook(id) },
@@ -486,8 +555,52 @@ function MapPage() {
   );
 }
 
+// The AI a phone downloads when it has none built in: Get, how it's going, Try again or Remove. In the guide, it comes
+// with the rest.
+function AIPage() {
+  const c = useColors();
+  const planning = usePlan();
+  const ai = useAI();
+  const it = useKit().items[MODEL.id];
+  const remove = (ready: boolean) =>
+    stop(MODEL.id, "the AI", ready, "Ask can't answer without it. You can get it again here.");
+  const action =
+    planning || !ai?.downloads ? null : !it ? (
+      <Button testID="get" title="Get" subtitle={size(MODEL.bytes)} onPress={aiDownload} />
+    ) : it.status === "ready" ? (
+      <Button testID="remove" plain title="Remove from this phone" onPress={() => remove(true)} />
+    ) : it.status === "failed" ? (
+      <>
+        <Button testID="try-again" title="Try again" onPress={aiDownload} />
+        <Button testID="remove" plain title="Stop downloading" onPress={() => remove(false)} />
+      </>
+    ) : (
+      <Button testID="remove" plain title="Stop downloading" onPress={() => remove(false)} />
+    );
+  return (
+    <View style={styles.fill}>
+      <Stack.Screen options={{ title: MODEL.title }} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
+        <NoInternet />
+        <Head icon="ai" title={MODEL.title} by={INFO[MODEL.id].by} />
+        <Story id={MODEL.id} />
+        <Group>
+          <Row title="Size" right={<Value text={size(MODEL.bytes)} />} />
+          {it?.status === "ready" ? <Row title="On this phone" right={<Value text={size(it.total)} />} /> : null}
+        </Group>
+        {it && it.status !== "ready" ? <Getting id={MODEL.id} it={it} /> : null}
+        {planning && !it ? (
+          <Text style={[styles.note, { color: c.mute }]}>Everyone gets this with the guide.</Text>
+        ) : null}
+      </ScrollView>
+      {action ? <Bar>{action}</Bar> : <PageEnd />}
+    </View>
+  );
+}
+
 export function Download({ id }: { id: string }) {
   if (id === MAP) return <MapPage />;
+  if (id === MODEL.id) return <AIPage />;
   if (!book(id) || !INFO[id]) return null;
   return <BookPage id={id} />;
 }
@@ -553,6 +666,10 @@ const styles = StyleSheet.create({
   about: { fontSize: 17, lineHeight: 24, marginHorizontal: space.l * 2, marginBottom: space.xl },
   value: { fontSize: 17 },
   note: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l * 2 },
+  getting: { gap: space.s, marginHorizontal: space.l * 2, marginBottom: space.l },
+  gettingCentered: { gap: space.s, alignSelf: "stretch" },
+  gettingText: { fontSize: 15, lineHeight: 20 },
+  centered: { textAlign: "center" },
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.l, paddingTop: space.m },
   barIn: { gap: space.xs, marginBottom: space.s },
 });

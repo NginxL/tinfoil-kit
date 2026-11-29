@@ -246,7 +246,9 @@ export function Testing() {
         <Row
           title="Remove every book"
           detail="And stops their downloads"
-          onPress={() => sure("Remove every book", "Their files are deleted from this phone.", "Remove", removeBooks)}
+          onPress={() =>
+            sure("Remove every book", "Their files are deleted from this phone.", "Remove", () => removeBooks())
+          }
         />
         <Row
           testID="remove-map"

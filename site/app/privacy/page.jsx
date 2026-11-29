@@ -10,7 +10,6 @@ export const metadata = pageMetadata({
     "Tinfoil Kit has no accounts, no ads and no tracking. What the phone app, the kit and this website keep, and the few places they go online.",
 });
 
-const ML_KIT = "https://developers.google.com/ml-kit/android-data-disclosure";
 const ISSUES = `${REPO}/issues/new/choose`;
 const EMAIL = "hello@tudorcityventures.com";
 
@@ -34,8 +33,8 @@ export default function Privacy() {
               backer&apos;s name for the Supporters page. We run no server that keeps any of yours.
             </li>
             <li>
-              Books and maps download straight from the people who publish them. As with any download, their servers see
-              your IP address and which file you asked for.
+              Books, maps and the phone&apos;s AI download straight from the people who publish them. As with any
+              download, their servers see your IP address and which file you asked for.
             </li>
             <li>
               When something goes wrong in the phone app, it sends a crash report with nothing that says who you are,
@@ -76,6 +75,10 @@ export default function Privacy() {
               directions and address search.
             </li>
             <li>
+              Hugging Face (huggingface.co, which hands the download to its own servers): on an Android phone, the AI,
+              once, when you ask for it.
+            </li>
+            <li>
               tinfoilkit.com, at most once a day: a small settings file for the tip jar. The request carries no ID and
               no cookies.
             </li>
@@ -94,11 +97,9 @@ export default function Privacy() {
               reads stay on the phone.
             </li>
             <li>
-              On Android, Ask uses Gemini Nano, which runs on the phone through Google&apos;s ML Kit. Your question and
-              the answer stay on the phone, but ML Kit sends Google diagnostics and usage statistics, such as the
-              phone&apos;s model and system version, the app&apos;s version, how long an answer took, error codes and an
-              ID for the installation. <a href={ML_KIT}>ML Kit&apos;s data disclosure</a> lists what it collects; your
-              questions and answers aren&apos;t part of it.
+              On Android, Ask uses Gemma, Google&apos;s open AI, which the app downloads once from Hugging Face and runs
+              on the phone. Your question, the passages it reads and the answer stay on the phone, and the AI sends
+              nothing to Google or anyone else.
             </li>
           </ul>
 

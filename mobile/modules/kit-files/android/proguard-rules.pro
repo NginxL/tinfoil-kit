@@ -7,3 +7,6 @@
   native <methods>;
   public static boolean tick(double);
 }
+
+# LiteRT-LM's native code calls back into its Kotlin classes by name, and reads its settings from them (AI.kt)
+-keep class com.google.ai.edge.litertlm.** { *; }

@@ -1,12 +1,10 @@
-import { NetworkStateType, useNetworkState } from "expo-network";
 import { router } from "expo-router";
 import { shareAsync } from "expo-sharing";
 import { useEffect, useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react-native";
 
-import { useMetered } from "../../modules/kit-files";
 import { Button } from "@/components/button";
-import { Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline } from "@/components/group";
+import { Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline, useOnWifi } from "@/components/group";
 import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { cover, known } from "@/kit/books";
@@ -123,9 +121,7 @@ export function Library() {
   const { items, cellular, tipped, noTipCard } = useKit();
   const jar = useJar();
   const offline = useOffline();
-  const net = useNetworkState().type;
-  const metered = useMetered(); // a phone's hotspot, which books wait out like mobile data
-  const onWifi = !metered && (net === NetworkStateType.WIFI || net === NetworkStateType.ETHERNET);
+  const onWifi = useOnWifi();
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const getting = mine.filter(([, it]) => it.status !== "ready");
   const ready = mine.filter(([, it]) => it.status === "ready");

@@ -353,7 +353,8 @@ class Books private constructor(private val context: Context) {
   }
 
   // Kiwix's address sends each download on to a mirror. Asking the mirror itself means a download that picks up again
-  // after a dropped connection asks the same one, for the same file.
+  // after a dropped connection asks the same one, for the same file. An address with a query is signed for a while, as
+  // Hugging Face's are for the AI's model: the downloader asks the one before it again instead.
   private fun mirror(url: String): String {
     var at = url
     repeat(5) {
@@ -365,7 +366,9 @@ class Books private constructor(private val context: Context) {
         conn.readTimeout = 15_000
         val next = conn.getHeaderField("Location")
         if (conn.responseCode !in 300..399 || next == null) return at
-        at = URL(URL(at), next).toString()
+        val to = URL(URL(at), next)
+        if (to.query != null) return at
+        at = to.toString()
       } catch (e: IOException) {
         return at
       } finally {

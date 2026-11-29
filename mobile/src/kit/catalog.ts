@@ -1,5 +1,6 @@
-// What a phone can get: the kit's books (kit.json's library, with the website's titles and sizes in sources.json). A
-// copy of both files goes into the app when it's built; the website serves newer ones.
+// What a phone can get: the kit's books (kit.json's library, with the website's titles and sizes in sources.json), and
+// the AI for a phone without one built in. A copy of both files goes into the app when it's built; the website serves
+// newer ones.
 import kitJson from "../../../site/kit.json";
 import sourcesJson from "../../../site/sources.json";
 
@@ -131,3 +132,16 @@ export function bytesIn(b: Book, edition = b.edition): number | undefined {
 export function bytesOf(books: Book[]): number {
   return books.reduce((sum, b) => sum + (b.bytes ?? 0), 0);
 }
+
+// The AI a phone downloads when it has none built in: Google's open Gemma 4 E2B, in its build for phones (LiteRT-LM), from
+// Google's own page on Hugging Face, at the commit the app was made with, checked against that file's SHA-256. The
+// download tells its exact size.
+const HUGGING_FACE = process.env.EXPO_PUBLIC_HUGGING_FACE || "https://huggingface.co";
+export const MODEL = {
+  id: "gemma-4-E2B-it",
+  title: "AI for this phone",
+  file: "gemma-4-E2B-it.litertlm",
+  url: `${HUGGING_FACE}/litert-community/gemma-4-E2B-it-litert-lm/resolve/6e5c4f1e395deb959c494953478fa5cec4b8008f/gemma-4-E2B-it.litertlm`,
+  bytes: 2.59e9,
+  sha256: "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+};

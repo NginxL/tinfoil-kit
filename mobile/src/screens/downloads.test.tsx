@@ -3,7 +3,7 @@ import { act, render, screen, userEvent, within } from "@testing-library/react-n
 import type { ReactNode } from "react";
 import { ActionSheetIOS, Alert, Linking, type AlertButton } from "react-native";
 
-import { book } from "@/kit/catalog";
+import { book, MODEL } from "@/kit/catalog";
 import { ESSENTIALS, MAP } from "@/kit/guide";
 import { store } from "@/kit/store";
 
@@ -40,7 +40,17 @@ jest.mock("expo-router", () => {
     },
   };
 });
-jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: true }) }));
+jest.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI", ETHERNET: "ETHERNET" },
+  useNetworkState: () => ({ isInternetReachable: true }),
+}));
+let mockFits = false; // whether the phone takes the AI the app downloads, having none built in
+jest.mock("../../modules/kit-files", () => ({
+  ...jest.requireActual<object>("../../modules/kit-files"),
+  aiState: async () => "none",
+  aiFits: () => mockFits,
+  useMetered: () => false,
+}));
 jest.mock("@/kit/downloads", () => ({
   removeBook: (id: string) => {
     mockRemoved.push(id);
@@ -58,6 +68,7 @@ afterEach(async () => {
   mockPush.mockClear();
   mockNavigate.mockClear();
   mockFound = undefined;
+  mockFits = false;
 });
 
 const rows = () => screen.getAllByTestId(/^book-/).map((e) => String(e.props.testID).slice(5));
@@ -172,6 +183,36 @@ test("one on the phone opens, or comes off it once that's confirmed; another siz
   await user.press(screen.getByRole("button", { name: "Remove from this phone" }));
   await act(async () => press("Remove"));
   expect(store.get().items.wikivoyage_en_all_maxi).toBeUndefined();
+});
+
+test("a phone that takes the AI the app downloads has it first on the list, with a page to get it or remove it", async () => {
+  mockFits = true;
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const press = (text: string) =>
+    (alert.mock.calls.at(-1)![2] as AlertButton[]).find((x) => x.text === text)!.onPress?.();
+  const user = userEvent.setup();
+  const list = await render(<Downloads />);
+  expect(await screen.findByTestId("book-ai")).toBeOnTheScreen();
+  expect(rows()[0]).toBe("ai");
+  await user.press(screen.getByTestId("book-ai"));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/download/[id]", params: { id: MODEL.id } });
+  await list.unmount();
+
+  await render(<Download id={MODEL.id} />);
+  expect(screen.getByTestId("title")).toHaveTextContent("AI for this phone");
+  expect(screen.getByText("Google, through Hugging Face")).toBeOnTheScreen();
+  await user.press(await screen.findByTestId("get"));
+  expect(store.get().items[MODEL.id]).toMatchObject({ status: "queued" });
+  expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Waiting for Wi-Fi");
+
+  await act(async () => store.update(MODEL.id, { status: "ready", file: MODEL.file, total: MODEL.bytes }));
+  await user.press(screen.getByRole("button", { name: "Remove from this phone" }));
+  expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+    "Remove the AI?",
+    "Ask can't answer without it. You can get it again here.",
+  ]);
+  await act(async () => press("Remove"));
+  expect(mockRemoved).toContain(MODEL.id);
 });
 
 test("the map's page sends you to the map to choose where you live", async () => {

@@ -13,6 +13,9 @@
     </intent>
   </queries>
   <application>
+    <!-- The graphics chip's OpenCL, which Ask's AI runs on where the phone has it: see AI.kt -->
+    <uses-native-library android:name="libOpenCL.so" android:required="false" />
+    <uses-native-library android:name="libvndksupport.so" android:required="false" />
     <!-- Android's downloader says a book is done, even with the app closed: see Books.kt -->
     <receiver android:name="expo.modules.kitfiles.BookDone" android:exported="true">
       <intent-filter>

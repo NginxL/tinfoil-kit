@@ -8,8 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Group, NoInternet, Prep, Row } from "@/components/group";
-import { aiDownload, aiState, type AIState } from "@/kit/ai";
-import { book } from "@/kit/catalog";
+import { aiDownload, useAI, type AI } from "@/kit/ai";
+import { book, MODEL } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import {
   bytesToGet,
@@ -29,7 +29,6 @@ import {
 } from "@/kit/guide";
 import { findPlaces, place, type Place } from "@/kit/places";
 import { spaceLeft, useFakes } from "@/kit/qa";
-import { report } from "@/kit/sentry";
 import { store, useKit, type Item } from "@/kit/store";
 import { column, space, useColors } from "@/theme";
 
@@ -65,21 +64,6 @@ export function useLeaveGuide() {
     },
     [],
   );
-}
-
-// What the phone's AI can do, asked once
-function useAI(): AIState | undefined {
-  const [ai, setAI] = useState<AIState>();
-  useEffect(() => {
-    let on = true;
-    aiState()
-      .then((s) => on && setAI(s))
-      .catch(() => {});
-    return () => {
-      on = false;
-    };
-  }, []);
-  return ai;
 }
 
 // The room the guide can fill: what's free, less what downloads under way still need and the room they leave. It
@@ -225,22 +209,46 @@ function line(it: Item | undefined, why: string, bytes: number): string {
   return `${why} ${size(bytes)}.`;
 }
 
-// The phone's AI, at the top of the essentials: Android's downloads with them, and an iPhone's needs turning on
-function AIRow({ ai }: { ai?: AIState }) {
-  if (!ai || ai === "ready") return null;
-  const said: Record<Exclude<AIState, "ready">, { title: string; detail: string; warn?: boolean }> = {
-    downloadable: { title: "The phone's AI", detail: "Gemini Nano writes Ask's answers. The phone downloads it." },
-    downloading: { title: "The phone's AI", detail: "Downloading. Ask answers once it's in." },
+// The phone's AI, at the top of the essentials: the one the app downloads comes with them, and an iPhone's own needs
+// turning on
+function AIRow({ ai }: { ai?: AI }) {
+  if (!ai || ai.state === "ready") return null;
+  if (ai.downloads || ai.state === "downloadable")
+    return (
+      <Row
+        testID={`guide-ai-${ai.state}`}
+        icon="ai"
+        title={MODEL.title}
+        detail={
+          ai.state === "downloadable"
+            ? `Gemma, Google's open AI, writes Ask's answers on the phone. ${size(MODEL.bytes)}.`
+            : "Downloading. Ask answers once it's in."
+        }
+        go
+        onPress={() => router.push({ pathname: "/guide/item/[id]", params: { id: MODEL.id } })}
+      />
+    );
+  const said: Record<
+    Exclude<AI["state"], "ready" | "downloadable">,
+    { title: string; detail: string; warn?: boolean }
+  > = {
+    downloading: { title: "Apple Intelligence", detail: "Downloading. Ask answers once it's in." },
     off: {
       title: "Apple Intelligence is off",
       detail: "Ask needs it to answer. Turn it on in Settings, under Apple Intelligence & Siri.",
       warn: true,
     },
     old: { title: "No AI on this version", detail: "Ask needs iOS 26 to answer. The books and the map work as ever." },
-    none: { title: "No built-in AI", detail: "Ask needs it to answer. The books and the map work without it." },
+    none:
+      Platform.OS === "ios"
+        ? { title: "No built-in AI", detail: "Ask needs it to answer. The books and the map work without it." }
+        : {
+            title: "This phone can't run the AI",
+            detail: "Ask needs 6 GB of memory or more to answer. The books and the map work without it.",
+          },
   };
-  const s = said[ai];
-  return <Row testID={`guide-ai-${ai}`} icon="ai" title={s.title} detail={s.detail} warn={s.warn} />;
+  const s = said[ai.state];
+  return <Row testID={`guide-ai-${ai.state}`} icon="ai" title={s.title} detail={s.detail} warn={s.warn} />;
 }
 
 export function GuidePlan({ first }: { first?: boolean }) {
@@ -254,12 +262,18 @@ export function GuidePlan({ first }: { first?: boolean }) {
   const mapHere = !!p && map?.place === p.id;
   const mapSize = p && !mapHere ? mapBytes(p) : 0;
   const booksSize = bytesToGet(ESSENTIALS, items, plan.picked);
+  const aiSize = ai?.state === "downloadable" ? MODEL.bytes : 0;
   const packs = PACKS.map((pack) => ({ pack, on: plan.packs.includes(pack.id), ...packPart(pack, plan, items) }));
-  const total = mapSize + booksSize + packs.reduce((sum, x) => sum + (x.on ? x.bytes : 0), 0);
+  const total = mapSize + booksSize + aiSize + packs.reduce((sum, x) => sum + (x.on ? x.bytes : 0), 0);
+  const parts = [
+    booksSize && `${size(booksSize)} of books`,
+    mapSize && `about ${size(mapSize)} for the map of ${p!.name}`,
+    aiSize && `${size(aiSize)} for the AI`,
+  ].filter(Boolean);
 
   const download = () => {
     if (p && !mapHere) store.getMap(p.id);
-    if (ai === "downloadable") aiDownload(cellular).catch(report);
+    if (ai?.state === "downloadable") aiDownload();
     store.queueAll(planned(plan), plan.picked);
     store.setGuide("done");
     close();
@@ -285,8 +299,8 @@ export function GuidePlan({ first }: { first?: boolean }) {
         <Group
           label="Everyone gets these"
           footer={
-            booksSize
-              ? `${size(booksSize)} of books${mapSize ? `, and about ${size(mapSize)} for the map of ${p!.name}` : ""}.`
+            parts.length
+              ? `${parts.slice(0, -1).join(", ")}${parts.length > 1 ? ", and " : ""}${parts.at(-1)}.`
               : undefined
           }
         >
