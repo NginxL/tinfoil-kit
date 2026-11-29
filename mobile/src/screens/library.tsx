@@ -1,20 +1,20 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { shareAsync } from "expo-sharing";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, type AlertButton } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react-native";
 
 import { useMetered } from "../../modules/kit-files";
 import { Button } from "@/components/button";
 import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
-import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
+import { HeaderButton } from "@/components/tab-stack";
 import { bytesOf, catalog, starter } from "@/kit/catalog";
 import { libraryPath, removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { useJar } from "@/kit/tips";
-import { column, space, useColors } from "@/theme";
+import { column, space } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -121,7 +121,6 @@ function TipCard() {
 export function Library() {
   const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
   const jar = useJar();
-  const c = useColors();
   const offline = useOffline();
   const net = useNetworkState().type;
   const metered = useMetered(); // a phone's hotspot, which books wait out like mobile data
@@ -133,22 +132,12 @@ export function Library() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            // Search is Ask's: the button takes the person there, ready to type
-            <Pressable
-              testID="library-search"
-              accessibilityRole="button"
-              accessibilityLabel="Search your books"
-              hitSlop={space.s}
-              onPress={() => router.navigate({ pathname: "/", params: { type: "1" } })}
-              style={styles.headerButton}
-            >
-              <Icon name="search" color={c.accent} size={22} />
-            </Pressable>
-          ),
-        }}
+      {/* Search is Ask's: the button takes the person there, ready to type */}
+      <HeaderButton
+        icon="search"
+        label="Search your books"
+        testID="library-search"
+        onPress={() => router.navigate({ pathname: "/", params: { type: "1" } })}
       />
       <NoInternet />
       {mine.length === 0 && !noTryIt ? <TryIt /> : null}
@@ -214,5 +203,4 @@ export function Library() {
 
 const styles = StyleSheet.create({
   page: { paddingTop: space.s, paddingBottom: space.xl },
-  headerButton: { padding: space.xs },
 });

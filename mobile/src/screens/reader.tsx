@@ -20,6 +20,7 @@ import { bookView, type BookViewHandle, type Page } from "../../modules/kit-file
 import { Group, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
+import { HeaderButton } from "@/components/tab-stack";
 import { address, answer, host, openBook, origin, parse, preview } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
@@ -192,11 +193,9 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
           headerBackTitle: back,
           // A header with no color of its own floats over the screen on iOS 26, and the search would open under it
           headerStyle: { backgroundColor: c.plain },
-          headerRight: () => (
-            <Tool icon="search" label={`Search ${name}`} testID="search-book" onPress={() => setSearching(true)} />
-          ),
         }}
       />
+      <HeaderButton icon="search" label="Search this book" testID="search-book" onPress={() => setSearching(true)} />
       <View style={styles.page}>
         <BookView
           key={life}

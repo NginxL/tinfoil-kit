@@ -86,10 +86,9 @@ function Picker({
           headerSearchBarOptions: {
             placeholder: "Search places",
             hideWhenScrolling: false,
-            textColor: c.ink, // the phone's own would be dark on a dark field
-            hintTextColor: c.mute,
-            headerIconColor: c.mute,
             tintColor: c.accent,
+            // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
+            ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
             onChangeText: (e) => setTyped(e.nativeEvent.text),
           },
         }}

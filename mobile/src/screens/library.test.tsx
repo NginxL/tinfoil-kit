@@ -13,11 +13,21 @@ import { Library } from "./library";
 
 const mockRemove = jest.fn<(id: string) => void>();
 const mockShare = jest.fn<(url: string, o: object) => Promise<void>>(async () => {});
-jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), navigate: jest.fn() },
-  // The header's button, drawn where the test can press it
-  Stack: { Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => options.headerRight?.() ?? null },
-}));
+jest.mock("expo-router", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+  // The header's button, drawn where the test can press it: iOS's bar button, or Android's
+  const Toolbar = ({ children }: { children: ReactNode }) => children;
+  Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
+    createElement(Pressable, { accessibilityRole: "button", ...props });
+  return {
+    router: { push: jest.fn(), navigate: jest.fn() },
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => options.headerRight?.() ?? null,
+      Toolbar,
+    },
+  };
+});
 jest.mock("expo-sharing", () => ({ shareAsync: (url: string, o: object) => mockShare(url, o) }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library", removeBook: (id: string) => mockRemove(id) }));
 let mockReachable: boolean | undefined;

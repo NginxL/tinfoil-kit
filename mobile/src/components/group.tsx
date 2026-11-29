@@ -32,11 +32,14 @@ export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-// A section's heading, above its rows
-export function Label({ text }: { text: string }) {
+// A section's heading, above its rows: small and gray, as in the phone's settings, or `big` for what a screen is about
+export function Label({ text, big }: { text: string; big?: boolean }) {
   const c = useColors();
   return (
-    <Text accessibilityRole="header" style={[styles.label, { color: android ? c.accent : c.mute }]}>
+    <Text
+      accessibilityRole="header"
+      style={big ? [styles.big, { color: c.ink }] : [styles.label, { color: android ? c.accent : c.mute }]}
+    >
       {text}
     </Text>
   );
@@ -68,46 +71,6 @@ export function Prep({
   );
 }
 
-// What Ask found, a row of its section: where it's from above it, then the passage
-export function Found({
-  source,
-  icon = "book",
-  children,
-  onPress,
-  testID,
-}: {
-  source?: string;
-  icon?: keyof typeof icons;
-  children: ReactNode;
-  onPress?(): void;
-  testID?: string;
-}) {
-  const c = useColors();
-  const inside = (
-    <View style={styles.found}>
-      {source ? (
-        <View style={styles.source}>
-          <Icon name={icon} color={c.accent} size={13} />
-          <Text style={[styles.sourceText, { color: c.mute }]}>{source}</Text>
-        </View>
-      ) : null}
-      {children}
-    </View>
-  );
-  if (!onPress) return <View testID={testID}>{inside}</View>;
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      android_ripple={{ color: c.pressed }}
-      style={({ pressed }) => (pressed && !android ? { backgroundColor: c.pressed } : null)}
-    >
-      {inside}
-    </Pressable>
-  );
-}
-
 // A download's state above its name: orange while it goes, gray while it waits for the internet, red once it stopped
 export function Kicker({ text, tone }: { text: string; tone?: "paused" | "stopped" }) {
   const c = useColors();
@@ -116,13 +79,23 @@ export function Kicker({ text, tone }: { text: string; tone?: "paused" | "stoppe
 }
 
 // Rows in a section, with a heading above and a note below, in the manner of the phone's own settings
-export function Group({ label, footer, children }: { label?: string; footer?: string; children: ReactNode }) {
+export function Group({
+  label,
+  big,
+  footer,
+  children,
+}: {
+  label?: string;
+  big?: boolean; // the heading, big
+  footer?: string;
+  children: ReactNode;
+}) {
   const c = useColors();
   const rows = Children.toArray(children).filter(Boolean);
   const corner = (i: number, top: boolean) => ((top ? i === 0 : i === rows.length - 1) ? radius.group : radius.between);
   return (
     <View style={styles.group}>
-      {label ? <Label text={label} /> : null}
+      {label ? <Label text={label} big={big} /> : null}
       {android ? (
         <View style={styles.cards}>
           {rows.map((row, i) => (
@@ -183,9 +156,9 @@ export function Row(props: RowProps) {
         android ? (
           <Icon name={icon} color={accent ? c.accent : c.mute} size={24} />
         ) : (
-          // iOS's settings: a symbol on a rounded tile, gray, or orange for what's happening now
-          <View style={[styles.tile, { backgroundColor: accent ? c.accent : TILE }]}>
-            <Icon name={icon} color="#FFFFFF" size={16} />
+          // iOS's settings: a symbol on a rounded tile, faint orange, or filled for what's happening now
+          <View style={[styles.tile, { backgroundColor: accent ? c.accent : c.tint }]}>
+            <Icon name={icon} color={accent ? c.onAccent : c.onTint} size={16} />
           </View>
         )
       ) : null}
@@ -214,8 +187,6 @@ export function Row(props: RowProps) {
   );
 }
 
-const TILE = "#8E8E93"; // iOS's system gray, in light and dark
-
 // A line under a row starts where its words do, past its tile
 const indent = (row: ReactNode) =>
   isValidElement<{ icon?: unknown }>(row) && row.props.icon ? space.l + 29 + space.m : space.l;
@@ -234,6 +205,10 @@ const styles = StyleSheet.create({
   label: Platform.select({
     android: { fontSize: 14, fontWeight: "500", letterSpacing: 0.1, marginHorizontal: space.l, marginBottom: space.s },
     default: { fontSize: 13, marginHorizontal: space.l, marginBottom: 6 },
+  }),
+  big: Platform.select({
+    android: { fontSize: 22, marginHorizontal: space.xs, marginBottom: space.m },
+    default: { fontSize: 22, fontWeight: "700", marginHorizontal: space.xs, marginBottom: space.s + 2 },
   }),
   footer: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l, marginTop: space.s },
   section: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
@@ -268,9 +243,6 @@ const styles = StyleSheet.create({
   prepTitle: { fontSize: android ? 22 : 20, fontWeight: android ? "400" : "700" },
   prepText: { fontSize: 15, lineHeight: 21, marginTop: space.s },
   prepMore: { marginTop: space.l + 4, gap: space.xs },
-  found: { paddingHorizontal: space.l, paddingVertical: 14 },
-  source: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
-  sourceText: { flexShrink: 1, fontSize: 13 },
   kicker: { fontSize: 13, fontWeight: "600", marginBottom: 2 },
   pill: { borderRadius: 999, paddingHorizontal: space.s, paddingVertical: 3 },
   pillText: { fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },

@@ -21,7 +21,7 @@ appId: com.tinfoilkit.app
 # The keyboard's search key asks, as the Search button does
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Best passages from your library"
+    visible: "Best passages"
     timeout: 30000
 - assertVisible: ".*Water purification.*"
 - takeScreenshot: ask
@@ -49,7 +49,7 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - scrollUntilVisible:
     element:
-      text: "Best passages from your library"
+      text: "Best passages"
     direction: UP
     timeout: 60000
 - assertVisible: ".*Water purification.*"

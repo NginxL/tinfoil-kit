@@ -15,6 +15,8 @@ const ios = {
   pressed: "#D1D1D6", // a row while it's touched
   accent: "#D9531E",
   onAccent: "#FFFFFF",
+  tint: "#D9531E26", // a quieter choice's background: the accent, faint
+  onTint: "#C74A16",
   danger: "#FF3B30", // what can't be undone: Wipe all data
   paused: "#C7C7CC", // a download's gauge while it waits for the internet
   bar: "#F2F2F7", // the tab bar's, on Android
@@ -35,6 +37,8 @@ const iosDark: Colors = {
   pressed: "#3A3A3C",
   accent: "#E4672F",
   onAccent: "#FFFFFF",
+  tint: "#E4672F38",
+  onTint: "#F08A5D",
   danger: "#FF453A",
   paused: "#48484A",
   bar: "#000000",
@@ -53,6 +57,8 @@ const android: Colors = {
   pressed: "#201A191F",
   accent: "#D9531E",
   onAccent: "#FFFFFF",
+  tint: "#FDDBD0",
+  onTint: "#77300F",
   danger: "#BA1A1A",
   paused: "#B4A7A3",
   bar: "#F3EDEA",
@@ -71,6 +77,8 @@ const androidDark: Colors = {
   pressed: "#E8E1DE1F",
   accent: "#E4672F",
   onAccent: "#FFFFFF",
+  tint: "#5B4138",
+  onTint: "#FFDBCF",
   danger: "#FFB4AB",
   paused: "#5E5350",
   bar: "#231F1D",

@@ -28,6 +28,15 @@ export const icons = {
   place: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
   aid: { ios: "cross.case", android: "medical_services", web: "medical_services" },
   heart: { ios: "heart.fill", android: "favorite", web: "favorite" },
+  ai: { ios: "sparkles", android: "auto_awesome", web: "auto_awesome" },
+  drop: { ios: "drop.fill", android: "water_drop", web: "water_drop" },
+  bandage: { ios: "bandage.fill", android: "healing", web: "healing" },
+  firstAid: { ios: "cross.case.fill", android: "medical_services", web: "medical_services" },
+  food: { ios: "fork.knife", android: "restaurant", web: "restaurant" },
+  knot: { ios: "lasso", android: "link", web: "link" },
+  shelter: { ios: "tent.fill", android: "camping", web: "camping" },
+  fire: { ios: "flame.fill", android: "local_fire_department", web: "local_fire_department" },
+  document: { ios: "doc.text.fill", android: "description", web: "description" },
 } satisfies Record<string, Names>;
 
 export function Icon({ name, color, size = 18 }: { name: keyof typeof icons; color: string; size?: number }) {

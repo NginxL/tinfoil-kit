@@ -26,7 +26,9 @@ jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));
 jest.mock("@/kit/store", () => ({
   useKit: () => ({ items: { "zimgit-medicine_en": { status: "ready", file: "zimgit-medicine_en.zim" } } }),
 }));
-jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+jest.mock("expo-router", () => ({
+  Stack: { Screen: () => null, Toolbar: Object.assign(() => null, { Button: () => null }) },
+}));
 jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,

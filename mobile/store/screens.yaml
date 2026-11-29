@@ -136,7 +136,7 @@ appId: com.tinfoilkit.app
 - inputText: "How do I make water safe to drink?"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Best passages from your library"
+    visible: "Best passages"
     timeout: 60000
 # Enter put the keyboard away. Android's hideKeyboard is the back button, which would leave the app from Ask.
 - runFlow:
@@ -251,7 +251,7 @@ appId: com.tinfoilkit.app
       TO: "Settings"
 
 # The tip jar in each version's words, from the testing menu's pretend store: App Review wants a picture of each tip.
-# Support Tinfoil Kit is the last row in Settings: to the end, where it clears iOS's see-through tab bar.
+# Support Tinfoil Kit is the first row in Settings.
 - runFlow: ../e2e/steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -276,11 +276,9 @@ appId: com.tinfoilkit.app
 - scrollUntilVisible:
     element:
       id: "support"
+    direction: UP
     timeout: 60000
     optional: true
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
 - tapOn:
     id: "support"
     optional: true
@@ -311,11 +309,9 @@ appId: com.tinfoilkit.app
 - scrollUntilVisible:
     element:
       id: "support"
+    direction: UP
     timeout: 60000
     optional: true
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
 - tapOn:
     id: "support"
     optional: true

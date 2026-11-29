@@ -30,7 +30,7 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ready-zimgit-medicine_en"
 - runFlow: steps/settings.yaml
-# The end of Settings, past every book: the iPhone took 38 s to reach Support Tinfoil Kit, above it
+# The end of Settings, past every book: the iPhone took 38 s to get there
 - scrollUntilVisible:
     centerElement: true
     element:

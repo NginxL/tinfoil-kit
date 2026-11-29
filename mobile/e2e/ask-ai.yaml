@@ -12,7 +12,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "ask-question"
 - inputText: "How do I bring down a fever?"
-- tapOn: "Your question" # puts the keyboard away
+- tapOn: "Try asking" # puts the keyboard away
 - assertVisible: "Ask the AI"
 - tapOn:
     id: "ask-ai"
@@ -25,7 +25,7 @@ appId: com.tinfoilkit.app
 - assertVisible: "Answers come from the AI built into this phone reading your books.*"
 - scrollUntilVisible:
     element:
-      text: "Sources from your library"
+      text: "Sources"
 - takeScreenshot: ask-ai
 # Search first, then the AI from the same passages
 - scrollUntilVisible:
@@ -76,7 +76,7 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - scrollUntilVisible:
     element:
-      text: "Best passages from your library"
+      text: "Best passages"
 - takeScreenshot: ask-ai-failed
 # Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
 - tapOn: "Settings"
@@ -94,11 +94,15 @@ appId: com.tinfoilkit.app
       - tapOn: "Ask"
       - scrollUntilVisible:
           element:
-            text: ".*Turn on Apple Intelligence in the iPhone.s Settings.*"
+            id: "ask-ai-off"
           direction: UP
       - assertNotVisible:
           id: "ask-ai"
+      - tapOn:
+          id: "ask-ai-off"
+      - assertVisible: ".*Turn on Apple Intelligence in the iPhone.s Settings.*"
       - takeScreenshot: ask-ai-off
+      - tapOn: "OK"
 - runFlow:
     when:
       platform: Android
@@ -121,6 +125,7 @@ appId: com.tinfoilkit.app
       - takeScreenshot: ask-ai-download
       - tapOn:
           id: "ask-get-ai"
+      - tapOn: "Get it"
       - extendedWaitUntil:
           visible:
             id: "ask-ai"
@@ -137,7 +142,7 @@ appId: com.tinfoilkit.app
 - tapOn: "Ask"
 - scrollUntilVisible:
     element:
-      text: ".*once it has downloaded.*"
+      id: "ask-ai-downloading"
     direction: UP
 - assertNotVisible:
     id: "ask-ai"

@@ -18,7 +18,7 @@ appId: com.tinfoilkit.app
 - assertVisible: "Fever"
 - takeScreenshot: book
 - tapOn:
-    id: "search-book"
+    text: "Search this book"
     label: "Search the book by title"
 - takeScreenshot: book-search # the empty field, before anything's typed
 - inputText: "Dehy"
@@ -50,7 +50,7 @@ appId: com.tinfoilkit.app
     visible: "Fever"
     timeout: 30000
 - tapOn:
-    id: "search-book"
+    text: "Search this book"
     label: "Search the book by the words in its pages"
 - inputText: "dark urine"
 - extendedWaitUntil:
@@ -67,7 +67,7 @@ appId: com.tinfoilkit.app
     visible: "Fever"
     timeout: 30000
 - tapOn:
-    id: "search-book"
+    text: "Search this book"
     label: "Words no page has, and Cancel"
 - inputText: "qwxzy"
 - extendedWaitUntil:
@@ -82,7 +82,7 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "book-home"
 - tapOn:
-    id: "search-book"
+    text: "Search this book"
     label: "A page keeps its list in its own database, with a file in it, as the zimgit books do"
 - inputText: "Stora"
 - tapOn:
@@ -108,7 +108,7 @@ appId: com.tinfoilkit.app
           visible: "When to seek urgent help"
           timeout: 30000
       - tapOn:
-          id: "search-book"
+          text: "Search this book"
       - inputText: "Fev"
       - back
       - runFlow:
@@ -124,7 +124,7 @@ appId: com.tinfoilkit.app
       - assertVisible:
           id: "book-home"
       - tapOn:
-          id: "search-book"
+          text: "Search this book"
       - eraseText: 10
       - inputText: "Tourn"
       - tapOn:

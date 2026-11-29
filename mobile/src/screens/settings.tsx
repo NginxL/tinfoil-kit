@@ -187,14 +187,6 @@ export function Settings() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
-      <Group>
-        {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
-        <Pressable testID="this-phone" onPress={openTesting}>
-          <ThisPhone />
-        </Pressable>
-      </Group>
-      {offline ? down : prepare}
-      {offline ? prepare : down}
       {offline ? null : (
         <Group>
           <Row
@@ -207,6 +199,14 @@ export function Settings() {
           />
         </Group>
       )}
+      <Group>
+        {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
+        <Pressable testID="this-phone" onPress={openTesting}>
+          <ThisPhone />
+        </Pressable>
+      </Group>
+      {offline ? down : prepare}
+      {offline ? prepare : down}
       <Group footer="Takes every book, the map and your settings off this phone.">
         <Row testID="wipe-all" title="Wipe all data" danger onPress={wipe} />
       </Group>
