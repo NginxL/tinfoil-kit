@@ -22,6 +22,7 @@ class KitFilesModule : Module() {
   private val downloads = Downloads { appContext.reactContext }
   private val ai = AI { appContext.reactContext }
   private val tips = Tips { appContext.reactContext }
+  private val voice = Voice { appContext.reactContext }
   private var watching: ConnectivityManager.NetworkCallback? = null
 
   private fun connectivity() = appContext.reactContext?.getSystemService(ConnectivityManager::class.java)
@@ -145,6 +146,19 @@ class KitFilesModule : Module() {
       Roads.nearest(file, kind, lat, lon, limit, promise)
     }
 
+    // Speaking in the phone's own voice: see Voice.kt
+    AsyncFunction("speak") { text: String, language: String, promise: Promise ->
+      voice.speak(text, language, promise)
+    }
+
+    Function("stopSpeaking") {
+      voice.stop()
+    }
+
+    Function("isSpeaking") {
+      voice.speaking()
+    }
+
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.kt
     AsyncFunction("findKits") { seconds: Double, promise: Promise ->
       val context = appContext.reactContext ?: return@AsyncFunction promise.resolve(emptyList<Any>())
@@ -239,6 +253,7 @@ class KitFilesModule : Module() {
     OnDestroy {
       ai.close()
       tips.close()
+      voice.close()
     }
 
     // A view's functions run on the main thread

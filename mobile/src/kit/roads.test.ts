@@ -264,6 +264,9 @@ const OPTIONS = { part: PART, wait: async () => {} };
 const coded = (code: string) => Object.assign(new Error(code), { code });
 const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
 const settle = () => new Promise((r) => setTimeout(r, 0));
+    // two the app asks for that the kit page's Nearest doesn't offer
+    expect(nearest("vet").map((f) => f.name)).toEqual(["Happy Paws"]);
+    expect(nearest("community_centre").map((f) => f.name)).toEqual(["Grange Hall"]);
 
 async function until(done: () => boolean) {
   for (let i = 0; i < 1000 && !done(); i++) await settle();

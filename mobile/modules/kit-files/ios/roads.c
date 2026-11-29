@@ -350,8 +350,8 @@ static const char *const PLACES[] = {"",       "city",    "town",    "village", 
                                      "borough", "quarter", "neighbourhood", "locality", "island"};
 #define NPLACE (sizeof PLACES / sizeof *PLACES)
 
-// The kinds of place the kit page's Nearest finds, by the tags it finds them by, with the words that find them in a
-// search as well as their tags' own
+// The kinds of place the kit page's Nearest finds, and two more the app asks for, by the tags they're found by, with the
+// words that find them in a search as well as their tags' own. roads.bin keeps a kind as its place here: new ones go last.
 static const struct {
   const char *kind, *tags, *words;
 } KIT[] = {
@@ -366,6 +366,8 @@ static const struct {
     {"grocery", "shop=supermarket shop=grocery shop=convenience", "grocery supermarket food store convenience"},
     {"hardware", "shop=hardware shop=doityourself", "hardware store"},
     {"drinking_water", "amenity=drinking_water man_made=water_well", "drinking water fountain well"},
+    {"vet", "amenity=veterinary", "vet vets veterinary veterinarian animal"},
+    {"community_centre", "amenity=community_centre", "community center centre"},
 };
 #define NKIT (sizeof KIT / sizeof *KIT)
 

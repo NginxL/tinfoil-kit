@@ -135,6 +135,19 @@ public class KitFilesModule: Module {
       Roads.shared.nearest(file, kind, lat, lon, limit, promise: promise)
     }
 
+    // Speaking in the phone's own voice: see Voice.swift
+    AsyncFunction("speak") { (text: String, language: String, promise: Promise) in
+      Voice.shared.speak(text, language, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopSpeaking") {
+      Voice.shared.stop()
+    }.runOnQueue(.main)
+
+    Function("isSpeaking") { () -> Bool in
+      Voice.shared.speaking
+    }
+
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.swift
     AsyncFunction("findKits") { (seconds: Double) async -> [[String: Any]] in
       await KitFinder.find(seconds: seconds).map {

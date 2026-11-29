@@ -3,7 +3,7 @@
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
 // need and reaching nothing else, finding a kit shared on the Wi-Fi, reading its QR code with the camera, sharing this
 // phone like one, whether the connection is a phone's hotspot, the AI built into the phone, tips through the App Store
-// or Google Play, and directions and address search from the region's road data.
+// or Google Play, directions and address search from the region's road data, and speaking in the phone's own voice.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
@@ -45,6 +45,9 @@ const native = requireOptionalNativeModule<{
   roadsRoute?(file: string, points: number[], mode: string, heading: number): Promise<string>;
   roadsSearch?(file: string, words: string, lat: number, lon: number, limit: number): Promise<string>;
   roadsNearest?(file: string, kind: string, lat: number, lon: number, limit: number): Promise<string>;
+  speak?(text: string, language: string): Promise<boolean>; // missing from builds before it
+  stopSpeaking?(): void | Promise<void>;
+  isSpeaking?(): boolean;
   addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
   addListener(event: "onAIText", listener: (e: { id: string; text: string }) => void): { remove(): void };
 }>("KitFiles");
@@ -466,8 +469,27 @@ export function roadsSearch(file: string, words: string, near?: LonLat, limit = 
   return ask<Found[]>(native?.roadsSearch?.(file, words, near?.[1] ?? NaN, near?.[0] ?? NaN, limit));
 }
 
-// The nearest of a kind the kit page's Nearest offers: hospital, urgent_care, pharmacy, police, fire_station, shelter,
-// gas, grocery, hardware, drinking_water
+// The nearest of a kind: the kit page's Nearest offers hospital, urgent_care (clinics and doctors too), pharmacy,
+// police, fire_station, shelter, gas, grocery, hardware and drinking_water; vet and community_centre are the engine's too
 export function roadsNearest(file: string, kind: string, near: LonLat, limit = 10) {
   return ask<Found[]>(native?.roadsNearest?.(file, kind, near[1], near[0], limit));
+}
+
+// Says the words in the phone's own voice, which needs no internet, with other apps' sound lowered while it does (and
+// on iOS heard with the ring switch on silent): directions' turns, an answer read aloud. Words said before are cut
+// short. true once they're said; false when they're cut short, or the phone has no voice for them.
+export function speak(text: string, language = english()): Promise<boolean> {
+  return native?.speak?.(text, language).catch(() => false) ?? Promise.resolve(false);
+}
+
+export function stopSpeaking() {
+  void native?.stopSpeaking?.();
+}
+
+export const isSpeaking = (): boolean => native?.isSpeaking?.() ?? false;
+
+// English as the phone's country speaks it, since the app's words are English
+function english(): string {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return /^en-[A-Z]{2}\b/.exec(locale)?.[0] ?? "en-US";
 }

@@ -263,6 +263,8 @@ export function town(): Osm {
   node(6013, 0.5, 1.5, { amenity: "drinking_water" });
   node(6014, 1.2, 0.1, { amenity: "cafe", name: "Bean There" });
   node(6015, 1.3, 0.1, { amenity: "cafe" });
+  node(6016, 2.5, 0.5, { amenity: "veterinary", name: "Happy Paws" });
+  node(6017, 1.5, 1.5, { amenity: "community_centre", name: "Grange Hall" });
   // a supermarket mapped as its building
   const square = (id: number, x: number, y: number, d: number) => [
     node(id, x - d, y - d),

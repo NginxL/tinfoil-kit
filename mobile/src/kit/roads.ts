@@ -528,6 +528,8 @@ const CATS: Record<string, string> = {
   "man_made=water_well": "Water well",
 };
 const sentence = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
+  "amenity=veterinary": "Vet",
+  "amenity=community_centre": "Community center",
 
 // What something found is: "Pharmacy", "Gas station", "Town"
 export function what(f: Found): string {
