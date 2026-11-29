@@ -216,6 +216,7 @@ describe("search", () => {
     expect(first("elm")).toMatchObject({ kind: "place", name: "Elm Grove" });
     expect(first("i99")).toMatchObject({ kind: "street", name: "I 99" });
     expect(first("I-99")).toMatchObject({ kind: "street", name: "I 99" });
+    expect(first("☕ bean 😀")).toMatchObject({ name: "Bean There" }); // symbols and emoji are spaces
   });
 
   test("finds what's mapped as a building or an area, at its middle", () => {

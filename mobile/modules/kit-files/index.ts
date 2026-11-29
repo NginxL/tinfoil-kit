@@ -2,8 +2,8 @@
 // books from a file checked the same way, unpacking the books' pages fast, keeping books out of iOS backups, downloads
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
 // need and reaching nothing else, finding a kit shared on the Wi-Fi, reading its QR code with the camera, sharing this
-// phone like one, whether the connection is a phone's hotspot, the AI built into the phone, and tips through the App
-// Store or Google Play.
+// phone like one, whether the connection is a phone's hotspot, the AI built into the phone, tips through the App Store
+// or Google Play, and directions and address search from the region's road data.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
@@ -36,6 +36,13 @@ const native = requireOptionalNativeModule<{
   settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
   tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
+  roadsBuild?(pbf: string, dir: string): Promise<void>; // missing from builds before directions
+  roadsBuilding?(): number;
+  stopRoads?(): void;
+  closeRoads?(): Promise<void>;
+  roadsRoute?(file: string, points: number[], mode: string, heading: number): Promise<string>;
+  roadsSearch?(file: string, words: string, lat: number, lon: number, limit: number): Promise<string>;
+  roadsNearest?(file: string, kind: string, lat: number, lon: number, limit: number): Promise<string>;
   addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
 }>("KitFiles");
 
@@ -332,4 +339,101 @@ export async function tipPrices(ids: string[]): Promise<{ id: string; price: str
 export function tip(id: string): Promise<"done" | "pending" | "cancelled"> {
   if (!native?.tip) return Promise.reject(new Error("Tips work in the phone app"));
   return native.tip(id);
+}
+
+// Directions and address search on the phone, by roads.c (Roads.swift, Roads.kt): roads.bin is built once from the
+// region's road data, then answers questions. A new roads.bin, or none, is noticed at the next question.
+
+export type LonLat = [number, number]; // as the map has them
+export type RouteMode = "car" | "bike" | "foot";
+
+// One instruction of a route, which roads.ts puts into words
+export type RouteStep = {
+  type: "depart" | "turn" | "continue" | "fork" | "ramp" | "exit" | "merge" | "roundabout" | "arrive";
+  mod: "" | "straight" | "slight right" | "right" | "sharp right" | "uturn" | "sharp left" | "left" | "slight left";
+  name: string; // the road it goes onto
+  ref: string; // its number, like I 99
+  dest: string; // where a ramp or an exit goes, as its signs say
+  destRef: string;
+  exit: string | number; // a roundabout's: which exit; otherwise a motorway exit's number
+  cls: string; // the road's kind, as OpenStreetMap's highway tag has it
+  dist: number; // metres, to the next instruction
+  time: number; // seconds
+  at: number; // where it is, in points
+  bearing?: number; // where the first sets off to, in degrees from north
+};
+
+export type Route = {
+  mode: RouteMode;
+  dist: number; // metres
+  time: number; // seconds
+  from: LonLat; // on the road nearest each end
+  to: LonLat;
+  points: LonLat[];
+  steps: RouteStep[];
+};
+
+// No road near the start (from) or the end (to), or no way between them (none)
+export type NoRoute = { error: "from" | "to" | "none" };
+
+// A place, point of interest, street or address
+export type Found = {
+  kind: "place" | "poi" | "street" | "address";
+  name: string;
+  cat: string; // a point of interest's tag, like amenity=pharmacy
+  place: string; // a place's kind: city, town, village and the rest
+  house: string;
+  street: string;
+  city: string;
+  postcode: string;
+  lat: number;
+  lon: number;
+  dist: number | null; // metres from where it was searched from
+};
+
+// roads.bin, built into dir from the road data at pbf (OpenStreetMap's .osm.pbf), on a thread of its own: minutes for a
+// big region. Its errors' codes: ERR_DAMAGED, ERR_UNREADABLE (a kind of data this version can't read), ERR_MEMORY,
+// ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built).
+export function roadsBuild(pbf: string, dir: string): Promise<void> {
+  if (!native?.roadsBuild) return Promise.reject(new Error("Directions work in the phone app"));
+  return native.roadsBuild(pbf, dir);
+}
+
+// How far the build is, 0 to 1, or undefined with none going
+export function roadsBuilding(): number | undefined {
+  const done = native?.roadsBuilding?.() ?? -1;
+  return done < 0 ? undefined : done;
+}
+
+export function stopRoads() {
+  native?.stopRoads?.();
+}
+
+// Lets go of roads.bin, so that deleting it frees its room at once
+export function closeRoads(): Promise<void> {
+  return native?.closeRoads?.() ?? Promise.resolve();
+}
+
+// The questions' errors' codes: ERR_NO_ROADS (no roads.bin there, or one this version doesn't read), ERR_MEMORY.
+async function ask<T>(question: Promise<string> | undefined): Promise<T> {
+  if (!question) throw new Error("Directions work in the phone app");
+  return JSON.parse(await question) as T;
+}
+
+// The fastest way by car, by bike or on foot, with each turn. heading: which way the person is going, in degrees from
+// north, so that a route found again on the way starts the way they face.
+export function roadsRoute(file: string, from: LonLat, to: LonLat, mode: RouteMode, heading?: number) {
+  const points = [from[1], from[0], to[1], to[0]];
+  return ask<Route | NoRoute>(native?.roadsRoute?.(file, points, mode, heading ?? NaN));
+}
+
+// What matches the words, best first, and nearest first among equals when near says where from
+export function roadsSearch(file: string, words: string, near?: LonLat, limit = 20) {
+  return ask<Found[]>(native?.roadsSearch?.(file, words, near?.[1] ?? NaN, near?.[0] ?? NaN, limit));
+}
+
+// The nearest of a kind the kit page's Nearest offers: hospital, urgent_care, pharmacy, police, fire_station, shelter,
+// gas, grocery, hardware, drinking_water
+export function roadsNearest(file: string, kind: string, near: LonLat, limit = 10) {
+  return ask<Found[]>(native?.roadsNearest?.(file, kind, near[1], near[0], limit));
 }

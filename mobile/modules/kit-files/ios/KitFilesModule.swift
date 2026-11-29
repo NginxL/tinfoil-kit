@@ -106,6 +106,35 @@ public class KitFilesModule: Module {
       ) { promise.resolve() }
     }.runOnQueue(.main)
 
+    // Directions and address search, from the region's road data: see Roads.swift
+    AsyncFunction("roadsBuild") { (pbf: String, dir: String) async throws in
+      try await Roads.shared.build(pbf: pbf, dir: dir)
+    }
+
+    Function("roadsBuilding") { () -> Double in
+      Roads.shared.progress()
+    }
+
+    Function("stopRoads") {
+      Roads.shared.stop()
+    }
+
+    AsyncFunction("closeRoads") { (promise: Promise) in
+      Roads.shared.close(promise: promise)
+    }
+
+    AsyncFunction("roadsRoute") { (file: String, points: [Double], mode: String, heading: Double, promise: Promise) in
+      Roads.shared.route(file, points, mode, heading, promise: promise)
+    }
+
+    AsyncFunction("roadsSearch") { (file: String, words: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
+      Roads.shared.search(file, words, lat, lon, limit, promise: promise)
+    }
+
+    AsyncFunction("roadsNearest") { (file: String, kind: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
+      Roads.shared.nearest(file, kind, lat, lon, limit, promise: promise)
+    }
+
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.swift
     AsyncFunction("findKits") { (seconds: Double) async -> [[String: Any]] in
       await KitFinder.find(seconds: seconds).map {

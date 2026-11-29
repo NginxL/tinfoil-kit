@@ -116,6 +116,35 @@ class KitFilesModule : Module() {
       CookieManager.getInstance().removeAllCookies { promise.resolve(null) }
     }.runOnQueue(Queues.MAIN)
 
+    // Directions and address search, from the region's road data: see Roads.kt
+    AsyncFunction("roadsBuild") { pbf: String, dir: String, promise: Promise ->
+      Roads.build(pbf, dir, promise)
+    }
+
+    Function("roadsBuilding") {
+      Roads.progress()
+    }
+
+    Function("stopRoads") {
+      Roads.stop()
+    }
+
+    AsyncFunction("closeRoads") { promise: Promise ->
+      Roads.close(promise)
+    }
+
+    AsyncFunction("roadsRoute") { file: String, points: List<Double>, mode: String, heading: Double, promise: Promise ->
+      Roads.route(file, points, mode, heading, promise)
+    }
+
+    AsyncFunction("roadsSearch") { file: String, words: String, lat: Double, lon: Double, limit: Int, promise: Promise ->
+      Roads.search(file, words, lat, lon, limit, promise)
+    }
+
+    AsyncFunction("roadsNearest") { file: String, kind: String, lat: Double, lon: Double, limit: Int, promise: Promise ->
+      Roads.nearest(file, kind, lat, lon, limit, promise)
+    }
+
     // The kits shared on this Wi-Fi, and phones shared like one: see Home.kt
     AsyncFunction("findKits") { seconds: Double, promise: Promise ->
       val context = appContext.reactContext ?: return@AsyncFunction promise.resolve(emptyList<Any>())

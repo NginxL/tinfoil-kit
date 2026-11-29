@@ -6,13 +6,35 @@ plugins {
 group = 'com.tinfoilkit'
 version = '1.0.0'
 
+// The processors the app is built for, as React Native's own modules read them
+def architectures() {
+  def value = project.getProperties().get("reactNativeArchitectures")
+  return value ? value.split(",") : ["armeabi-v7a", "x86", "x86_64", "arm64-v8a"]
+}
+
 android {
   namespace "expo.modules.kitfiles"
+  // The app's own NDK, for roads.c (Roads.kt)
+  if (rootProject.hasProperty("ndkPath")) ndkPath rootProject.ext.ndkPath
+  if (rootProject.hasProperty("ndkVersion")) ndkVersion rootProject.ext.ndkVersion
   defaultConfig {
     versionCode 1
     versionName "1.0.0"
-    // The app's release build shrinks and renames its code (R8): proguard-rules.pro keeps what zstd-jni needs
+    // The app's release build shrinks and renames its code (R8): proguard-rules.pro keeps what zstd-jni and roads.c
+    // need
     consumerProguardFiles 'proguard-rules.pro'
+    externalNativeBuild {
+      cmake {
+        // For the processors the app is built for, in Android's 16 KB pages too
+        abiFilters(*architectures())
+        arguments "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
   }
 }
 

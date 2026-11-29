@@ -555,8 +555,9 @@ static void words(const char *s, wordfn fn, void *ctx) {
         if (n + fl < sizeof w) { memcpy(w + n, f, fl); n += fl; }
         continue;
       }
-    } else if (!(c < 0xC0 || (c >= 0x2000 && c <= 0x206F) || (c >= 0x3000 && c <= 0x303F) ||
-                 (c >= 0xFF00 && c <= 0xFF0F) || c == 0xFFFD)) {
+    } else if (!(c < 0xC0 || (c >= 0x2000 && c <= 0x206F) || (c >= 0x2190 && c <= 0x2BFF) ||  // punctuation, symbols
+                 (c >= 0x3000 && c <= 0x303F) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xFF00 && c <= 0xFF0F) ||
+                 c == 0xFFFD || (c >= 0x1F000 && c <= 0x1FAFF) || c >= 0xE0000)) {  // and emoji
       // other letters as they are, Greek and Cyrillic in lower case
       if (c >= 0x391 && c <= 0x3A9)
         c += 0x20;
