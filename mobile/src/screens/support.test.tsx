@@ -1,9 +1,11 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { Alert, Linking } from "react-native";
 
+import type { Proof } from "../../modules/kit-files";
 import { fake } from "@/kit/qa";
 import { store } from "@/kit/store";
+import type { Yearly } from "@/kit/tips";
 
 import { Support } from "./support";
 
@@ -12,9 +14,12 @@ jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: (to: unknown) => mockPush(to) } }));
 const mockPrices = jest.fn<(ids: string[]) => Promise<{ id: string; price: string }[]>>(async () => []);
+const mockBacked = jest.fn<(ids: string[], restore: boolean) => Promise<Proof | undefined>>(async () => undefined);
+const mockYearly = jest.fn<() => Promise<Yearly | undefined>>(async () => undefined);
 jest.mock("../../modules/kit-files", () => ({
   tipPrices: (ids: string[]) => mockPrices(ids),
-  backed: async () => undefined,
+  backed: (ids: string[], restore: boolean) => mockBacked(ids, restore),
+  yearly: () => mockYearly(),
 }));
 jest.mock("@/kit/sentry", () => ({ sendFeedback: () => {} }));
 
@@ -95,7 +100,6 @@ test("backing goes to the backer's spot, and then says where the spot stands", a
   expect(store.get().backer?.product).toBe("backer.a");
   expect(screen.getByText("You're a founding backer")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Finish your spot" })).toBeOnTheScreen();
-  expect(screen.queryByTestId("restore")).toBeNull(); // nothing to restore now
 
   await act(async () => store.cardSent({ name: "Maya", idea: "", message: "" }, 1));
   expect(
@@ -113,10 +117,39 @@ test("a phone with a spot in this version sees it", async () => {
   await act(async () => fake({ supporters: undefined }));
 });
 
-test("on iPhone, a backer's purchase can be restored", async () => {
-  await act(async () => fake({ tips: "work", tipVersion: "a" }));
+test("on iPhone, Restore purchases asks the App Store again for the yearly tip and the backer's purchase", async () => {
+  await act(async () => fake({ tips: undefined, tipVersion: "a" }));
+  mockPrices.mockImplementation(async (ids) => ids.map((id) => ({ id, price: "$3.00" })));
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const user = userEvent.setup();
   await render(<Support />);
-  expect(screen.getByTestId("restore")).toBeOnTheScreen();
+  const restore = () => screen.getByRole("button", { name: "Restore purchases" });
+  await user.press(await screen.findByRole("button", { name: "Restore purchases" }));
+  expect(mockBacked).toHaveBeenLastCalledWith(expect.any(Array), true);
+  expect(alert).toHaveBeenLastCalledWith(
+    "Nothing to restore",
+    "This Apple Account has no yearly tip or founding backer purchase for Tinfoil Kit.",
+  );
+
+  mockYearly.mockResolvedValue({ id: "yearly.a.2", renews: true });
+  await user.press(restore());
+  expect(await screen.findByText("You give $3.00 a year")).toBeOnTheScreen();
+  await user.press(restore());
+  expect(alert).toHaveBeenLastCalledWith(
+    "Nothing to restore",
+    "This Apple Account has no founding backer purchase for Tinfoil Kit.",
+  );
+
+  mockBacked.mockResolvedValue({ product: "backer.a", date: 1, key: "k", receipt: "", store: "apple" });
+  await user.press(restore());
+  expect(await screen.findByText("You're a founding backer")).toBeOnTheScreen();
+  expect(screen.queryByTestId("restore")).toBeNull(); // both are here, so there's nothing left to restore
+  expect(alert).toHaveBeenCalledTimes(2);
+
+  mockBacked.mockResolvedValue(undefined);
+  mockYearly.mockResolvedValue(undefined);
+  mockPrices.mockImplementation(async () => []);
+  alert.mockRestore();
 });
 
 test("a tip that fails says so", async () => {

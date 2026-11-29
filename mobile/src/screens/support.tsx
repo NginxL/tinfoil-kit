@@ -208,12 +208,6 @@ function Backing({ price, busy, onBack, again }: { price?: string; busy: boolean
   );
 }
 
-async function restore() {
-  await findBacker(true);
-  if (!store.get().backer)
-    Alert.alert("Nothing to restore", "This Apple Account has no backer purchase for Tinfoil Kit.");
-}
-
 // Support Tinfoil Kit: seven amounts, given once or every year, and the founding backer's tier, each through the
 // store's own sheet
 export function Support() {
@@ -261,6 +255,25 @@ export function Support() {
       } else if (got !== "cancelled") setSaid(got);
     } catch {
       setSaid("failed");
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  // Restore purchases, on iPhone: the App Store is asked first, which can ask the person to sign in, and then the
+  // backer's purchase and the yearly tip are read again. A tip given once unlocks nothing, so it isn't kept.
+  async function restore() {
+    const had = { backer: !!store.get().backer, yearly: !!given };
+    setBusy("restore");
+    try {
+      await findBacker(true);
+      const found = await yearlyTip();
+      setGiven(found);
+      if (found && !had.yearly) setOften("yearly");
+      const backed = !!store.get().backer;
+      if ((backed && !had.backer) || (found && !had.yearly)) return;
+      const none = [!found && "yearly tip", !backed && "founding backer purchase"].filter(Boolean).join(" or ");
+      Alert.alert("Nothing to restore", `This Apple Account has no ${none} for Tinfoil Kit.`);
     } finally {
       setBusy(undefined);
     }
@@ -412,10 +425,12 @@ export function Support() {
           go
           onPress={() => router.push("/supporters")}
         />
-        {Platform.OS === "ios" && !owned && !offline ? (
-          <Row testID="restore" title="Restore a backer purchase" onPress={restore} />
-        ) : null}
       </Group>
+      {Platform.OS === "ios" && !offline && !(owned && given) ? (
+        <Group>
+          <Row testID="restore" title="Restore purchases" onPress={busy ? undefined : restore} />
+        </Group>
+      ) : null}
     </ScrollView>
   );
 }

@@ -56,11 +56,11 @@ const REVIEW: Record<Kind, string> = {
     "A yearly tip, in Settings > Support Tinfoil Kit, under Every year. It renews each year until cancelled and " +
     "unlocks nothing; the whole app stays free for everyone. It pays for the app's ongoing development: regular " +
     "updates with new books, maps and features. Another amount changes it, and the screen links to the App Store's " +
-    "subscriptions, the terms of use and the privacy policy.",
+    "subscriptions, the terms of use and the privacy policy. Restore purchases is at the end of the screen.",
   backer:
     "A founding backer's spot on the Supporters page, in Settings > Support Tinfoil Kit: a name, an avatar and a " +
-    "message, which we check and add in a later version. It unlocks nothing. Restore a backer purchase is on the " +
-    "same screen.",
+    "message, which we check and add in a later version. It unlocks nothing. Restore purchases is at the end of " +
+    "the same screen.",
 };
 
 function product(kind: Kind, v: string, n?: number): Product {
