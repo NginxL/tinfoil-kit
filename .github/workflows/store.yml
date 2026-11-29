@@ -215,7 +215,8 @@ jobs:
           # The emulator's Wi-Fi sometimes comes up without the internet (Android's "No internet"): the app is then
           # offline and its books never come. So wait until Android finds the internet through it, turning it off and on
           # if it doesn't.
-          online() { adb shell dumpsys connectivity | grep -qE "Transports: WIFI Capabilities: [A-Z_&]*VALIDATED"; }
+          # The network's own line (nc{), not a request for one, which can ask for VALIDATED too
+          online() { adb shell dumpsys connectivity | grep -qE "nc\{\[ Transports: WIFI Capabilities: [A-Z_&]*VALIDATED"; }
           for again in 0 1 2 3; do
             if [ "$again" -gt 0 ]; then
               echo "No internet through the Wi-Fi: off and on again ($again)"
