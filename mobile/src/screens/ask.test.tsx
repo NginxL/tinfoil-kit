@@ -6,7 +6,9 @@ import { Alert, Linking } from "react-native";
 import { closeMenu, SideMenu } from "@/components/menu";
 import { starter } from "@/kit/catalog";
 import { chats, openChat } from "@/kit/chats";
+import { fake } from "@/kit/qa";
 import { getTrip } from "@/kit/roads";
+import { SAID } from "@/kit/speech";
 import { store } from "@/kit/store";
 import { book } from "@/kit/test-zim";
 import type { Found } from "../../modules/kit-files";
@@ -86,6 +88,7 @@ jest.mock("../../modules/kit-files", () => ({
     mockNearest(file, kind, near, limit),
   speak: (text: string) => mockSpeak(text),
   stopSpeaking: () => {},
+  dictationState: async () => "none", // no talking to type, unless the testing menu pretends it
 }));
 jest.mock("@/kit/roads", () => ({
   ...jest.requireActual<object>("@/kit/roads"),
@@ -295,6 +298,33 @@ test("situations to start from, for the books on this phone: a tap asks one", as
   expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
   expect(screen.getByText("How do I make water safe to drink?")).toBeOnTheScreen();
   expect(screen.queryByText("Make water safe")).toBeNull();
+});
+
+test("talk to type: what's said shows as it's heard, and goes in the box to send", async () => {
+  await withBook();
+  fake({ dictation: "ready" });
+  const user = userEvent.setup();
+  await render(<Ask />);
+  await user.press(await screen.findByRole("button", { name: "Say your question" }));
+  await user.press(await screen.findByRole("button", { name: "Stop listening" }));
+  expect(screen.getByTestId("ask-question").props.value).toBe(SAID);
+  writes("1. Boil it [1].");
+  await user.press(screen.getByTestId("ask-send"));
+  expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
+  expect(chats.all()[0].turns[0].question).toBe(SAID);
+
+  // The microphone not allowed: where to allow it; and the phone's speech model, downloaded once asked for
+  await act(async () => fake({ dictation: "denied" }));
+  await user.press(screen.getByRole("button", { name: "New chat" }));
+  await user.press(await screen.findByRole("button", { name: "Say your question" }));
+  expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+    "Tinfoil Kit can't use the microphone",
+    "You can allow it in Settings.",
+  ]);
+  await act(async () => fake({ dictation: "download" }));
+  await user.press(await screen.findByRole("button", { name: "Say your question" }));
+  expect(alert.mock.calls.at(-1)![0]).toBe("Talk to type");
+  await act(async () => fake({ dictation: undefined }));
 });
 
 test("someone hurt: the warning signs first, the nearest hospital with the way there, and the emergency number", async () => {

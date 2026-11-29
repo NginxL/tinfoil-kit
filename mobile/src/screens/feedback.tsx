@@ -16,7 +16,7 @@ import { Button } from "@/components/button";
 import { useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { sendFeedback } from "@/kit/sentry";
-import { useDictation, type Dictation } from "@/kit/speech";
+import { joined, useDictation, type Dictation } from "@/kit/speech";
 import { column, radius, space, useColors } from "@/theme";
 
 const EMAIL = "hello@tudorcityventures.com";
@@ -33,9 +33,6 @@ const HINT: Record<Dictation, string> = {
   denied: "Tinfoil Kit can't use the microphone. You can allow it in Settings.",
   error: "It stopped listening. Tap to try again, or type.",
 };
-
-const joined = (before: string, words: string) =>
-  before.trim() && words ? `${before.trimEnd()} ${words}` : before + words;
 
 // Send feedback, from Settings: say it, which the phone turns into text (speech.ts), or type it, then read it over and
 // send it to Sentry (sentry.ts), with the app's version and the phone's model and system

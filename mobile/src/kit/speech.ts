@@ -26,6 +26,10 @@ const FROM: Record<phone.DictationState, Dictation> = {
 
 const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+// What's said, after what's in the box already
+export const joined = (before: string, words: string) =>
+  before.trim() && words ? `${before.trimEnd()} ${words}` : before + words;
+
 let known: Dictation | undefined; // the last answer, so the next screen starts with it
 let refused = false; // it said none once it tried, though it said ready before (Android 12 can't tell ahead)
 

@@ -92,7 +92,7 @@ export function Testing() {
           />
         ))}
       </Group>
-      <Group label="Talk to type" footer="For every microphone in the app, such as Send feedback's.">
+      <Group label="Talk to type" footer="For every microphone in the app: Ask's and Send feedback's.">
         {DICTATION.map(([value, title]) => (
           <Row
             key={title}

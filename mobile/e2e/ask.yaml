@@ -1,17 +1,24 @@
 # Ask: a chat with the phone's AI, pretended from the testing menu. Questions wait for the notice before the first; a
-# question searches the books on this phone and the answer is written as it comes, with a line that it can be wrong and
-# Report under it; leaving the app and coming back leaves it as it was; New chat starts another, whose passages open
-# their pages, read from the book's file; and the chats before are kept, in the menu
+# question can be said, which the testing menu pretends too; it searches the books on this phone and the answer is
+# written as it comes, with a line that it can be wrong and Report under it; leaving the app and coming back leaves it
+# as it was; New chat starts another, whose passages open their pages, read from the book's file; and the chats before
+# are kept, in the menu
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
     label: "Ask: the phone's AI answers from the books"
 # The iPhone simulator's own AI says it's ready and doesn't answer, so the testing menu pretends one until the app
-# restarts
+# restarts, and talking to type, with pretend words
 - runFlow: steps/menu.yaml
 - tapOn:
     id: "ai-ready"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "dictation-ready"
+- tapOn:
+    id: "dictation-ready"
 - runFlow:
     file: steps/back.yaml
     env:
@@ -36,6 +43,22 @@ appId: com.tinfoilkit.app
       id: "ask-question"
     timeout: 10000
 - takeScreenshot: ask
+# Talk to type: what's said shows as it's heard, and goes in the box to send, or to clear
+- tapOn:
+    id: "ask-talk"
+    label: "Talk to type: what's said goes in the box"
+- extendedWaitUntil:
+    visible: "Stop listening"
+    timeout: 10000
+- takeScreenshot: ask-listening
+- tapOn: "Stop listening"
+- extendedWaitUntil:
+    visible:
+      id: "ask-send"
+    timeout: 10000
+- tapOn:
+    id: "ask-question"
+- eraseText: 200
 - runFlow:
     file: steps/ask.yaml
     env:

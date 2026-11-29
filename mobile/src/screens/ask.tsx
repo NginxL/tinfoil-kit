@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -36,6 +36,7 @@ import { place as placeOf } from "@/kit/places";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
+import { joined, useDictation } from "@/kit/speech";
 import { store, useKit } from "@/kit/store";
 import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors, useStill } from "@/theme";
@@ -182,6 +183,11 @@ export function Ask() {
   const [ai, setAI] = useState<AIState>("none");
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const talk = useDictation((words) => setQuestion((q) => joined(q, words))); // what's said goes in the box, to send
+  const talking = useRef(talk);
+  useLayoutEffect(() => {
+    talking.current = talk; // the latest, for when Ask is left
+  });
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const books = mine.filter(([, it]) => it.status === "ready" && it.file);
   const coming = mine.some(([, it]) => it.status !== "ready" && it.status !== "failed");
@@ -210,6 +216,7 @@ export function Ask() {
       return () => {
         on = false;
         clearTimeout(timer);
+        talking.current.stop(); // no listening once Ask is left
       };
     }, []),
   );
@@ -291,6 +298,7 @@ export function Ask() {
 
   function newChat() {
     writing.current?.stop();
+    talk.cancel();
     openChat(undefined);
     setQuestion("");
     field.current?.focus();
@@ -373,6 +381,7 @@ export function Ask() {
           writing={busy}
           off={ai !== "ready"}
           online={online}
+          talk={talk}
         />
       ) : (
         <Notice
@@ -488,28 +497,30 @@ function Notice({ onUnderstood }: { onUnderstood(): void }) {
   );
 }
 
-// The box at the bottom: the question, and the button that sends it, or stops the answer being written. While the phone
-// is online, a band above it says the internet comes first; Ask still answers.
+// The box at the bottom: the question, and the button that sends it, or stops the answer being written. With the box
+// empty, the microphone takes its place, where the phone turns speech into text (speech.ts): what's said shows as it's
+// heard, and goes in the box to send. While the phone is online, a band above it says the internet comes first; Ask
+// still answers.
 function Composer({
   field,
   value,
   onChange,
   onSend,
   onStop,
-  onTalk,
   writing,
   off,
   online,
+  talk,
 }: {
   field: React.RefObject<ComponentRef<typeof TextInput> | null>;
   value: string;
   onChange(text: string): void;
   onSend(): void;
   onStop(): void;
-  onTalk?(): void; // to say the question instead, where the phone takes dictation
   writing: boolean;
   off: boolean; // no AI to answer: Ask says why
   online: boolean;
+  talk: ReturnType<typeof useDictation>;
 }) {
   const c = useColors();
   const [keyboard, setKeyboard] = useState(false);
@@ -526,6 +537,26 @@ function Composer({
     };
   }, []);
   const can = writing || value.trim().length > 0;
+  const listening = talk.state === "listening";
+  const waiting = talk.state === "asking" || talk.state === "downloading";
+  const mic = !off && talk.state !== "checking" && talk.state !== "unsupported" && (listening || waiting || !can);
+  // Refused the microphone, which comes only from a tap on it: where to allow it
+  useEffect(() => {
+    if (talk.state === "denied") noMic();
+  }, [talk.state]);
+  function onMic() {
+    if (talk.state === "denied") return noMic();
+    if (talk.state === "needs-model")
+      return Alert.alert(
+        "Talk to type",
+        "Your phone turns what you say into text itself, with no internet. It downloads what it needs for that, once.",
+        [
+          { text: "Not now", style: "cancel" },
+          { text: "Download", onPress: talk.start },
+        ],
+      );
+    talk.start();
+  }
   return (
     // Clear of the home indicator or navigation bar, or right on the keyboard while it's up
     <SafeAreaView edges={keyboard ? [] : ["bottom"]} style={{ backgroundColor: c.background }} testID="ask-composer">
@@ -543,26 +574,46 @@ function Composer({
             ref={field}
             testID="ask-question"
             accessibilityLabel="Your question"
-            value={value}
+            value={listening ? joined(value, talk.text) : value}
             onChangeText={onChange}
-            placeholder={off ? "Answers need the phone's AI" : "Ask anything"}
-            editable={!off}
+            placeholder={
+              off
+                ? "Answers need the phone's AI"
+                : listening
+                  ? "Listening"
+                  : talk.state === "downloading"
+                    ? "Getting talk to type ready"
+                    : talk.state === "error"
+                      ? "It stopped listening. Try again, or type."
+                      : "Ask anything"
+            }
+            editable={!off && !listening}
             placeholderTextColor={c.mute}
             selectionColor={c.accent}
             cursorColor={c.accent}
             multiline
             style={[styles.input, { color: c.ink }]}
           />
-          {off ? null : onTalk && !can ? (
+          {off ? null : mic ? (
             <Pressable
               testID="ask-talk"
               accessibilityRole="button"
-              accessibilityLabel="Say your question"
+              accessibilityLabel={listening ? "Stop listening" : "Say your question"}
+              accessibilityState={{ busy: waiting }}
+              disabled={waiting}
               hitSlop={space.s}
-              onPress={onTalk}
-              style={[styles.send, { backgroundColor: c.fill }]}
+              onPress={listening ? talk.stop : onMic}
+              style={[styles.send, { backgroundColor: listening ? c.accent : c.fill }]}
             >
-              <Icon name="mic" color={c.ink} size={18} />
+              {waiting ? (
+                <ActivityIndicator size="small" color={c.mute} />
+              ) : (
+                <Icon
+                  name={listening ? "stop" : "mic"}
+                  color={listening ? c.onAccent : c.ink}
+                  size={listening ? 14 : 18}
+                />
+              )}
             </Pressable>
           ) : (
             <Pressable
@@ -581,6 +632,13 @@ function Composer({
       </View>
     </SafeAreaView>
   );
+}
+
+function noMic() {
+  Alert.alert("Tinfoil Kit can't use the microphone", "You can allow it in Settings.", [
+    { text: "Not now", style: "cancel" },
+    { text: "Open Settings", onPress: () => Linking.openSettings() },
+  ]);
 }
 
 // One question and its answer
