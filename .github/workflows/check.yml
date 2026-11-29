@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       # the developer tools in package.json, for the formatting and lint of the kit page, the website and the
       # JavaScript tests, with no install scripts
       - run: npm ci --ignore-scripts
@@ -48,7 +48,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       # the site is a Next.js app: its exact packages, with no install scripts (the test builds it)
       - run: npm ci --ignore-scripts
         working-directory: site

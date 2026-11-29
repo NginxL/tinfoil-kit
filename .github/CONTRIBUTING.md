@@ -14,7 +14,7 @@ A bot closes issues filed without a form (with `gh` or the API, say), feature pr
 
 ## Setting up
 
-You need Go 1.21 or newer (`kit/tools/tinfoilkit/build.sh` then fetches the exact version it pins), Node 22, Python 3.9 or newer and curl. The quick gate also runs shellcheck and ruff 0.17.5 (`pip install ruff==0.17.5`) when they're installed; CI always does.
+You need Go 1.21 or newer (`kit/tools/tinfoilkit/build.sh` then fetches the exact version it pins), Node 22 (`nvm install` gives the one CI uses, from `.nvmrc`), Python 3.9 or newer and curl. The quick gate also runs shellcheck and ruff 0.17.5 (`pip install ruff==0.17.5`) when they're installed; CI always does.
 
 ```bash
 git clone https://github.com/tudor-city-ventures/tinfoil-kit.git && cd tinfoil-kit

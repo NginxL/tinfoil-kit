@@ -31,7 +31,7 @@ How it all works, and why: [docs/DESIGN.md](docs/DESIGN.md). Releases: [docs/REL
 | `tests/` | Mocks of every download source and server, and the tests that run against them (DESIGN.md, "Tests") |
 | `.github/` | The workflows, `release.sh`, and what contributors see: CONTRIBUTING, SECURITY, the code of conduct, issue and pull request templates, CODEOWNERS. `pr-gate.yml` enforces the contribution policy; Dependabot keeps the pinned actions current |
 | `docs/` | DESIGN.md, RELEASING.md and the README's pictures |
-| `package.json`, `eslint.config.mjs`, `ruff.toml`, `.editorconfig` | Developer tools and their settings: Prettier, ESLint and axe-core (`npm ci --ignore-scripts`), and ruff. Releases leave them out |
+| `package.json`, `eslint.config.mjs`, `ruff.toml`, `.editorconfig`, `.nvmrc` | Developer tools and their settings: Prettier, ESLint and axe-core (`npm ci --ignore-scripts`), ruff, and the Node version for nvm, which CI and Xcode Cloud use too. Releases leave them out |
 | `THIRD-PARTY.md` | Every model, source and program the kit downloads, with its license and use policy |
 
 ## Verify

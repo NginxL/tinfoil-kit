@@ -22,3 +22,4 @@ kit/tools/commit export-subst
 /.editorconfig export-ignore
 /ruff.toml export-ignore
 /.git-blame-ignore-revs export-ignore
+/.nvmrc export-ignore

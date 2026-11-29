@@ -23,7 +23,7 @@ fi
 step "bash parses"
 SH=(kit/kit "kit/Open Tinfoil Kit.command" kit/SETUP.command kit/UNINSTALL.command kit/tools/tinfoilkit/build.sh
   mac/app.sh mac/build.sh .github/release.sh tests/check.sh tests/run_all.sh tests/build_fixtures.sh
-  tests/drive_test.sh tests/env.sh tests/fakes/java tests/fakes/pmtiles)
+  tests/drive_test.sh tests/env.sh tests/fakes/java tests/fakes/pmtiles mobile/ci_scripts/ci_post_clone.sh)
 for f in "${SH[@]}"; do run bash -n "$f"; done
 
 step "shellcheck"
@@ -82,7 +82,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   # and Download ZIP carries the kit's own files only: no tests, docs, website, Mac app or phone app
   run sh -c '! git archive --worktree-attributes HEAD | tar -t | grep -E "^(tests|docs|\.github|site|mac|mobile)/"'
   # and none of the developer tools or their settings
-  run sh -c '! git archive --worktree-attributes HEAD | tar -t | grep -E "(^|/)(package(-lock)?\.json|eslint\.config\.mjs|node_modules/|\.editorconfig|ruff\.toml|\.git-blame-ignore-revs)"'
+  run sh -c '! git archive --worktree-attributes HEAD | tar -t | grep -E "(^|/)(package(-lock)?\.json|eslint\.config\.mjs|node_modules/|\.editorconfig|\.nvmrc|ruff\.toml|\.git-blame-ignore-revs)"'
 else
   echo "skipped (not a git checkout)"
 fi
