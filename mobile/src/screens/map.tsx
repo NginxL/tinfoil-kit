@@ -2,9 +2,11 @@
 // its download is going.
 import {
   Camera,
+  Layer,
   LocationManager,
   Map as MapView,
   NativeUserLocation,
+  UserLocation,
   type CameraRef,
   type GeolocationPosition,
 } from "@maplibre/maplibre-react-native";
@@ -115,6 +117,8 @@ function Picker({
           headerSearchBarOptions: {
             placeholder: "Search places",
             hideWhenScrolling: false,
+            // Over the map, iOS's bar keeps the title as the search goes on, as the map's search does (directions.tsx)
+            ...(onDone && { hideNavigationBar: false }),
             tintColor: c.accent,
             // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
             ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
@@ -304,10 +308,8 @@ function Shown({
               onTrackUserLocationChange={(e) => follow && !e.nativeEvent.trackUserLocation && setMoved(start)}
             />
           ) : null}
-          {(me && me !== "off") || (trip.going && !trip.from) ? (
-            <NativeUserLocation mode={guided ? "course" : "default"} />
-          ) : null}
           <TripLayers trip={trip} way={way} route={guided?.route} />
+          {(me && me !== "off") || (trip.going && !trip.from) ? <Me course={!!guided} /> : null}
         </MapView>
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
@@ -406,6 +408,25 @@ function Shown({
       {p && guided ? <GuideCard p={p} trip={trip} guided={guided} onLayout={setCard} /> : null}
       {p && !guided ? <TripCard p={p} trip={trip} way={way} onLayout={setCard} /> : null}
     </View>
+  );
+}
+
+// Where the person is: the iPhone's own dot, an arrow while following the way. The one MapLibre draws on Android didn't
+// show in tests, so there it's a dot drawn over the way, from the same fixes the way's turns follow.
+function Me({ course }: { course: boolean }) {
+  const c = useColors();
+  if (Platform.OS === "ios") return <NativeUserLocation mode={course ? "course" : "default"} />;
+  const flat = { "circle-pitch-alignment": "map" } as const;
+  return (
+    <UserLocation>
+      <Layer
+        id="me-halo"
+        type="circle"
+        paint={{ ...flat, "circle-radius": 20, "circle-color": c.accent, "circle-opacity": 0.2 }}
+      />
+      <Layer id="me-ring" type="circle" paint={{ ...flat, "circle-radius": 10, "circle-color": "#FFFFFF" }} />
+      <Layer id="me-dot" type="circle" paint={{ ...flat, "circle-radius": 7, "circle-color": c.accent }} />
+    </UserLocation>
   );
 }
 

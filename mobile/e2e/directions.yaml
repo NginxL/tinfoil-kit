@@ -30,7 +30,7 @@ appId: com.tinfoilkit.app
       id: "nearest-hospital"
     timeout: 60000
 - assertVisible: ".*Nearest to you.*"
-# iOS's search bar takes the keyboard half a second after the screen is in, and moves up as it does
+# iOS's search bar takes the keyboard half a second after the screen is in
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: directions-search
@@ -128,8 +128,8 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: directions-from
-# Following along from where you are, on foot: each turn on the card as it comes, the phone moved along the way faster
-# than anyone walks, to the hospital's side of Oak Street
+# Following along from where you are, on foot: each turn on the card as it comes, the phone moved along the way, to the
+# hospital's side of Oak Street
 - tapOn:
     id: "way-from"
     label: "Following the way: each turn as it comes, to arriving"
@@ -157,24 +157,26 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: directions-guide
-- travel:
-    points:
-      - 34.7,-86.598905
-      - 34.7,-86.59781
-      - 34.7009,-86.59781
-    speed: 10
+# Moved along the way a stretch at a time, as the iPhone's simulator takes minutes for a smooth ride: up 2nd Avenue,
+# past the turn onto it, along Oak Street, then to the hospital
+- setLocation:
+    latitude: 34.7004
+    longitude: -86.59781
 - extendedWaitUntil:
     visible: ".*Turn right onto Oak Street.*"
     timeout: 30000
-- travel:
-    points:
-      - 34.7009,-86.59781
-      - 34.7018,-86.59781
-      - 34.7018,-86.592335
-    speed: 25
+- setLocation:
+    latitude: 34.7018
+    longitude: -86.5955
+- extendedWaitUntil:
+    visible: ".*Arrive at .*"
+    timeout: 30000
+- setLocation:
+    latitude: 34.7018
+    longitude: -86.592335
 - extendedWaitUntil:
     visible: ".*You've arrived.*"
-    timeout: 60000
+    timeout: 30000
 - takeScreenshot: directions-arrived
 - tapOn:
     id: "guide-end"

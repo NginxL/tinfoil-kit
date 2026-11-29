@@ -292,6 +292,9 @@ export function MapSearch() {
             autoFocus: true,
             hideWhenScrolling: false,
             obscureBackground: false,
+            // iOS's bar keeps the title as the search goes on: a search still on as its screen closes, with the bar
+            // hidden for it, leaves iOS's own bar over the map, with the map's title
+            hideNavigationBar: false,
             tintColor: c.accent,
             // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
             ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
@@ -478,29 +481,35 @@ export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined)
   return now?.start === start ? now : { route: start };
 }
 
-// The camera, kept on the trip: on its place once it's picked, then on the whole way there, clear of the card
+// The camera, kept on the trip, clear of the card: on its place once it's picked, then on the whole way there, and back
+// on the place once the person stops following the way. The card grows or shrinks a moment after what's on it changes,
+// so the camera's last move is made again, clear of the card as it is then.
 export function useTripCamera(camera: RefObject<CameraRef | null>, trip: Trip, way: Way | undefined, card: number) {
   const { to } = trip;
   const guiding = !!trip.guiding;
   const route = way?.status === "shown" ? way.route : undefined;
-  const clear = useRef(0);
+  const clear = useRef(space.xl);
+  const aim = useRef<(bottom: number) => void>(undefined); // the last move, given the space to keep clear at the bottom
   const followed = useRef(false);
   useEffect(() => {
     clear.current = card + space.xl;
+    aim.current?.(clear.current);
   }, [card]);
   useEffect(() => {
-    if (to) camera.current?.flyTo({ center: [to.lon, to.lat], zoom: 16, padding: { bottom: clear.current } });
+    aim.current = to
+      ? (bottom) => camera.current?.flyTo({ center: [to.lon, to.lat], zoom: 16, padding: { bottom } })
+      : undefined;
+    aim.current?.(clear.current);
   }, [camera, to]);
-  // Back over the place, level and north up, once the person stops following the way there
+  // While the person follows the way, the camera follows them; once they stop, it goes back over the place, level and
+  // north up
   useEffect(() => {
-    if (followed.current && !guiding && to)
-      camera.current?.flyTo({
-        center: [to.lon, to.lat],
-        zoom: 16,
-        pitch: 0,
-        bearing: 0,
-        padding: { bottom: clear.current },
-      });
+    if (guiding) aim.current = undefined;
+    else if (followed.current && to) {
+      aim.current = (bottom) =>
+        camera.current?.flyTo({ center: [to.lon, to.lat], zoom: 16, pitch: 0, bearing: 0, padding: { bottom } });
+      aim.current(clear.current);
+    }
     followed.current = guiding;
   }, [camera, guiding, to]);
   useEffect(() => {
@@ -513,10 +522,9 @@ export function useTripCamera(camera: RefObject<CameraRef | null>, trip: Trip, w
       Math.max(...lons),
       Math.max(...lats),
     ];
-    camera.current?.fitBounds(box, {
-      padding: { top: 120, bottom: clear.current, left: 48, right: 48 },
-      duration: 800,
-    });
+    aim.current = (bottom) =>
+      camera.current?.fitBounds(box, { padding: { top: 120, bottom, left: 48, right: 48 }, duration: 800 });
+    aim.current(clear.current);
   }, [camera, route]);
 }
 
