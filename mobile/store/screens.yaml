@@ -18,6 +18,14 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "intro-next"
     waitToSettleTimeoutMs: 2000
+# The first tap, as the app opens, can come to nothing on an iPhone: once more if the slide hasn't moved
+- runFlow:
+    when:
+      visible: "Know what to do"
+    commands:
+      - tapOn:
+          id: "intro-next"
+          waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "Get it now"
     timeout: 10000

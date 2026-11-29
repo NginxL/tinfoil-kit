@@ -209,10 +209,25 @@ jobs:
             sleep 5
           done
           adb install "$RUNNER_TEMP/store.apk"
-          adb shell svc data disable
           adb shell svc wifi enable
           for _ in $(seq 60); do adb shell cmd wifi status | grep -q "connected to" && break; sleep 2; done
           adb shell cmd wifi status | grep -m 1 "connected to" || { adb shell cmd wifi status; exit 1; }
+          # The emulator's Wi-Fi sometimes comes up without the internet (Android's "No internet"): the app is then
+          # offline and its books never come. So wait until Android finds the internet through it, turning it off and on
+          # if it doesn't.
+          online() { adb shell dumpsys connectivity | grep -qE "Transports: WIFI Capabilities: [A-Z_&]*VALIDATED"; }
+          for again in 0 1 2 3; do
+            if [ "$again" -gt 0 ]; then
+              echo "No internet through the Wi-Fi: off and on again ($again)"
+              adb shell svc wifi disable && sleep 5 && adb shell svc wifi enable
+            fi
+            for _ in $(seq 30); do online && break 2; sleep 2; done
+          done
+          if ! online; then
+            adb shell dumpsys connectivity | grep -oE "ni\{[A-Z_]+ [A-Z_]+|Transports: [A-Z_|]+ Capabilities: [A-Z_&]+"
+            exit 1
+          fi
+          echo "The Wi-Fi reaches the internet"
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
             adb shell settings put global "$scale" 0
           done
@@ -221,8 +236,8 @@ jobs:
           demo enter
           demo clock -e hhmm 0941
           demo battery -e level 100 -e plugged false
-          demo network -e wifi show -e level 4
-          demo network -e mobile show -e datatype none -e level 4
+          demo network -e wifi show -e level 4 -e fully true
+          demo network -e mobile show -e datatype none -e level 4 -e fully true
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
