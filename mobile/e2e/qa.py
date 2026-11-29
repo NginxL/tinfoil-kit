@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -59,6 +60,7 @@ CHANGED = 0.5  # % of a screen that changes before it's flagged as looking diffe
 WIDE = 300  # the width screens are compared and shown at, and kept at (400) for the next run
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 STEADY = 60  # seconds the emulator's Wi-Fi must stay up after joining before a run
+offline = False  # the emulator's Wi-Fi wasn't online after the last try: tried once, not 3 times, till it is
 
 
 def sh(*cmd, timeout=None, check=False):
@@ -78,6 +80,7 @@ def ready(platform, hold=0):
     mobile data, where every download waits for Wi-Fi: so its mobile data goes off, and Wi-Fi that joins again must stay
     up for STEADY seconds (HOLD seconds when it didn't need to, for the first run, soon after the emulator first joined
     it)."""
+    global offline
     if platform != "android":
         return
     try:
@@ -101,16 +104,22 @@ def ready(platform, hold=0):
     sh("adb", "shell", "settings", "put", "global", "captive_portal_use_https", "0")
     sh("adb", "shell", "settings", "put", "global", "captive_portal_http_url", check)
 
-    def wifi():
+    def down():
+        """Why the emulator's Wi-Fi isn't online, or nothing when it is"""
         status = subprocess.run(["adb", "shell", "cmd", "wifi", "status"], capture_output=True, text=True).stdout
         if "connected to" not in status:
-            return False
+            return (status.strip().splitlines() or ["no answer"])[0]
         # The Wi-Fi network's capabilities, as dumpsys prints each network: VALIDATED once Android counts it online
         nets = subprocess.run(["adb", "shell", "dumpsys", "connectivity"], capture_output=True, text=True).stdout
         found = re.findall(r"nc\{\[ Transports: WIFI[^\]]*", nets)
-        return not found or any("VALIDATED" in caps for caps in found)
+        if found and not any("VALIDATED" in caps for caps in found):
+            return f"Android doesn't count it online: {found[0]}"
+        return ""
 
-    for _ in range(3):
+    def wifi():
+        return not down()
+
+    for _ in range(1 if offline else 3):
         if not wifi():
             print("(the emulator is off its Wi-Fi: on again)", flush=True)
             sh("adb", "shell", "svc", "wifi", "disable")
@@ -125,6 +134,15 @@ def ready(platform, hold=0):
             time.sleep(3)
         if wifi():
             break
+    why = down()
+    offline = bool(why)
+    if offline:
+        # Whether the stand-in internet answers Android's question here, on the runner, where the simulator asks it
+        try:
+            answer = urllib.request.urlopen(f"http://{INTERNET['iphone']}/generate_204", timeout=5).status
+        except OSError as error:
+            answer = error
+        print(f"(its Wi-Fi still isn't online: {why}. The stand-in internet's answer here: {answer})", flush=True)
     join(sh)
 
 
