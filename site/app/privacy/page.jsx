@@ -12,6 +12,7 @@ export const metadata = pageMetadata({
 
 const ML_KIT = "https://developers.google.com/ml-kit/android-data-disclosure";
 const ISSUES = `${REPO}/issues/new/choose`;
+const EMAIL = "hello@tudorcityventures.com";
 
 export default function Privacy() {
   return (
@@ -137,7 +138,7 @@ export default function Privacy() {
             If any of this changes, this page will say so, with a new date. The code is public, so anyone can check what
             it says here: <a href={REPO}>github.com/tudor-city-ventures/tinfoil-kit</a>, with the licenses of what it
             downloads in <a href={LICENSES}>THIRD-PARTY.md</a>. Tinfoil Kit is made by Tudor City Ventures LLC. For a
-            question, <a href={ISSUES}>open an issue on GitHub</a>.
+            question, write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or <a href={ISSUES}>open an issue on GitHub</a>.
           </p>
         </article>
       </main>

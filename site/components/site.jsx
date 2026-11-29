@@ -77,7 +77,7 @@ export function Footer() {
         </span>{" "}
         <span>
           Tinfoil Kit · MIT · No analytics on this site · <a href="/privacy">Privacy</a> ·{" "}
-          <a href="/llms.txt">llms.txt</a> for AI agents
+          <a href="/support">Support</a> · <a href="/llms.txt">llms.txt</a> for AI agents
         </span>{" "}
         <span className="fine">
           Provided as is, with no warranty, and not medical advice. Not affiliated with Apple, Wikipedia, Kiwix, Project
