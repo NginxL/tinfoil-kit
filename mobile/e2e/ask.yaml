@@ -1,42 +1,54 @@
-# Ask: Search finds the best passages in the books on this phone, a passage opens its page, read from the book's file,
-# made-up words find nothing, and leaving the app and coming back leaves it as it was
+# Ask: a chat with the phone's AI, pretended from the testing menu. A question searches the books on this phone and
+# the answer is written as it comes; leaving the app and coming back leaves it as it was; New chat starts another,
+# whose passages open their pages, read from the book's file; and the chats before are kept, a tap away
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "Ask: Search finds the best passages"
-# This part is Search's. The iPhone simulator's own AI says it's ready, so the keyboard's key would ask it (and it
-# doesn't answer): no AI is pretended, from the testing menu, until the app restarts.
+    label: "Ask: the phone's AI answers from the books"
+# The iPhone simulator's own AI says it's ready and doesn't answer, so the testing menu pretends one until the app
+# restarts
 - runFlow: steps/menu.yaml
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ai-none"
 - tapOn:
-    id: "ai-none"
+    id: "ai-ready"
 - tapOn: "Ask"
+- extendedWaitUntil:
+    visible: "What do you need to know?"
+    timeout: 10000
+- assertVisible:
+    id: "try-0"
+- takeScreenshot: ask
 - tapOn:
     id: "ask-question"
 - inputText: "How do I make water safe to drink?"
-# The keyboard's search key asks, as the Search button does
-- pressKey: Enter
+- tapOn:
+    id: "ask-send"
 - extendedWaitUntil:
-    visible: "Best passages"
+    visible: "A pretend answer from the testing menu.*"
     timeout: 30000
-- assertVisible: ".*Water purification.*"
-- takeScreenshot: ask
-# How long it took is the passages' footer, below them, a few slow swipes away on the iPhone
+- extendedWaitUntil:
+    visible: ".*Tap a source below to open its page.*"
+    timeout: 20000
+- assertVisible: "How do I make water safe to drink?"
+- takeScreenshot: ask-answer
+# Under the answer, the passages it read
 - scrollUntilVisible:
+    centerElement: true
     element:
-      text: "Done in .*"
-    timeout: 60000
-# Another app in the middle of it, then back: the passages are still there
+      text: "Show the passages"
+- tapOn: "Show the passages"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "passage-0"
+- assertVisible: ".*Water purification.*"
+# Another app in the middle of it, then back: the chat is still there
 - pressKey: Home
 - launchApp:
     stopApp: false
-    label: "Another app, then back: Ask is as it was"
-# Back from the Home key, Android puts the question box in focus with the keyboard up, over the passages. A tap beside
-# them puts it away, and does nothing when it isn't up.
+    label: "Another app, then back: the chat is as it was"
+# Back from the Home key, Android puts the question box in focus with the keyboard up. A tap in the margin puts it away,
+# and does nothing when it isn't up.
 - runFlow:
     when:
       platform: Android
@@ -45,32 +57,37 @@ appId: com.tinfoilkit.app
           point: "2%, 40%"
 - scrollUntilVisible:
     element:
-      text: "Done in .*"
-    timeout: 60000
-- scrollUntilVisible:
-    element:
-      text: "Best passages"
+      text: "How do I make water safe to drink?"
     direction: UP
     timeout: 60000
-- assertVisible: ".*Water purification.*"
-# The question box is at the top, so it can't be scrolled to the middle: the Search button under it can
+- assertVisible: "A pretend answer from the testing menu.*"
+# New chat: another question from the start, and a passage it read opens its page in the book
+- tapOn:
+    text: "New chat"
+    label: "New chat, whose passages open their pages"
+- extendedWaitUntil:
+    visible: "What do you need to know?"
+    timeout: 10000
+- tapOn:
+    id: "ask-question"
+- inputText: "What are the signs of dehydration?"
+- tapOn:
+    id: "ask-send"
+- extendedWaitUntil:
+    visible: ".*Tap a source below to open its page.*"
+    timeout: 30000
 - scrollUntilVisible:
     centerElement: true
     element:
-      id: "ask-search"
-    direction: UP
-- tapOn:
-    id: "ask-question"
-- eraseText: 60
-- inputText: "What are the signs of dehydration?"
-- tapOn:
-    id: "ask-search"
-- extendedWaitUntil:
-    visible: ".*dark urine.*"
-    timeout: 30000
+      text: "Show the passages"
+- tapOn: "Show the passages"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "passage-0"
+- assertVisible: ".*dark urine.*"
 - tapOn:
     id: "passage-0"
-    label: "A passage opens its page in the book"
 # the book's page, not the passage's words on Ask
 - extendedWaitUntil:
     visible:
@@ -80,7 +97,7 @@ appId: com.tinfoilkit.app
     visible: ".*Oral rehydration solution.*"
     timeout: 30000
 - takeScreenshot: ask-reading
-# Out of the book: the app again
+# Started again: a new chat, and the chats before kept on the phone
 - retry:
     maxRetries: 2
     commands:
@@ -90,12 +107,15 @@ appId: com.tinfoilkit.app
           timeout: 60000
 - tapOn: "Ask"
 - tapOn:
-    id: "ask-question"
-    label: "Made-up words: nothing found"
-- inputText: "Qwxzy flurble"
-- tapOn:
-    id: "ask-search"
+    text: "Chats"
+    label: "The chats before, kept on the phone"
 - extendedWaitUntil:
-    visible: "Nothing found"
-    timeout: 30000
-- takeScreenshot: ask-nothing
+    visible: "Today"
+    timeout: 10000
+- assertVisible: "How do I make water safe to drink?"
+- assertVisible: "What are the signs of dehydration?"
+- takeScreenshot: chats
+- tapOn: "How do I make water safe to drink?"
+- extendedWaitUntil:
+    visible: "A pretend answer from the testing menu.*"
+    timeout: 10000

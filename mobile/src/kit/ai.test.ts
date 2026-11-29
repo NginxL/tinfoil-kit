@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 
-import { PRETEND, aiAnswer, aiDownload, aiState, aiStream } from "@/kit/ai";
+import { PRETEND, aiDownload, aiState, aiStream } from "@/kit/ai";
 import { FAILED, fake } from "@/kit/qa";
 
 jest.mock("../../modules/kit-files", () => ({
@@ -8,7 +8,6 @@ jest.mock("../../modules/kit-files", () => ({
   aiDownload: async () => {
     throw new Error("This phone can't get an AI");
   },
-  aiAnswer: async () => "the phone's own answer",
   aiStream: (_i: string, _p: string, onText: (text: string) => void) => {
     onText("the phone's");
     onText("the phone's own answer");
@@ -23,7 +22,6 @@ afterEach(() => {
 
 test("with nothing pretend, it's the phone's own AI", async () => {
   expect(await aiState()).toBe("none");
-  expect(await aiAnswer("Answer from the passages.", "Question")).toBe("the phone's own answer");
   await expect(aiDownload(false)).rejects.toThrow("can't get an AI");
 });
 
@@ -57,19 +55,12 @@ test("an answer as it's written: all of it so far, each time, from the phone's A
   await failing;
 });
 
-test("the testing menu's pretend AI answers, fails, or downloads, after a moment", async () => {
+test("the testing menu's pretend AI says it's ready, even when its answers fail, and downloads after a moment", async () => {
   jest.useFakeTimers();
   fake({ ai: "ready" });
   expect(await aiState()).toBe("ready");
-  const answer = aiAnswer("Answer from the passages.", "Question");
-  await jest.advanceTimersByTimeAsync(2000);
-  expect(await answer).toBe(PRETEND);
-
   fake({ ai: "failing" });
   expect(await aiState()).toBe("ready");
-  const failed = expect(aiAnswer("Answer from the passages.", "Question")).rejects.toThrow(FAILED);
-  await jest.advanceTimersByTimeAsync(2000);
-  await failed;
 
   fake({ ai: "downloadable" });
   expect(await aiState()).toBe("downloadable");

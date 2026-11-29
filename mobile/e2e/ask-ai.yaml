@@ -1,82 +1,29 @@
-# The phone's AI in each state, pretended from the testing menu: ready, ready but failing, turned off (iPhone) or to be
-# downloaded (Android), downloading, and none. The pretend answer takes two seconds.
+# The phone's AI in each state, pretended from the testing menu: ready but failing, turned off (iPhone) or to be
+# downloaded (Android), downloading, and none. Where it can't answer, Ask says why and waits for it.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "The phone's AI, pretended from the testing menu: ready"
+    label: "The phone's AI ready, but every answer fails: the passages instead"
 - runFlow: steps/menu.yaml
-- tapOn:
-    id: "ai-ready"
-- tapOn: "Ask"
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I bring down a fever?"
-- tapOn: "Try asking" # puts the keyboard away
-- assertVisible: "Ask the AI"
-- tapOn:
-    id: "ask-ai"
-    label: "Ask the AI: an answer from the books, with its sources"
-- extendedWaitUntil:
-    visible:
-      id: "ask-answer"
-    timeout: 20000
-- assertVisible: "A pretend answer from the testing menu.*"
-- assertVisible: "Answers come from the AI built into this phone reading your books.*"
-- scrollUntilVisible:
-    element:
-      text: "Sources"
-- takeScreenshot: ask-ai
-# Search first, then the AI from the same passages
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ask-search"
-    direction: UP
-- tapOn:
-    id: "ask-search"
-    label: "Search first, then have the AI answer from those passages"
-- scrollUntilVisible:
-    element:
-      id: "ask-answer-these"
-    timeout: 60000
-# It's the last thing on Ask, so it can't be scrolled to the middle. To the end, then, where it clears iOS's
-# see-through tab bar.
-- swipe:
-    start: "50%, 70%"
-    end: "50%, 30%"
-- tapOn:
-    id: "ask-answer-these"
-# Back up past the passages, a few slow swipes on the iPhone
-- scrollUntilVisible:
-    element:
-      id: "ask-answer"
-    direction: UP
-    timeout: 60000
-- assertVisible: "A pretend answer from the testing menu.*"
-# Ready, but every answer fails
-- tapOn: "Settings"
 - scrollUntilVisible:
     centerElement: true
     element:
       id: "ai-failing"
 - tapOn:
     id: "ai-failing"
-    label: "The phone's AI ready, but every answer fails"
 - tapOn: "Ask"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ask-ai"
-    direction: UP
 - tapOn:
-    id: "ask-ai"
+    id: "ask-question"
+- inputText: "How do I bring down a fever?"
+- tapOn:
+    id: "ask-send"
 - extendedWaitUntil:
     visible: "The phone's AI didn't answer this one. The passages below are from your books."
     timeout: 20000
 - scrollUntilVisible:
     element:
-      text: "Best passages"
+      text: "From your books"
 - takeScreenshot: ask-ai-failed
 # Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
 - tapOn: "Settings"
@@ -90,19 +37,17 @@ appId: com.tinfoilkit.app
             id: "ai-off"
       - tapOn:
           id: "ai-off"
-          label: "The phone's AI turned off in Settings: Search, and how to turn it on"
+          label: "The phone's AI turned off in Settings: how to turn it on"
       - tapOn: "Ask"
-      - scrollUntilVisible:
-          element:
-            id: "ask-ai-off"
-          direction: UP
+      - tapOn: "New chat"
+      - extendedWaitUntil:
+          visible:
+            id: "ask-why-off"
+          timeout: 10000
+      - assertVisible: ".*Apple Intelligence & Siri.*"
       - assertNotVisible:
-          id: "ask-ai"
-      - tapOn:
-          id: "ask-ai-off"
-      - assertVisible: ".*Turn on Apple Intelligence in the iPhone.s Settings.*"
+          id: "try-0"
       - takeScreenshot: ask-ai-off
-      - tapOn: "OK"
 - runFlow:
     when:
       platform: Android
@@ -115,20 +60,19 @@ appId: com.tinfoilkit.app
           id: "ai-downloadable"
           label: "The phone's AI to be downloaded: Get the phone's AI"
       - tapOn: "Ask"
-      - scrollUntilVisible:
-          centerElement: true
-          element:
+      - tapOn: "New chat"
+      - extendedWaitUntil:
+          visible:
             id: "ask-get-ai"
-          direction: UP
+          timeout: 10000
       - assertNotVisible:
-          id: "ask-ai"
+          id: "try-0"
       - takeScreenshot: ask-ai-download
       - tapOn:
           id: "ask-get-ai"
-      - tapOn: "Get it"
       - extendedWaitUntil:
           visible:
-            id: "ask-ai"
+            id: "try-0"
           timeout: 20000
 # Downloading, then none
 - tapOn: "Settings"
@@ -138,14 +82,12 @@ appId: com.tinfoilkit.app
       id: "ai-downloading"
 - tapOn:
     id: "ai-downloading"
-    label: "The phone's AI downloading: Search until it's done"
+    label: "The phone's AI downloading: Ask waits for it"
 - tapOn: "Ask"
-- scrollUntilVisible:
-    element:
-      id: "ask-ai-downloading"
-    direction: UP
-- assertNotVisible:
-    id: "ask-ai"
+- extendedWaitUntil:
+    visible:
+      id: "ask-why-downloading"
+    timeout: 10000
 - tapOn: "Settings"
 - scrollUntilVisible:
     centerElement: true
@@ -153,13 +95,13 @@ appId: com.tinfoilkit.app
       id: "ai-none"
 - tapOn:
     id: "ai-none"
-    label: "No AI on this phone: Search alone"
+    label: "No AI on this phone: Ask says why"
 - tapOn: "Ask"
-- scrollUntilVisible:
-    element:
-      id: "ask-search"
-    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: "ask-why-none"
+    timeout: 10000
+- assertVisible: "This .* has no built-in AI"
 - assertNotVisible:
-    id: "ask-ai"
-- assertNotVisible:
-    id: "ask-get-ai"
+    id: "try-0"
+- takeScreenshot: ask-ai-none

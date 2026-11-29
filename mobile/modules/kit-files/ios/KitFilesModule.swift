@@ -184,7 +184,8 @@ public class KitFilesModule: Module {
     }
 
     // The AI built into the phone (Apple Intelligence, from iOS 26): whether it can answer now ("off" until the person
-    // turns it on in Settings, "downloading" while its model comes), and its answer, at the kit page's temperature
+    // turns it on in Settings, "downloading" while its model comes, "none" on a phone it isn't on, "old" before iOS 26),
+    // and its answer, at the kit page's temperature
     Function("aiState") { () -> String in
       #if canImport(FoundationModels)
       if #available(iOS 26.0, *) {
@@ -196,7 +197,7 @@ public class KitFilesModule: Module {
         }
       }
       #endif
-      return "none"
+      return "old"
     }
 
     AsyncFunction("aiAnswer") { (instructions: String, prompt: String) async throws -> String in

@@ -3,6 +3,7 @@
 import { Directory, Paths } from "expo-file-system";
 
 import { closeRoads, forgetPages } from "../../modules/kit-files";
+import { chats } from "./chats";
 import { libraryPath, removeBook } from "./downloads";
 import { mapsPath } from "./maps";
 import { roadsPath } from "./roads";
@@ -36,12 +37,13 @@ export function clearCaches() {
   empty(Paths.cache.uri);
 }
 
-// Every book, the map, every setting and what books' pages kept. The key this phone shares with stays, so phones that
+// Every book, the map, every chat, every setting and what books' pages kept. The key this phone shares with stays, so phones that
 // copied from it before still know it.
 export function wipeAll() {
   removeBooks();
   empty(libraryPath());
   removeMap();
+  chats.clear();
   clearCaches();
   void forgetPages().catch(() => {});
   store.startOver(false);

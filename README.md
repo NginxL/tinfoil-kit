@@ -155,7 +155,7 @@ Experimental for now. A computer that stays on (Linux, a Mac mini or a Windows P
 
 ## Phone app
 
-Not released yet. Tinfoil Kit for iPhone and Android (`mobile/`) puts the kit's books, a map of your area and Ask on a phone. It downloads them from the internet, the books in their smallest editions, or copies them from a kit at home behind its access code, and one phone can share them with another. Ask uses the AI built into the phone where there is one (Apple's on iPhone, Gemini Nano on Android) and Search where there isn't. It's free, with no account, and a tip through the App Store or Google Play unlocks nothing.
+Not released yet. Tinfoil Kit for iPhone and Android (`mobile/`) puts the kit's books, a map of your area and Ask on a phone. It downloads them from the internet, the books in their smallest editions, or copies them from a kit at home behind its access code, and one phone can share them with another. Ask is a chat with the AI built into the phone (Apple's on iPhone, Gemini Nano on Android), which answers from the books on it and cites each page. It's free, with no account, and a tip through the App Store or Google Play unlocks nothing.
 
 ![Tinfoil Kit on an iPhone: Ask searching the books for how to make water safe to drink, with a passage from CDC Travelers' Health, the Library with six books on the phone, and an offline map of Washington, DC](docs/phone.png)
 

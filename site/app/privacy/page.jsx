@@ -84,7 +84,6 @@ export default function Privacy() {
               ID for the installation. <a href={ML_KIT}>ML Kit&apos;s data disclosure</a> lists what it collects; your
               questions and answers aren&apos;t part of it.
             </li>
-            <li>Phones without a built-in AI use Search alone, which never leaves the phone.</li>
           </ul>
 
           <h3>Sharing between devices</h3>

@@ -4,14 +4,10 @@
 appId: com.tinfoilkit.app
 ---
 - runFlow: ../steps/open.yaml
-# No AI pretended, so the keyboard's key searches: the simulator's own AI says it's ready and doesn't answer
+# The pretend AI, as the simulator's own says it's ready and doesn't answer
 - runFlow: ../steps/menu.yaml
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ai-none"
 - tapOn:
-    id: "ai-none"
+    id: "ai-ready"
 - tapOn: "Library"
 - takeScreenshot: library-${LOOK}
 - setOrientation: LANDSCAPE_LEFT
@@ -21,9 +17,10 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "ask-question"
 - inputText: "How do I make water safe to drink?"
-- pressKey: Enter
+- tapOn:
+    id: "ask-send"
 - extendedWaitUntil:
-    visible: "Best passages"
+    visible: ".*Tap a source below to open its page.*"
     timeout: 30000
 - takeScreenshot: answer-wide-${LOOK}
 - setOrientation: PORTRAIT

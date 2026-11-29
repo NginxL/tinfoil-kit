@@ -301,10 +301,11 @@ export function newCode(): string {
 
 // The AI built into the phone, where there is one: Apple Intelligence on iPhones from iOS 26, Google's Gemini Nano on
 // the Android phones it runs on. "off" until the person turns Apple Intelligence on in Settings, "downloadable" while
-// Gemini Nano waits to be asked for (aiDownload), "downloading" while the model comes.
-export type AIState = "ready" | "off" | "downloadable" | "downloading" | "none";
+// Gemini Nano waits to be asked for (aiDownload), "downloading" while the model comes, "none" on a phone without it,
+// "old" on an iPhone before iOS 26.
+export type AIState = "ready" | "off" | "downloadable" | "downloading" | "none" | "old";
 
-const states = ["ready", "off", "downloadable", "downloading"];
+const states = ["ready", "off", "downloadable", "downloading", "old"];
 
 export async function aiState(): Promise<AIState> {
   try {

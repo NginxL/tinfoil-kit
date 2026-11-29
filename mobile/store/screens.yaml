@@ -111,8 +111,8 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: map-here
 
-# Ask: Search, as on a phone without an AI of its own (the iPhone simulator's says it's ready, then doesn't answer),
-# once CDC Travelers' Health is in
+# Ask, once CDC Travelers' Health is in, with the pretend AI: the iPhone simulator's own says it's ready and doesn't
+# answer, and the emulator has none. Its answers say they're pretend, so Ask's screen is the one it starts on.
 - tapOn: "Library"
 - extendedWaitUntil:
     notVisible:
@@ -120,34 +120,40 @@ appId: com.tinfoilkit.app
     timeout: 900000
     optional: true
 - runFlow: ../e2e/steps/menu.yaml
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ai-none"
 - tapOn:
-    id: "ai-none"
+    id: "ai-ready"
 - runFlow:
     file: ../e2e/steps/back.yaml
     env:
       TO: "Settings"
 - tapOn: "Ask"
-- tapOn:
-    id: "ask-question"
-- inputText: "How do I make water safe to drink?"
-- pressKey: Enter
 - extendedWaitUntil:
-    visible: "Best passages"
-    timeout: 60000
-# Enter put the keyboard away. Android's hideKeyboard is the back button, which would leave the app from Ask.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - hideKeyboard:
-          optional: true
+    visible: "What do you need to know?"
+    timeout: 10000
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: ask
+- tapOn:
+    id: "ask-question"
+- inputText: "How do I make water safe to drink?"
+- tapOn:
+    id: "ask-send"
+- extendedWaitUntil:
+    visible: ".*Tap a source below to open its page.*"
+    timeout: 60000
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Show the passages"
+    optional: true
+- tapOn:
+    text: "Show the passages"
+    optional: true
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "passage-0"
+    optional: true
 - tapOn:
     id: "passage-0"
     optional: true

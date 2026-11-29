@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { Platform, Pressable } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 
 import { Icon, icons } from "@/components/icon";
 import { space, useColors } from "@/theme";
@@ -41,42 +41,51 @@ export function TabStack({ title }: { title: string }) {
   );
 }
 
-// A button at the right of a screen's header. On iOS it's the bar's own, which iOS 26 sets in glass that's light or
-// dark with the phone, as its own apps have it; on Android, an icon button in the top app bar's gray.
-export function HeaderButton({
-  icon,
-  label,
-  onPress,
-  testID,
-}: {
+// Buttons at one side of a screen's header. On iOS they're the bar's own, which iOS 26 sets in glass that's light or
+// dark with the phone, as its own apps have them; on Android, icon buttons in the top app bar's gray.
+export type Header = {
   icon: keyof typeof icons;
   label: string;
   onPress(): void;
   testID?: string; // Android's: iOS's bar buttons take only a label
-}) {
+};
+
+export function HeaderButtons({ side = "right", buttons }: { side?: "left" | "right"; buttons: Header[] }) {
   const c = useColors();
   if (Platform.OS === "ios")
     return (
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon={icons[icon].ios} accessibilityLabel={label} onPress={onPress} />
+      <Stack.Toolbar placement={side}>
+        {buttons.map((b) => (
+          <Stack.Toolbar.Button
+            key={b.label}
+            icon={icons[b.icon].ios}
+            accessibilityLabel={b.label}
+            onPress={b.onPress}
+          />
+        ))}
       </Stack.Toolbar>
     );
-  return (
-    <Stack.Screen
-      options={{
-        headerRight: () => (
-          <Pressable
-            testID={testID}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            hitSlop={space.s}
-            onPress={onPress}
-            style={{ padding: space.xs }}
-          >
-            <Icon name={icon} color={c.mute} size={24} />
-          </Pressable>
-        ),
-      }}
-    />
+  const shown = () => (
+    <View style={{ flexDirection: "row", gap: space.s }}>
+      {buttons.map((b) => (
+        <Pressable
+          key={b.label}
+          testID={b.testID}
+          accessibilityRole="button"
+          accessibilityLabel={b.label}
+          hitSlop={space.s}
+          onPress={b.onPress}
+          style={{ padding: space.xs }}
+        >
+          <Icon name={b.icon} color={c.mute} size={24} />
+        </Pressable>
+      ))}
+    </View>
   );
+  return <Stack.Screen options={side === "left" ? { headerLeft: shown } : { headerRight: shown }} />;
+}
+
+// One button at the right of a screen's header
+export function HeaderButton(b: Header) {
+  return <HeaderButtons buttons={[b]} />;
 }

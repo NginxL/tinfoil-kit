@@ -142,6 +142,8 @@ type RowProps = {
   warn?: boolean; // its detail in orange, for something to look at
   above?: ReactNode; // over the words, such as a download's state
   go?: boolean; // opens another screen: iOS shows a chevron
+  lines?: number; // at most so many lines of title, and one of detail
+  chosen?: boolean; // picked, in a list beside what it shows
   right?: ReactNode;
   below?: ReactNode; // under the words, such as a progress bar
   onPress?: () => void;
@@ -150,8 +152,24 @@ type RowProps = {
 };
 
 export function Row(props: RowProps) {
-  const { title, detail, icon, picture, accent, danger, warn, above, go, right, below, onPress, onLongPress, testID } =
-    props;
+  const {
+    title,
+    detail,
+    icon,
+    picture,
+    accent,
+    danger,
+    warn,
+    above,
+    go,
+    lines,
+    chosen,
+    right,
+    below,
+    onPress,
+    onLongPress,
+    testID,
+  } = props;
   const c = useColors();
   const body = (
     <View style={styles.row}>
@@ -174,8 +192,14 @@ export function Row(props: RowProps) {
       ) : null}
       <View style={styles.text}>
         {above}
-        <Text style={[styles.title, { color: danger ? c.danger : c.ink }]}>{title}</Text>
-        {detail ? <Text style={[styles.detail, { color: warn ? c.accent : c.mute }]}>{detail}</Text> : null}
+        <Text style={[styles.title, { color: danger ? c.danger : c.ink }]} numberOfLines={lines}>
+          {title}
+        </Text>
+        {detail ? (
+          <Text style={[styles.detail, { color: warn ? c.accent : c.mute }]} numberOfLines={lines && 1}>
+            {detail}
+          </Text>
+        ) : null}
         {below}
       </View>
       {right}
@@ -190,7 +214,9 @@ export function Row(props: RowProps) {
       onPress={onPress}
       onLongPress={onLongPress}
       android_ripple={{ color: c.pressed }}
-      style={({ pressed }) => (pressed && !android ? { backgroundColor: c.pressed } : null)}
+      style={({ pressed }) =>
+        pressed && !android ? { backgroundColor: c.pressed } : chosen ? { backgroundColor: c.tint } : null
+      }
     >
       {body}
     </Pressable>

@@ -5,9 +5,11 @@ import { FAILED, fake, faked } from "@/kit/qa";
 
 export type { AIState };
 
+// Steps citing a passage, as the phone's AI answers
 export const PRETEND =
-  "A pretend answer from the testing menu, in place of the phone's AI, to show how an answer looks. The phone's own " +
-  "AI writes its answer from the passages below.";
+  "A pretend answer from the testing menu, in place of the phone's AI.\n" +
+  "1. The phone's own AI writes its steps from your books, citing each like this [1].\n" +
+  "2. Tap a source below to open its page.";
 
 const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -50,12 +52,4 @@ export function aiStream(
       stopped = true;
     },
   };
-}
-
-export async function aiAnswer(instructions: string, prompt: string): Promise<string> {
-  const f = faked().ai;
-  if (!f) return phone.aiAnswer(instructions, prompt);
-  await later(2000);
-  if (f === "failing") throw new Error(FAILED);
-  return PRETEND;
 }

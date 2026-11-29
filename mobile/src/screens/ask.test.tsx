@@ -1,11 +1,14 @@
-import { expect, jest, test } from "@jest/globals";
+import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert, type AlertButton } from "react-native";
+import { Alert, Linking } from "react-native";
 
 import { starter } from "@/kit/catalog";
+import { chats, openChat } from "@/kit/chats";
+import { getTrip } from "@/kit/roads";
 import { store } from "@/kit/store";
 import { book } from "@/kit/test-zim";
+import type { Found } from "../../modules/kit-files";
 
 import { Ask } from "./ask";
 
@@ -21,12 +24,29 @@ const mockSurvival = book([
     title: "Water purification",
     body: "<p><b>Water purification</b> makes water safe to drink.</p><p>Bring water to a rolling boil for 1 minute.</p>",
   },
-  { ns: "C", path: "Fire", body: "<p>Keep a fire small and out of the wind.</p>" },
+  {
+    ns: "C",
+    path: "Bleeding",
+    title: "Bleeding",
+    body: "<p>To stop bleeding from a cut, press hard on the wound with a clean cloth for 10 minutes.</p>",
+  },
 ]);
 
-let mockAI = "none"; // what the phone's AI can do
-const mockAnswer = jest.fn<(instructions: string, prompt: string) => Promise<string>>();
+let mockAI = "ready"; // what the phone's AI can do
+type Writing = { done: Promise<string>; stop(): void };
+const mockStream = jest.fn<(instructions: string, prompt: string, onText: (text: string) => void) => Writing>();
 const mockDownload = jest.fn<(cellular: boolean) => Promise<void>>();
+let mockHere: [number, number] | undefined; // where the map last found the person
+const mockSpeak = jest.fn<(text: string) => Promise<boolean>>(async () => true);
+const mockNearest = jest.fn<(file: string, kind: string, near: [number, number], limit: number) => Promise<Found[]>>();
+
+// The AI writes its answer in two goes, then it's done
+const writes = (answer: string) =>
+  mockStream.mockImplementationOnce((_i, _p, onText) => {
+    onText(answer.slice(0, 20));
+    onText(answer);
+    return { done: Promise.resolve(answer), stop() {} };
+  });
 
 // Online, as a phone says once it knows: in tests the phone never says
 jest.mock("expo-network", () => ({
@@ -36,7 +56,7 @@ jest.mock("expo-network", () => ({
 jest.mock("expo-router", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
   const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
-  // The header's button, drawn where the test can press it: iOS's bar button, or Android's
+  // The header's buttons, drawn where the test can press them: iOS's bar buttons
   const Toolbar = ({ children }: { children: ReactNode }) => children;
   Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
     createElement(Pressable, { accessibilityRole: "button", ...props });
@@ -45,20 +65,29 @@ jest.mock("expo-router", () => {
       push: (to: unknown) => mockPush(to),
       navigate: (to: unknown) => mockNavigate(to),
       setParams: (p: unknown) => mockSetParams(p),
+      back: () => {},
     },
-    Stack: {
-      Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => options.headerRight?.() ?? null,
-      Toolbar,
-    },
+    Stack: { Screen: () => null, Toolbar },
     useFocusEffect: (effect: () => () => void) =>
       jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
     useLocalSearchParams: () => mockParams,
   };
 });
+jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => mockAI,
   aiDownload: (cellular: boolean) => mockDownload(cellular),
-  aiAnswer: (instructions: string, prompt: string) => mockAnswer(instructions, prompt),
+  aiStream: (instructions: string, prompt: string, onText: (text: string) => void) =>
+    mockStream(instructions, prompt, onText),
+  roadsNearest: (file: string, kind: string, near: [number, number], limit: number) =>
+    mockNearest(file, kind, near, limit),
+  speak: (text: string) => mockSpeak(text),
+  stopSpeaking: () => {},
+}));
+jest.mock("@/kit/roads", () => ({
+  ...jest.requireActual<object>("@/kit/roads"),
+  here: () => mockHere,
+  roadsFile: () => (mockHere ? "/roads/roads.bin" : undefined),
 }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));
 jest.mock("@/kit/books", () => {
@@ -69,9 +98,39 @@ jest.mock("@/kit/books", () => {
   };
 });
 
+const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+const call = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+
+beforeEach(async () => {
+  mockAI = "ready";
+  mockHere = undefined;
+  await act(async () => {
+    store.startOver(false);
+    chats.clear();
+    openChat(undefined);
+  });
+});
+
+// A book on the phone, ready to read
+async function withBook(match = "") {
+  const b = starter.find((x) => x.id.includes(match)) ?? starter[0];
+  await act(async () => {
+    store.queue(b.id);
+    store.update(b.id, { status: "ready", file: "survival.zim" });
+  });
+  return b;
+}
+
+async function ask(question: string) {
+  const user = userEvent.setup();
+  await user.type(await screen.findByPlaceholderText("Ask anything"), question);
+  await user.press(screen.getByTestId("ask-send"));
+}
+
 test("the app opens on Ask, which offers books first: the try-it kit, then Settings, and says when they're coming", async () => {
   const user = userEvent.setup();
   await render(<Ask />);
+  expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
   expect(screen.getByText("Start with the try-it kit")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Not now" }));
   expect(screen.getByText("No books yet")).toBeOnTheScreen();
@@ -80,14 +139,15 @@ test("the app opens on Ask, which offers books first: the try-it kit, then Setti
 
   await act(async () => store.queue(starter[0].id));
   expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Open the Library" }));
-  expect(mockNavigate).toHaveBeenCalledWith("/library");
 });
 
-test("the ? at the top shows the first run's slides again", async () => {
+test("the ? at the top shows the first run's slides again, and Chats the chats before", async () => {
+  const user = userEvent.setup();
   await render(<Ask />);
-  await userEvent.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
+  await user.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
   expect(mockPush).toHaveBeenCalledWith("/intro");
+  await user.press(screen.getByRole("button", { name: "Chats" }));
+  expect(mockPush).toHaveBeenCalledWith("/chats");
 });
 
 test("from the Library's search button, the question's field is ready to type in", async () => {
@@ -97,94 +157,135 @@ test("from the Library's search button, the question's field is ready to type in
   mockParams = {};
 });
 
-test("a question finds the best passages in the books on this phone, and each opens its page", async () => {
+test("a question searches the books, and the phone's AI writes its answer as it goes: steps, each citing its passage", async () => {
+  const b = await withBook();
   const user = userEvent.setup();
   await render(<Ask />);
-  const id = starter[0].id;
-  await act(async () => {
-    store.queue(id);
-    store.update(id, { status: "ready", file: "survival.zim" });
-  });
-  await user.type(screen.getByTestId("ask-question"), "How do I purify water?");
-  await user.press(screen.getByTestId("ask-search"));
-  expect(await screen.findByText("Best passages")).toBeOnTheScreen();
+  writes("1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.");
+  await ask("How do I purify water?");
+  expect(await screen.findByText(/rolling boil for 1 minute/)).toBeOnTheScreen();
+  expect(screen.getByText("How do I purify water?")).toBeOnTheScreen(); // the question, above its answer
+  expect(screen.getByText("Let it cool, covered.")).toBeOnTheScreen();
   expect(mockOpened).toContain("/library/survival.zim");
-  expect(screen.getByText("Water purification")).toBeOnTheScreen();
-  expect(screen.getByText(starter[0].title)).toBeOnTheScreen();
-  expect(screen.queryByText("No books yet")).toBeNull();
-  expect(screen.getByText(/rolling boil/)).toBeOnTheScreen();
-  expect(screen.getByText(/^Done in \d+\.\ds\.$/)).toBeOnTheScreen();
-
-  await user.press(screen.getByTestId("passage-0"));
-  expect(mockPush).toHaveBeenCalledWith({
-    pathname: "/book/[id]",
-    params: { id, page: "/Water_purification", from: "ask" },
-  });
-
-  await user.clear(screen.getByTestId("ask-question"));
-  await user.type(screen.getByTestId("ask-question"), "quantum chromodynamics");
-  await user.press(screen.getByTestId("ask-search"));
-  expect(await screen.findByText("Nothing found")).toBeOnTheScreen();
-  expect(screen.queryByTestId("ask-ai")).toBeNull();
-});
-
-test("questions to try, for the books on this phone: a tap asks one", async () => {
-  const user = userEvent.setup();
-  await act(async () => store.startOver(false));
-  const water = starter.find((b) => b.id.includes("water"))!;
-  await act(async () => {
-    store.queue(water.id);
-    store.update(water.id, { status: "ready", file: "survival.zim" });
-  });
-  await render(<Ask />);
-  expect(screen.getByText("Try asking")).toBeOnTheScreen();
-  expect(screen.queryByText("How do I stop heavy bleeding?")).toBeNull(); // no medical book on this phone
-  await user.press(screen.getByText("How do I make water safe to drink?"));
-  expect(screen.getByTestId("ask-question").props.value).toBe("How do I make water safe to drink?");
-  expect(await screen.findByText("Best passages")).toBeOnTheScreen();
-  expect(screen.queryByText("Try asking")).toBeNull();
-});
-
-test("on a phone with AI built in, it answers from the passages, citing them", async () => {
-  mockAI = "ready";
-  mockAnswer.mockResolvedValueOnce("**Boil it** for 1 minute [1].");
-  const user = userEvent.setup();
-  await render(<Ask />);
-  await user.type(screen.getByTestId("ask-question"), "How do I purify water?");
-  await user.press(await screen.findByTestId("ask-ai"));
-  expect(await screen.findByText("Boil it for 1 minute [1].")).toBeOnTheScreen();
-  expect(screen.getByText("The phone's AI, from your books")).toBeOnTheScreen();
-  expect(screen.getByText("Sources")).toBeOnTheScreen();
-  expect(screen.getByText("Water purification")).toBeOnTheScreen();
-  const [instructions, prompt] = mockAnswer.mock.calls[0];
-  expect(instructions).toContain("offline emergency kit");
+  const [instructions, prompt] = mockStream.mock.calls[0];
+  expect(instructions).toContain("never invent one");
   expect(prompt).toContain('[1] "Water purification"');
   expect(prompt).toContain("Question: How do I purify water?");
+  expect(chats.all()[0]).toMatchObject({ title: "How do I purify water?", turns: [{ state: "done" }] });
 
-  // Search first, then the AI answers from the same passages; when it can't, the passages stay
-  mockAnswer.mockRejectedValueOnce(new Error("guardrail"));
-  await user.press(screen.getByTestId("ask-search"));
-  expect(await screen.findByText("Best passages")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Have the AI answer from these" }));
-  expect(await screen.findByText(/didn't answer this one/)).toBeOnTheScreen();
-  expect(screen.getByText("Water purification")).toBeOnTheScreen();
-  expect(mockAnswer).toHaveBeenCalledTimes(2);
+  // Its sources, each opening its page, and the passages themselves when asked for
+  await user.press(screen.getByRole("button", { name: `Source 1: Water purification, ${b.title}` }));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/book/[id]",
+    params: { id: b.id, page: "/Water_purification", from: "ask" },
+  });
+  expect(screen.queryByText("From your books")).toBeNull();
+  await user.press(screen.getByRole("button", { name: "Show the passages" }));
+  expect(screen.getByText("From your books")).toBeOnTheScreen();
+
+  // Read aloud, in the phone's own voice
+  await user.press(screen.getByRole("button", { name: "Read aloud" }));
+  expect(mockSpeak).toHaveBeenCalledWith(
+    "Step 1. Bring water to a rolling boil for 1 minute.\nStep 2. Let it cool, covered.",
+  );
+
+  // A follow-up carries the chat so far, and searches with the question before it
+  writes("Boil it for 3 minutes above 2,000 metres [1].");
+  await ask("And at altitude?");
+  expect(await screen.findByText(/3 minutes above/)).toBeOnTheScreen();
+  expect(mockStream.mock.calls[1][1]).toContain("Earlier in this chat:\nUser: How do I purify water?\nYou: 1. Bring");
+  expect(chats.all()).toHaveLength(1);
+  expect(chats.all()[0].turns).toHaveLength(2);
+
+  // New chat: a fresh start, with the last one kept
+  await user.press(screen.getByRole("button", { name: "New chat" }));
+  expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
+  expect(chats.all()).toHaveLength(1);
 });
 
-// The AI's button, when it isn't ready, says why when it's tapped
-const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-const press = (text: string) => {
-  const buttons = alert.mock.calls.at(-1)![2] as AlertButton[];
-  buttons.find((x) => x.text === text)!.onPress?.();
-};
-
-test("on an iPhone with Apple Intelligence turned off, Ask the AI says how to turn it on", async () => {
-  mockAI = "off";
+test("Stop ends the answer where it is, and when the AI won't answer the passages show instead", async () => {
+  await withBook();
   const user = userEvent.setup();
   await render(<Ask />);
-  await user.press(await screen.findByTestId("ask-ai-off"));
-  expect(alert.mock.calls.at(-1)![1]).toMatch(/^Turn on Apple Intelligence in the iPhone's Settings/);
-  expect(screen.queryByTestId("ask-ai")).toBeNull();
+  mockStream.mockImplementationOnce((_i, _p, onText) => {
+    let fail = (_e: Error) => {};
+    const done = new Promise<string>((_, reject) => (fail = reject));
+    onText("1. Bring water to a boil");
+    return { done, stop: () => fail(Object.assign(new Error("Stopped"), { code: "ERR_AI_STOPPED" })) };
+  });
+  await ask("How do I purify water?");
+  await user.press(await screen.findByRole("button", { name: "Stop" }));
+  expect(await screen.findByText("Stopped")).toBeOnTheScreen();
+  expect(screen.getByText("Bring water to a boil")).toBeOnTheScreen();
+
+  mockStream.mockImplementationOnce(() => ({
+    done: Promise.reject(Object.assign(new Error("guardrail"), { code: "ERR_AI_REFUSED" })),
+    stop() {},
+  }));
+  await ask("How do I purify water?");
+  expect(await screen.findByText(/wouldn't answer this one/)).toBeOnTheScreen();
+  expect(screen.getByText("From your books")).toBeOnTheScreen();
+  expect(screen.getByTestId("passage-0")).toHaveTextContent(/Water purification/);
+});
+
+test("situations to start from, for the books on this phone: a tap asks one", async () => {
+  await withBook("water");
+  const user = userEvent.setup();
+  await render(<Ask />);
+  writes("1. Boil it [1].");
+  expect(await screen.findByText("Make water safe")).toBeOnTheScreen();
+  expect(screen.queryByText("Stop bleeding")).toBeNull(); // no medical book on this phone
+  await user.press(screen.getByRole("button", { name: "How do I make water safe to drink?" }));
+  expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
+  expect(screen.getByText("How do I make water safe to drink?")).toBeOnTheScreen();
+  expect(screen.queryByText("Make water safe")).toBeNull();
+});
+
+test("someone hurt: the warning signs first, the nearest hospital with the way there, and the emergency number", async () => {
+  await withBook();
+  mockHere = [-89.65, 39.8];
+  const hospital: Found = {
+    kind: "poi",
+    name: "St. Luke's Hospital",
+    cat: "amenity=hospital",
+    place: "",
+    house: "1200",
+    street: "Main Street",
+    city: "Springfield",
+    postcode: "",
+    lat: 39.81,
+    lon: -89.64,
+    dist: 2900,
+  };
+  mockNearest.mockResolvedValue([hospital]);
+  const user = userEvent.setup();
+  await render(<Ask />);
+  writes("Get help now if: blood is spurting; they feel faint.\n1. Press hard on the cut for 10 minutes [1].");
+  await ask("My son cut his leg and it won't stop bleeding");
+  expect(await screen.findByText("Get help now if")).toBeOnTheScreen();
+  expect(screen.getByText("Blood is spurting")).toBeOnTheScreen();
+  expect(screen.getByText("They feel faint")).toBeOnTheScreen();
+  expect(await screen.findByText("St. Luke's Hospital")).toBeOnTheScreen();
+  expect(mockNearest).toHaveBeenCalledWith("/roads/roads.bin", "hospital", [-89.65, 39.8], 1);
+  await user.press(screen.getByRole("button", { name: /^Nearest hospital: St. Luke's Hospital/ }));
+  expect(getTrip().to).toEqual(hospital);
+  expect(mockNavigate).toHaveBeenCalledWith("/map");
+
+  await user.press(screen.getByRole("button", { name: /^Call \d+ if you can$/ }));
+  expect(call.mock.calls.at(-1)![0]).toMatch(/^tel:\d{3}$/);
+});
+
+test.each([
+  ["off", "Turn on Apple Intelligence"],
+  ["none", "This iPhone has no built-in AI"],
+  ["old", "Update your iPhone for answers"],
+  ["downloading", "Apple Intelligence is getting ready"],
+])("when the phone's AI is %s, Ask says why it can't answer, and waits for it", async (state, title) => {
+  mockAI = state;
+  await render(<Ask />);
+  expect(await screen.findByText(title)).toBeOnTheScreen();
+  expect(screen.queryByText("What do you need to know?")).toBeNull(); // the reason in place of the question
+  expect(screen.getByPlaceholderText("Answers need the phone's AI").props.editable).toBe(false);
 });
 
 test("on an Android phone that can have Gemini Nano, it comes when the person asks, over Wi-Fi only", async () => {
@@ -193,8 +294,6 @@ test("on an Android phone that can have Gemini Nano, it comes when the person as
   const user = userEvent.setup();
   await render(<Ask />);
   await user.press(await screen.findByTestId("ask-get-ai"));
-  expect(alert.mock.calls.at(-1)![1]).toMatch(/^Google's Gemini Nano answers from your books/);
-  await act(async () => press("Get it"));
   expect(mockDownload).toHaveBeenCalledWith(false); // no mobile data unless allowed
   expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
     "The phone's AI didn't download",
@@ -205,7 +304,6 @@ test("on an Android phone that can have Gemini Nano, it comes when the person as
     mockAI = "ready";
   });
   await user.press(await screen.findByTestId("ask-get-ai"));
-  await act(async () => press("Get it"));
-  expect(await screen.findByTestId("ask-ai")).toBeOnTheScreen();
+  expect(await screen.findByPlaceholderText("Ask anything")).toBeOnTheScreen();
   expect(screen.queryByTestId("ask-get-ai")).toBeNull();
 });

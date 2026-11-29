@@ -18,6 +18,7 @@ const AI: [Fakes["ai"], string][] = [
   Platform.OS === "android" ? ["downloadable", "Can download"] : ["off", "Turned off in the iPhone's Settings"],
   ["downloading", "Downloading"],
   ["none", "None on this phone"],
+  ...(Platform.OS === "ios" ? ([["old", "Needs a newer iOS"]] as [Fakes["ai"], string][]) : []),
 ];
 
 // The tip jar's store and version, to pretend
@@ -68,7 +69,7 @@ export function Testing() {
       </Group>
       <Group
         label="The phone's AI"
-        footer="Pretend answers take two seconds. Everything pretend lasts until the app closes."
+        footer="Pretend answers start after a second, and take a few more to write. Everything pretend lasts until the app closes."
       >
         {AI.map(([value, title]) => (
           <Row
