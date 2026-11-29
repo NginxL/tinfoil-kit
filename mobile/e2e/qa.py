@@ -53,6 +53,7 @@ PARTS = {
     "hard-cases": "Hard cases",
     "share": "Share with a phone",
     "tips": "The tip jar",
+    "feedback": "Send feedback",
     "testing": "The testing menu",
 }
 SHOT = re.compile(r"[a-z0-9][a-z0-9-]*\.png")  # the test's own screens, not Maestro's of a failure

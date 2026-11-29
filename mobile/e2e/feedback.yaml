@@ -1,0 +1,107 @@
+# Send feedback, in Settings, with talking to type pretended from the testing menu: the phone's speech model
+# downloaded, then what's said turned into text, read over and sent; the microphone not allowed; and typing, on a phone
+# that can't turn speech into text. The test builds have no Sentry address (mobile.yml), as the testing menu says, so
+# nothing reaches Sentry.
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "Send feedback: the speech model downloaded, then what's said, read over and sent"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "dictation-download"
+- tapOn:
+    id: "dictation-download"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "This build sends nothing to Sentry."
+- runFlow: steps/settings.yaml
+- tapOn:
+    id: "feedback"
+- extendedWaitUntil:
+    visible: "Tap to let your phone turn what you say into text. It downloads what it needs, once."
+    timeout: 10000
+- takeScreenshot: feedback-download
+# The pretend download takes 3 s, and Maestro, waiting after the tap for its spinner to stop, can miss the words under
+# it: so only its end is waited for
+- tapOn:
+    id: "feedback-mic"
+- extendedWaitUntil:
+    visible: "Tap and say what works, what doesn't and what you'd like."
+    timeout: 20000
+- takeScreenshot: feedback
+- tapOn:
+    id: "feedback-mic"
+- extendedWaitUntil:
+    visible: "Listening. Tap when you're done."
+    timeout: 10000
+# Stopped, it has all the pretend words, which "Tap to say more" shows are in the box to read over
+- tapOn:
+    id: "feedback-mic"
+- extendedWaitUntil:
+    visible: "Tap to say more."
+    timeout: 10000
+- takeScreenshot: feedback-said
+- tapOn:
+    id: "feedback-send"
+- extendedWaitUntil:
+    visible: "Thank you"
+    timeout: 10000
+- takeScreenshot: feedback-sent
+- tapOn:
+    id: "feedback-done"
+# The microphone not allowed: it says so, with the way to the phone's Settings
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "dictation-denied"
+- tapOn:
+    id: "dictation-denied"
+    label: "The microphone not allowed: the way to allow it"
+- runFlow: steps/settings.yaml
+- tapOn:
+    id: "feedback"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-mic"
+    timeout: 10000
+- tapOn:
+    id: "feedback-mic"
+- extendedWaitUntil:
+    visible: "Tinfoil Kit can't use the microphone. You can allow it in Settings."
+    timeout: 10000
+- assertVisible:
+    id: "feedback-settings"
+- takeScreenshot: feedback-denied
+# No talking to type on this phone: typing is all there is, and what's typed is sent
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "dictation-none"
+- tapOn:
+    id: "dictation-none"
+    label: "No talking to type on this phone: typed and sent"
+- runFlow: steps/settings.yaml
+- tapOn:
+    id: "feedback"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-text"
+    timeout: 10000
+- assertNotVisible:
+    id: "feedback-mic"
+- tapOn:
+    id: "feedback-text"
+- inputText: "The map works with no internet."
+- tapOn:
+    id: "feedback-send"
+- extendedWaitUntil:
+    visible: "Thank you"
+    timeout: 10000
+- tapOn:
+    id: "feedback-done"

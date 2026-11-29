@@ -19,4 +19,5 @@ executionOrder:
     - hard-cases
     - share
     - tips
+    - feedback
     - testing
