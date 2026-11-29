@@ -65,6 +65,10 @@ export const icons = {
   merge: { ios: "arrow.triangle.merge", android: "merge", web: "merge" },
   roundabout: { ios: "arrow.counterclockwise", android: "roundabout_right", web: "roundabout_right" },
   arrive: { ios: "flag.checkered", android: "sports_score", web: "sports_score" },
+  // Following along
+  go: { ios: "location.fill", android: "navigation", web: "navigation" },
+  voice: { ios: "speaker.wave.2.fill", android: "volume_up", web: "volume_up" },
+  quiet: { ios: "speaker.slash.fill", android: "volume_off", web: "volume_off" },
 } satisfies Record<string, Names>;
 
 export function Icon({ name, color, size = 18 }: { name: keyof typeof icons; color: string; size?: number }) {

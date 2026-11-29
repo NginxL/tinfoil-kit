@@ -1,6 +1,6 @@
 // Directions and search on the Map tab, from the place's road data on the phone (roads.ts): the search screen, which
 // finds addresses, places and the nearest of a kind; what it found, on the map, with the way there by car, bike or on
-// foot and each turn; and the road data's download.
+// foot and each turn; following along it, with each turn said as it comes; and the road data's download.
 import {
   GeoJSONSource,
   Layer,
@@ -8,6 +8,7 @@ import {
   type CameraRef,
   type GeolocationPosition,
 } from "@maplibre/maplibre-react-native";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -33,6 +34,8 @@ import {
   roadsNearest,
   roadsRoute,
   roadsSearch,
+  speak,
+  stopSpeaking,
   type Found,
   type LonLat,
   type Route,
@@ -48,15 +51,19 @@ import { size } from "@/kit/format";
 import { inside, place, type Place } from "@/kit/places";
 import {
   distance,
+  follow,
   foundLine,
   foundName,
   getTrip,
+  guide,
   here,
   instruction,
   minutes,
   roadsFile,
   sawHere,
   setTrip,
+  type Fix,
+  type Followed,
   type Trip,
 } from "@/kit/roads";
 import { ROADS, roadsLine, timeLeft } from "@/kit/status";
@@ -352,15 +359,17 @@ export type Way =
   | { status: "shown"; route: Route }
   | { status: "failed"; why: "off" | "lost" | "outside" | "from" | "to" | "none" | "error"; message?: string };
 
-// The way to the trip's place, once the person asks for it: from where they are, or the start they picked
+// The way to the trip's place, once the person asks for it: from where they are, or the start they picked. Found again
+// when where to, where from or how changes, or the person asks again, but not when they start following it.
 export function useWay(p: Place | undefined, trip: Trip): Way | undefined {
-  const [found, setFound] = useState<{ trip: Trip; way: Way }>();
+  const { to, from, going, mode, again } = trip;
+  const key = to && going ? [to.lon, to.lat, from?.lon, from?.lat, mode, again].join() : undefined;
+  const [found, setFound] = useState<{ key: string; way: Way }>();
   useEffect(() => {
-    const { to, from, going, mode } = trip;
     const file = roadsFile();
-    if (!p || !to || !going || !file) return;
+    if (!p || !to || !going || !file || !key) return;
     let on = true;
-    const show = (way: Way) => on && setFound({ trip, way });
+    const show = (way: Way) => on && setFound({ key, way });
     (async () => {
       let start: LonLat = from ? [from.lon, from.lat] : [p.home.lon, p.home.lat];
       if (!from) {
@@ -377,22 +386,123 @@ export function useWay(p: Place | undefined, trip: Trip): Way | undefined {
     return () => {
       on = false;
     };
-  }, [p, trip]);
-  if (!p || !trip.to || !trip.going) return undefined;
-  return found?.trip === trip ? found.way : { status: "finding", what: trip.from ? "way" : "you" };
+  }, [p, key, to, from, going, mode]);
+  if (!p || !key) return undefined;
+  return found?.key === key ? found.way : { status: "finding", what: from ? "way" : "you" };
+}
+
+// Words said one at a time in the phone's own voice, unless directions are quiet: words that come while others are
+// being said wait for them, and newer words take the place of any still waiting
+function speaker() {
+  let busy = false;
+  let waiting: string | undefined;
+  let stopped = false;
+  const go = async () => {
+    busy = true;
+    for (let words = waiting; words !== undefined && !stopped; words = waiting) {
+      waiting = undefined;
+      if (!store.get().quiet) await speak(words);
+    }
+    busy = false;
+  };
+  return {
+    say(words: string) {
+      waiting = words;
+      if (!busy) void go();
+    },
+    stop() {
+      stopped = true;
+      waiting = undefined;
+      if (busy) stopSpeaking();
+    },
+  };
+}
+
+export type Guided = { route: Route; at?: Followed; finding?: boolean };
+
+// Following along the way: each fix from the phone moves the person along it and says each turn as it comes, and off
+// it, a new way is found from where they are. The screen stays on until they arrive.
+export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined): Guided | undefined {
+  const start = trip.guiding && way?.status === "shown" ? way.route : undefined;
+  const { to, mode } = trip;
+  const [now, setNow] = useState<Guided & { start: Route }>();
+  useEffect(() => {
+    const file = roadsFile();
+    if (!p || !start || !to || !file) return;
+    const name = foundName(to);
+    let g = guide(start, name);
+    let on = true;
+    let asking = false; // for a new way
+    let wait = 0; // until a new way is asked for again, after one that couldn't be found
+    const voice = speaker();
+    activateKeepAwakeAsync("guide").catch(() => {});
+    const got = (pos: GeolocationPosition) => {
+      if (!on || asking) return;
+      const { longitude, latitude, accuracy, heading, speed } = pos.coords;
+      const fix: Fix = { at: [longitude, latitude], accuracy, heading, speed };
+      sawHere(fix.at);
+      const at = follow(g, fix, p.imperial);
+      if (at.say) voice.say(at.say);
+      const lost = at.lost && Date.now() >= wait;
+      setNow({ start, route: g.route, at, finding: lost });
+      if (at.there) {
+        LocationManager.removeListener(got);
+        deactivateKeepAwake("guide").catch(() => {});
+      }
+      if (!lost) return;
+      asking = true;
+      // On the old way a while longer when there's none from here, as off any road
+      const none = () => {
+        wait = Date.now() + 10_000;
+        if (on) setNow({ start, route: g.route, at });
+      };
+      const going = heading != null && heading >= 0 && speed != null && speed >= 1;
+      roadsRoute(file, fix.at, [to.lon, to.lat], mode, going ? heading : undefined)
+        .then((r) => {
+          if ("error" in r) return none();
+          g = guide(r, name);
+          if (on) setNow({ start, route: g.route });
+        })
+        .catch(none)
+        .finally(() => void (asking = false));
+    };
+    LocationManager.addListener(got);
+    return () => {
+      on = false;
+      LocationManager.removeListener(got);
+      voice.stop();
+      deactivateKeepAwake("guide").catch(() => {});
+    };
+  }, [p, start, to, mode]);
+  if (!start) return undefined;
+  return now?.start === start ? now : { route: start };
 }
 
 // The camera, kept on the trip: on its place once it's picked, then on the whole way there, clear of the card
 export function useTripCamera(camera: RefObject<CameraRef | null>, trip: Trip, way: Way | undefined, card: number) {
   const { to } = trip;
+  const guiding = !!trip.guiding;
   const route = way?.status === "shown" ? way.route : undefined;
   const clear = useRef(0);
+  const followed = useRef(false);
   useEffect(() => {
     clear.current = card + space.xl;
   }, [card]);
   useEffect(() => {
     if (to) camera.current?.flyTo({ center: [to.lon, to.lat], zoom: 16, padding: { bottom: clear.current } });
   }, [camera, to]);
+  // Back over the place, level and north up, once the person stops following the way there
+  useEffect(() => {
+    if (followed.current && !guiding && to)
+      camera.current?.flyTo({
+        center: [to.lon, to.lat],
+        zoom: 16,
+        pitch: 0,
+        bearing: 0,
+        padding: { bottom: clear.current },
+      });
+    followed.current = guiding;
+  }, [camera, guiding, to]);
   useEffect(() => {
     if (!route) return;
     const lons = route.points.map((pt) => pt[0]);
@@ -412,10 +522,11 @@ export function useTripCamera(camera: RefObject<CameraRef | null>, trip: Trip, w
 
 const ROUND = { "line-join": "round", "line-cap": "round" } as const;
 
-// On the map: the way there, and its ends
-export function TripLayers({ trip, way }: { trip: Trip; way?: Way }) {
+// On the map: the way there, or the way being followed, and its ends
+export function TripLayers({ trip, way, route }: { trip: Trip; way?: Way; route?: Route }) {
   const c = useColors();
   const { to, from } = trip;
+  const line = route ?? (way?.status === "shown" ? way.route : undefined);
   const dot = (id: string, at: Found, fill: string, ring: string) => (
     <GeoJSONSource id={id} data={{ type: "Point", coordinates: [at.lon, at.lat] }}>
       <Layer
@@ -427,8 +538,8 @@ export function TripLayers({ trip, way }: { trip: Trip; way?: Way }) {
   );
   return (
     <>
-      {way?.status === "shown" ? (
-        <GeoJSONSource id="way" data={{ type: "LineString", coordinates: way.route.points }}>
+      {line ? (
+        <GeoJSONSource id="way" data={{ type: "LineString", coordinates: line.points }}>
           <Layer id="way-edge" type="line" layout={ROUND} paint={{ "line-color": "#FFFFFF", "line-width": 10 }} />
           <Layer id="way-line" type="line" layout={ROUND} paint={{ "line-color": c.accent, "line-width": 6 }} />
         </GeoJSONSource>
@@ -563,6 +674,9 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
               {minutes(way.route.time)}
               <Text style={[styles.summaryMore, { color: c.mute }]}> · {distance(way.route.dist, p.imperial)}</Text>
             </Text>
+            {trip.from ? null : (
+              <Button testID="way-start" icon="go" title="Start" onPress={() => setTrip({ ...trip, guiding: true })} />
+            )}
             <ScrollView style={{ maxHeight: height * 0.3 }} contentContainerStyle={styles.steps}>
               {way.route.steps.map((s, i) => (
                 <View key={i} style={styles.step} accessible>
@@ -599,7 +713,7 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
             {failed.why === "off" ? (
               <Button tinted title="Turn on location" onPress={() => Linking.openSettings()} />
             ) : failed.why === "lost" ? (
-              <Button tinted title="Try again" onPress={() => setTrip({ ...trip })} />
+              <Button tinted title="Try again" onPress={() => setTrip({ ...trip, again: (trip.again ?? 0) + 1 })} />
             ) : null}
             {failed.why === "off" || failed.why === "lost" || failed.why === "outside" || failed.why === "from" ? (
               <Button plain title="Choose a start" onPress={startFrom} />
@@ -613,6 +727,79 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
             </Text>
           </View>
         )}
+      </View>
+    </View>
+  );
+}
+
+// At the bottom of the map while following along: the next turn and how far it is, how long is left, the voice on or
+// off, and End, which goes back to the place
+export function GuideCard({
+  p,
+  trip,
+  guided,
+  onLayout,
+}: {
+  p: Place;
+  trip: Trip;
+  guided: Guided;
+  onLayout(h: number): void;
+}) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { quiet } = useKit();
+  const { route, at, finding } = guided;
+  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s;
+  const s = route.steps[at?.next ?? Math.min(1, route.steps.length - 1)];
+  const there = !!at?.there;
+  const voice = () => {
+    if (!quiet) stopSpeaking();
+    store.setQuiet(!quiet);
+  };
+  return (
+    <View style={[styles.dock, { bottom }]} pointerEvents="box-none">
+      <View
+        testID="guide-card"
+        onLayout={(e) => onLayout(e.nativeEvent.layout.height)}
+        style={[styles.card, styles.float, { backgroundColor: c.cell }]}
+      >
+        <View testID="guide-next" style={styles.head} accessible>
+          <View style={[styles.next, { backgroundColor: c.tint }]}>
+            <Icon name={there ? "arrive" : stepIcon(s)} color={c.onTint} size={26} />
+          </View>
+          <View style={styles.text}>
+            <Text style={[styles.far, { color: c.ink }]}>
+              {there
+                ? "You've arrived"
+                : finding
+                  ? "Finding a new way"
+                  : distance(at?.toNext ?? route.steps[0].dist, p.imperial)}
+            </Text>
+            <Text style={[styles.stepText, { color: c.ink }]} numberOfLines={2}>
+              {there && trip.to ? foundName(trip.to) : instruction(s)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.foot}>
+          <Text selectable style={[styles.summary, styles.text, { color: c.ink }]}>
+            {minutes(at?.time ?? route.time)}
+            <Text style={[styles.summaryMore, { color: c.mute }]}>
+              {" "}
+              · {distance(at?.left ?? route.dist, p.imperial)}
+            </Text>
+          </Text>
+          <Pressable
+            testID="guide-voice"
+            accessibilityRole="button"
+            accessibilityLabel={quiet ? "Say each turn" : "Don't say each turn"}
+            hitSlop={space.xs}
+            onPress={voice}
+            style={[styles.voice, { backgroundColor: c.fill }]}
+          >
+            <Icon name={quiet ? "quiet" : "voice"} color={c.accent} size={18} />
+          </Pressable>
+          <Button testID="guide-end" tinted title="End" onPress={() => setTrip({ to: trip.to, mode: trip.mode })} />
+        </View>
       </View>
     </View>
   );
@@ -672,4 +859,15 @@ const styles = StyleSheet.create({
   stepText: { fontSize: 16, lineHeight: 21 },
   why: { gap: space.s },
   finding: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: 44 },
+  next: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  far: { fontSize: 28, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  foot: { flexDirection: "row", alignItems: "center", gap: space.m },
+  voice: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

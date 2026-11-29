@@ -42,6 +42,7 @@ export type State = {
   welcomed: boolean; // past the first slides
   noTryIt?: boolean; // the Library's try-it card put away with Not now
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
+  quiet?: boolean; // directions show each turn without saying it
   items: Record<string, Item>;
   map?: { place: string; file: string }; // the map on this phone, a file in the maps folder
   mapDownload?: MapDownload;
@@ -140,6 +141,9 @@ export function createStore(storage: Storage) {
     },
     setCellular(cellular: boolean) {
       set({ ...state, cellular });
+    },
+    setQuiet(quiet: boolean) {
+      set({ ...state, quiet });
     },
     // A map, and directions for its place unless the phone has them or is getting them
     getMap(place: string, from?: KitMapFrom) {

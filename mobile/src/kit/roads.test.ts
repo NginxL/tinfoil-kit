@@ -8,8 +8,21 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Found, Route } from "../../modules/kit-files";
-import { createRoads, distance, foundLine, foundName, GEOFABRIK, instruction, minutes, type RoadsPhone } from "./roads";
+import type { Found, LonLat, Route } from "../../modules/kit-files";
+import {
+  createRoads,
+  distance,
+  follow,
+  foundLine,
+  foundName,
+  GEOFABRIK,
+  guide,
+  instruction,
+  minutes,
+  spoken,
+  type Fix,
+  type RoadsPhone,
+} from "./roads";
 import { createStore, type State } from "./store";
 import { at, pbf, town } from "./test-roads";
 
@@ -251,6 +264,9 @@ describe("search", () => {
     expect(nearest("hospital")[0]).toMatchObject({ name: "Testville General Hospital" });
     expect(nearest("drinking_water")[0]).toMatchObject({ cat: "amenity=drinking_water" });
     expect(nearest("gas").map((f) => f.name)).toEqual(["Corner Gas"]);
+    // two the app asks for that the kit page's Nearest doesn't offer
+    expect(nearest("vet").map((f) => f.name)).toEqual(["Happy Paws"]);
+    expect(nearest("community_centre").map((f) => f.name)).toEqual(["Grange Hall"]);
     expect(nearest("volcano")).toEqual([]);
   });
 });
@@ -264,9 +280,6 @@ const OPTIONS = { part: PART, wait: async () => {} };
 const coded = (code: string) => Object.assign(new Error(code), { code });
 const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
 const settle = () => new Promise((r) => setTimeout(r, 0));
-    // two the app asks for that the kit page's Nearest doesn't offer
-    expect(nearest("vet").map((f) => f.name)).toEqual(["Happy Paws"]);
-    expect(nearest("community_centre").map((f) => f.name)).toEqual(["Grange Hall"]);
 
 async function until(done: () => boolean) {
   for (let i = 0; i < 1000 && !done(); i++) await settle();
@@ -523,5 +536,141 @@ describe("words", () => {
     expect(say("hospital", false)).toEqual(["Testville General Hospital", "750 m · Hospital · Testville"]);
     expect(say("pharmacy")).toEqual(["Pharmacy", "0.2 mi · Testville"]); // it has no name
     expect(say("bean")).toEqual(["Bean There", "0.1 mi · Cafe · Testville"]);
+    expect(say("vet")[1]).toMatch(/ · Vet · Testville$/);
+    expect(say("community center")).toEqual(["Grange Hall", expect.stringMatching(/ · Community center · Testville$/)]);
+  });
+});
+
+describe("following along", () => {
+  // Fixes every `every` metres along a route's line, as a phone moving along it at `speed` gives them
+  const M = 111195;
+  const metres = (a: LonLat, b: LonLat) =>
+    Math.hypot((b[0] - a[0]) * M * Math.cos((((a[1] + b[1]) / 2) * Math.PI) / 180), (b[1] - a[1]) * M);
+  function fixes(points: LonLat[], every: number, speed?: number): Fix[] {
+    const out: Fix[] = [];
+    let base = 0;
+    let next = 0;
+    for (let k = 0; k + 1 < points.length; k++) {
+      const [a, b] = [points[k], points[k + 1]];
+      const l = metres(a, b);
+      const dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
+      const heading = ((Math.atan2(dx, b[1] - a[1]) * 180) / Math.PI + 360) % 360;
+      for (; next <= base + l; next += every) {
+        const t = l ? (next - base) / l : 0;
+        out.push({ at: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], accuracy: 5, heading, speed });
+      }
+      base += l;
+    }
+    return [...out, { at: points[points.length - 1], accuracy: 5, speed }];
+  }
+  const lonlat = (x: number, y: number): LonLat => [at(x, y).lon, at(x, y).lat];
+  // What's said, following a route along its line, with what was coming up and how far when it was
+  function said(r: Route, name: string, every: number, speed?: number) {
+    const g = guide(r, name);
+    return fixes(r.points, every, speed)
+      .map((f) => follow(g, f, true))
+      .filter((f) => f.say)
+      .map((f) => f.say);
+  }
+
+  test("says how long the road is, each turn ahead and as it comes, and where the place is on arriving", () => {
+    expect(said(route([0.5, 0], [1, 1.5], "foot"), "Grange Hall", 5, 1.4)).toEqual([
+      "Head east on Main Street for 350 feet",
+      "In 200 feet, turn left onto 2nd Avenue",
+      "Turn left onto 2nd Avenue",
+      "In 200 feet, you'll arrive at Grange Hall",
+      "You've arrived at Grange Hall",
+    ]);
+    expect(said(route([0.5, 0], [3.5, 1.5]), "Testville General Hospital", 10, 13)).toEqual([
+      "Head east on Main Street, then in 0.2 miles, turn left onto 3rd Avenue",
+      "Turn left onto 3rd Avenue",
+      "In 0.1 miles, turn right onto Oak Street",
+      "Turn right onto Oak Street",
+      "In 0.2 miles, Testville General Hospital will be on the left",
+      "Testville General Hospital is on the left",
+    ]);
+    expect(said(route([5, 1], [7.5, 1]), "", 10, 10)).toEqual([
+      "Head east on Oak Street, then in 400 feet, at the roundabout, take the 2nd exit onto East Road",
+      "At the roundabout, take the 2nd exit onto East Road",
+      "In 0.2 miles, you'll arrive at your destination",
+      "You've arrived at your destination",
+    ]);
+  });
+
+  test("says further ahead the faster the person goes, and two turns at once when one comes right after the other", () => {
+    expect(said(route([0, 3.2], [6, 3]), "Exit 12", 10, 25)).toEqual([
+      "Head north on 1st Avenue, then take the ramp on the right, then merge onto I 99",
+      "Merge onto I 99",
+      "In 0.4 miles, take exit 12 on the right toward North Road",
+      "Take exit 12 on the right toward North Road, then continue onto North Road",
+      "Continue onto North Road, then you'll arrive at Exit 12",
+      "You've arrived at Exit 12",
+    ]);
+  });
+
+  test("says how far and how long is left, and what's next", () => {
+    const r = route([0.5, 0], [3.5, 1.5]);
+    const g = guide(r, "Testville General Hospital");
+    const f = follow(g, { at: lonlat(1.5, 0), accuracy: 5, heading: 90, speed: 13 }, true);
+    expect(f).toMatchObject({ next: 1, lost: false, there: false });
+    expect(f.toNext).toBeCloseTo(100, -1);
+    expect(f.left).toBeCloseTo(r.dist - 200, -1);
+    expect(f.time).toBeCloseTo((r.time * f.left) / r.dist, 3);
+  });
+
+  test("is lost two fixes off the way, but not on the way to where it starts unless going away from it", () => {
+    const r = route([0.5, 0], [1, 1.5], "foot");
+    const g = guide(r, "Grange Hall");
+    // on east along Main Street, past the corner
+    const past = fixes([lonlat(0.5, 0), lonlat(2, 0)], 5, 1.4).map((f) => ({ f, out: follow(g, f, true) }));
+    const lost = past.findIndex((p) => p.out.lost);
+    expect(past.slice(0, lost).every((p) => !p.out.lost)).toBe(true);
+    expect(metres(past[lost].f.at, lonlat(1, 0))).toBeGreaterThan(25);
+    expect(metres(past[lost].f.at, lonlat(1, 0))).toBeLessThan(40);
+    expect(past.slice(lost).every((p) => p.out.lost && !p.out.say)).toBe(true);
+    // from 60 m off the road, to it, and away from it
+    const toward = guide(r, "Grange Hall");
+    expect([0.3, 0.2, 0.1, 0.05, 0.02].map((y) => follow(toward, { at: lonlat(0.5, y) }, true).lost)).not.toContain(
+      true,
+    );
+    const away = guide(r, "Grange Hall");
+    expect([0.3, 0.4, 0.5, 0.6, 0.7].map((y) => follow(away, { at: lonlat(0.5, y) }, true).lost)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  test("starts with a U-turn when the person is going the other way", () => {
+    const g = guide(route([0.5, 0], [3.5, 1.5]), "Testville General Hospital");
+    expect(follow(g, { at: lonlat(0.5, 0), heading: 270, speed: 10 }, true).say).toBe(
+      "Make a U-turn when you can, then in 0.2 miles, turn left onto 3rd Avenue",
+    );
+    const walk = guide(route([0.5, 0], [1, 1.5], "foot"), "Grange Hall");
+    expect(follow(walk, { at: lonlat(0.5, 0), heading: 270, speed: 2 }, true).say).toBe(
+      "Turn around, then continue for 350 feet",
+    );
+  });
+
+  test("counts a car going the wrong way along the way as off it", () => {
+    const r = route([0.5, 0], [3.5, 1.5]);
+    const g = guide(r, "Testville General Hospital");
+    follow(g, { at: lonlat(0.5, 0), heading: 90, speed: 10 }, true);
+    const back = [1.5, 1.4].map((x) => follow(g, { at: lonlat(x, 0), heading: 90, speed: 10 }, true));
+    expect(back.map((f) => f.lost)).toEqual([false, false]);
+    const wrong = [1.3, 1.2].map((x) => follow(g, { at: lonlat(x, 0), heading: 270, speed: 10 }, true));
+    expect(wrong.map((f) => f.lost)).toEqual([false, true]);
+  });
+
+  test("says distances in words", () => {
+    expect([30, 150, 1609.344, 2.34 * 1609.344].map((m) => spoken(m, true))).toEqual([
+      "100 feet",
+      "500 feet",
+      "1 mile",
+      "2.3 miles",
+    ]);
+    expect([44, 1000, 1234].map((m) => spoken(m, false))).toEqual(["40 meters", "1 kilometer", "1.2 kilometers"]);
   });
 });

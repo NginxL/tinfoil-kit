@@ -1,5 +1,5 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode, Ref } from "react";
 
 import type { Found, LonLat, Route, RouteMode } from "../../modules/kit-files";
@@ -17,15 +17,26 @@ type Options = {
 let mockOptions: Options = {};
 let mockParams: { for?: string } = {};
 type MockFix = { coords: { longitude: number; latitude: number } };
-let mockListener: ((at: MockFix) => void) | undefined;
+const mockListeners = new Set<(at: MockFix) => void>();
+type MockCamera = {
+  trackUserLocation?: string;
+  zoom?: number;
+  pitch?: number;
+  onTrackUserLocationChange?(e: { nativeEvent: { trackUserLocation: string | null } }): void;
+};
+let mockCamera: MockCamera = {};
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockFly = jest.fn();
 const mockFit = jest.fn();
+const mockSpeak = jest.fn(async (_words: string) => true);
+const mockStopSpeaking = jest.fn();
 const mockSearch = jest.fn<(file: string, words: string, near?: LonLat, limit?: number) => Promise<Found[]>>();
 const mockNearest = jest.fn<(file: string, kind: string, near: LonLat, limit?: number) => Promise<Found[]>>();
 const mockRoute =
-  jest.fn<(file: string, from: LonLat, to: LonLat, mode: RouteMode) => Promise<Route | { error: string }>>();
+  jest.fn<
+    (file: string, from: LonLat, to: LonLat, mode: RouteMode, heading?: number) => Promise<Route | { error: string }>
+  >();
 
 jest.mock("expo-network", () => ({
   ...jest.requireActual<object>("expo-network"),
@@ -44,6 +55,8 @@ jest.mock("../../modules/kit-files", () => ({
   roadsNearest: (...a: Parameters<typeof mockNearest>) => mockNearest(...a),
   roadsRoute: (...a: Parameters<typeof mockRoute>) => mockRoute(...a),
   roadsBuilding: () => 0.42,
+  speak: (words: string) => mockSpeak(words),
+  stopSpeaking: () => mockStopSpeaking(),
 }));
 // The map as a plain view, its sources as words, the camera as where it was sent
 jest.mock("@maplibre/maplibre-react-native", () => {
@@ -52,8 +65,9 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   return {
     Map: (p: { testID: string; children?: ReactNode }) =>
       createElement(Fragment, null, createElement(Text, { testID: p.testID }, "map"), p.children),
-    Camera: ({ ref }: { ref: Ref<unknown> }) => (
+    Camera: ({ ref, ...props }: MockCamera & { ref: Ref<unknown> }) => (
       useImperativeHandle(ref, () => ({ flyTo: mockFly, fitBounds: mockFit })),
+      (mockCamera = props),
       null
     ),
     NativeUserLocation: () => createElement(Text, null, "(you)"),
@@ -61,8 +75,8 @@ jest.mock("@maplibre/maplibre-react-native", () => {
     Layer: () => null,
     LocationManager: {
       requestPermissions: async () => true,
-      addListener: (f: (at: MockFix) => void) => void (mockListener = f),
-      removeListener: () => void (mockListener = undefined),
+      addListener: (f: (at: MockFix) => void) => void mockListeners.add(f),
+      removeListener: (f: (at: MockFix) => void) => void mockListeners.delete(f),
     },
   };
 });
@@ -111,11 +125,12 @@ const route: Route = {
   points: [at(0, 0), at(0, 2), at(1, 2)],
   steps: [
     step({ type: "depart", bearing: 0, name: "Madison Street", dist: 450 }),
-    step({ type: "turn", mod: "right", name: "Gallatin Street", dist: 200 }),
-    step({ type: "arrive", mod: "left" }),
+    step({ type: "turn", mod: "right", name: "Gallatin Street", dist: 200, at: 1 }),
+    step({ type: "arrive", mod: "left", at: 2 }),
   ],
 };
-const fix = (lonlat: LonLat) => act(() => mockListener!({ coords: { longitude: lonlat[0], latitude: lonlat[1] } }));
+const fix = (lonlat: LonLat) =>
+  act(() => [...mockListeners].forEach((l) => l({ coords: { longitude: lonlat[0], latitude: lonlat[1] } })));
 
 beforeEach(async () => {
   await act(async () => {
@@ -123,6 +138,7 @@ beforeEach(async () => {
     store.forgetMap();
     store.mapReady("us/alabama", "us-alabama-20261127.pmtiles");
     setTrip({ mode: "car" });
+    store.setQuiet(false);
   });
   mockParams = {};
 });
@@ -249,6 +265,7 @@ test("directions from where you are, by car, bike or on foot, with each turn; or
   expect(await screen.findByText("Head north on Madison Street")).toBeOnTheScreen();
   expect(mockRoute).toHaveBeenLastCalledWith(expect.any(String), at(0, 0), [hospital.lon, hospital.lat], "bike");
   expect(screen.getByText("(trip-from)")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull(); // following along starts where you are
 
   await user.press(screen.getByRole("button", { name: "Close" }));
   expect(getTrip()).toEqual({ mode: "bike" });
@@ -266,3 +283,69 @@ test("picking where directions start: where you are, or a place search finds", a
   await user.press(screen.getByText("Where you are"));
   expect(getTrip()).toEqual({ mode: "foot", to: hospital, going: true, from: undefined });
 });
+
+test("following along: the next turn and what's left, each said as it comes unless quiet, a new way off it, and End", async () => {
+  const user = userEvent.setup();
+  await act(() => store.roadsReady("us/alabama", "us-alabama-2026-11-28.bin", "2026-11-28"));
+  await act(() => setTrip({ mode: "car", to: hospital }));
+  mockRoute.mockClear().mockResolvedValue(route);
+  mockSpeak.mockClear();
+  await render(<MapScreen />);
+  await user.press(screen.getByText("Directions"));
+  await fix(at(0, 0));
+  await user.press(await screen.findByRole("button", { name: "Start" }));
+  expect(screen.getByTestId("guide-card")).toBeOnTheScreen();
+  expect(mockRoute).toHaveBeenCalledTimes(1); // the way already found
+  expect(mockCamera).toMatchObject({ trackUserLocation: "course", zoom: 16.5, pitch: 50 });
+  expect(screen.queryByTestId("map-search")).toBeNull();
+
+  await fix(at(0, 0));
+  expect(mockSpeak).toHaveBeenLastCalledWith(
+    "Head north on Madison Street, then in 0.3 miles, turn right onto Gallatin Street",
+  );
+  expect(screen.getByText("0.3 mi")).toBeOnTheScreen();
+  expect(screen.getByText("Turn right onto Gallatin Street")).toBeOnTheScreen();
+  expect(screen.getByText("1 min · 0.4 mi")).toBeOnTheScreen();
+  await fix(at(0, 1.8));
+  expect(mockSpeak).toHaveBeenLastCalledWith("Turn right onto Gallatin Street");
+  await fix(at(0.3, 2));
+  expect(mockSpeak).toHaveBeenLastCalledWith("In 400 feet, Huntsville Hospital will be on the left");
+  expect(screen.getByText("400 ft")).toBeOnTheScreen();
+  expect(screen.getByText("Arrive at your destination, on the left")).toBeOnTheScreen();
+
+  // The person moves the map, and has it follow them again
+  await act(() => mockCamera.onTrackUserLocationChange?.({ nativeEvent: { trackUserLocation: null } }));
+  expect(mockCamera.trackUserLocation).toBeUndefined();
+  await user.press(screen.getByRole("button", { name: "Follow where I am" }));
+  expect(mockCamera.trackUserLocation).toBe("course");
+
+  await user.press(screen.getByRole("button", { name: "Don't say each turn" }));
+  expect(store.get().quiet).toBe(true);
+  expect(mockStopSpeaking).toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Say each turn" })).toBeOnTheScreen();
+
+  // Off the way: a new one from where the person is, its words unsaid now it's quiet
+  mockSpeak.mockClear();
+  await fix(at(-0.5, 1));
+  await fix(at(-0.5, 1));
+  await waitFor(() =>
+    expect(mockRoute).toHaveBeenLastCalledWith(
+      expect.any(String),
+      at(-0.5, 1),
+      [hospital.lon, hospital.lat],
+      "car",
+      undefined,
+    ),
+  );
+  await fix(at(0, 1));
+  await fix(at(1, 2));
+  expect(await screen.findByText("You've arrived")).toBeOnTheScreen();
+  expect(screen.getAllByText("Huntsville Hospital").length).toBeGreaterThan(0);
+  expect(mockSpeak).not.toHaveBeenCalled();
+
+  await user.press(screen.getByRole("button", { name: "End" }));
+  expect(getTrip()).toEqual({ mode: "car", to: hospital });
+  expect(screen.getByRole("button", { name: "Directions" })).toBeOnTheScreen();
+  expect(mockCamera.trackUserLocation).toBeUndefined();
+  expect(mockFly).toHaveBeenLastCalledWith(expect.objectContaining({ pitch: 0, bearing: 0 }));
+}, 20_000);

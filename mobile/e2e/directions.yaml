@@ -1,7 +1,8 @@
 # Directions and search, from the place's road data, which comes with its map: the nearest hospital, found in search and
-# shown on the map, the way there from where you are by car and on foot, then from a start picked in search. The
-# stand-in internet serves the made-up town of the engine's test (src/kit/test-roads.ts) as Alabama's road data, and the
-# phone is set in the town, on its Main Street, before the app starts.
+# shown on the map, the way there from where you are by car and on foot, then from a start picked in search, and
+# following the way on foot, the phone moved along it, to arriving. The stand-in internet serves the made-up town of the
+# engine's test (src/kit/test-roads.ts) as Alabama's road data, and the phone is set in the town, on its Main Street,
+# before the app starts.
 appId: com.tinfoilkit.app
 ---
 - setLocation:
@@ -127,10 +128,64 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: directions-from
+# Following along from where you are, on foot: each turn on the card as it comes, the phone moved along the way faster
+# than anyone walks, to the hospital's side of Oak Street
+- tapOn:
+    id: "way-from"
+    label: "Following the way: each turn as it comes, to arriving"
+- extendedWaitUntil:
+    visible:
+      id: "from-here"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "from-here"
+- extendedWaitUntil:
+    visible:
+      id: "way-start"
+    timeout: 30000
+- tapOn:
+    id: "way-start"
+- extendedWaitUntil:
+    visible:
+      id: "guide-card"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*Turn left onto 2nd Avenue.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: directions-guide
+- travel:
+    points:
+      - 34.7,-86.598905
+      - 34.7,-86.59781
+      - 34.7009,-86.59781
+    speed: 10
+- extendedWaitUntil:
+    visible: ".*Turn right onto Oak Street.*"
+    timeout: 30000
+- travel:
+    points:
+      - 34.7009,-86.59781
+      - 34.7018,-86.59781
+      - 34.7018,-86.592335
+    speed: 25
+- extendedWaitUntil:
+    visible: ".*You've arrived.*"
+    timeout: 60000
+- takeScreenshot: directions-arrived
+- tapOn:
+    id: "guide-end"
+- extendedWaitUntil:
+    visible:
+      id: "trip-card"
+    timeout: 15000
 - tapOn:
     id: "trip-close"
     label: "Close: the map as it was"
 - assertNotVisible:
-    id: "way-card"
+    id: "trip-card"
 - assertVisible:
     id: "map-search"

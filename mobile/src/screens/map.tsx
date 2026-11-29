@@ -13,6 +13,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { Route, RouteMode } from "../../modules/kit-files";
+
 import { Button } from "@/components/button";
 import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
@@ -22,8 +24,25 @@ import { findPlaces, inside, place, type Place } from "@/kit/places";
 import { getTrip, sawHere, setTrip, useTrip } from "@/kit/roads";
 import { MAP, mapLine, timeLeft } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
-import { allowed, RoadsNote, RoadsPrep, TripCard, TripLayers, useTripCamera, useWay } from "@/screens/directions";
+import {
+  allowed,
+  GuideCard,
+  RoadsNote,
+  RoadsPrep,
+  TripCard,
+  TripLayers,
+  useGuide,
+  useTripCamera,
+  useWay,
+} from "@/screens/directions";
 import { column, radius, space, useColors } from "@/theme";
+
+// How the map follows the person along the way: tilted to see the road ahead, and closer in the slower they go
+const FOLLOW: Record<RouteMode, { zoom: number; pitch: number }> = {
+  car: { zoom: 16.5, pitch: 50 },
+  bike: { zoom: 17, pitch: 45 },
+  foot: { zoom: 17.5, pitch: 30 },
+};
 
 export function MapScreen() {
   const { map, mapDownload } = useKit();
@@ -229,6 +248,11 @@ function Shown({
   useEffect(() => unwait, []);
   const trip = useTrip();
   const way = useWay(p, trip);
+  const guided = useGuide(p, trip, way);
+  // Following the person along the way, until they move the map themselves
+  const start = guided && way?.status === "shown" ? way.route : undefined;
+  const [moved, setMoved] = useState<Route>(); // the way they moved the map away from
+  const follow = !!start && moved !== start;
   const [card, setCard] = useState(0); // the trip's card's height, which the camera keeps clear of
   useTripCamera(camera, trip, way, trip.to ? card : 0);
   // A trip in one place is over once the map is of another
@@ -267,44 +291,58 @@ function Shown({
           onDidFailLoadingMap={() => setDrawn({ file, ok: false })}
         >
           {p ? (
-            <Camera ref={camera} initialViewState={{ center: [p.home.lon, p.home.lat], zoom: 12 }} maxZoom={18} />
+            <Camera
+              ref={camera}
+              initialViewState={{ center: [p.home.lon, p.home.lat], zoom: 12 }}
+              maxZoom={18}
+              trackUserLocation={follow ? "course" : undefined}
+              zoom={follow ? FOLLOW[trip.mode].zoom : undefined}
+              pitch={follow ? FOLLOW[trip.mode].pitch : undefined}
+              onTrackUserLocationChange={(e) => follow && !e.nativeEvent.trackUserLocation && setMoved(start)}
+            />
           ) : null}
-          {(me && me !== "off") || (trip.going && !trip.from) ? <NativeUserLocation /> : null}
-          <TripLayers trip={trip} way={way} />
+          {(me && me !== "off") || (trip.going && !trip.from) ? (
+            <NativeUserLocation mode={guided ? "course" : "default"} />
+          ) : null}
+          <TripLayers trip={trip} way={way} route={guided?.route} />
         </MapView>
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
         <NoInternet style={styles.onMap} />
-        <View style={styles.bar} pointerEvents="box-none">
-          <Pressable
-            testID="map-place"
-            accessibilityRole="button"
-            accessibilityHint="Pick another place"
-            onPress={onChange}
-            style={[styles.chip, styles.float, { backgroundColor: c.cell }]}
-          >
-            <Text style={[styles.chipText, { color: c.ink }]} numberOfLines={1}>
-              {name}
-            </Text>
-            <Icon name="down" color={c.accent} size={14} />
-          </Pressable>
-          <Pressable
-            testID="map-search"
-            accessibilityRole="search"
-            accessibilityLabel={`Search ${name}`}
-            onPress={() => router.push("/map/search")}
-            style={[styles.search, styles.float, { backgroundColor: c.cell }]}
-          >
-            <Icon name="search" color={c.mute} size={16} />
-            <Text style={[styles.searchText, { color: c.mute }]} numberOfLines={1}>
-              Search
-            </Text>
-          </Pressable>
+        <View style={[styles.bar, guided && styles.right]} pointerEvents="box-none">
+          {guided ? null : (
+            <>
+              <Pressable
+                testID="map-place"
+                accessibilityRole="button"
+                accessibilityHint="Pick another place"
+                onPress={onChange}
+                style={[styles.chip, styles.float, { backgroundColor: c.cell }]}
+              >
+                <Text style={[styles.chipText, { color: c.ink }]} numberOfLines={1}>
+                  {name}
+                </Text>
+                <Icon name="down" color={c.accent} size={14} />
+              </Pressable>
+              <Pressable
+                testID="map-search"
+                accessibilityRole="search"
+                accessibilityLabel={`Search ${name}`}
+                onPress={() => router.push("/map/search")}
+                style={[styles.search, styles.float, { backgroundColor: c.cell }]}
+              >
+                <Icon name="search" color={c.mute} size={16} />
+                <Text style={[styles.searchText, { color: c.mute }]} numberOfLines={1}>
+                  Search
+                </Text>
+              </Pressable>
+            </>
+          )}
           <Pressable
             testID="map-locate"
             accessibilityRole="button"
-            accessibilityLabel="Show where I am"
-            onPress={locate}
+            accessibilityLabel={guided ? "Follow where I am" : "Show where I am"}
+            onPress={guided ? () => setMoved(undefined) : locate}
             hitSlop={space.s}
             style={[styles.round, styles.float, { backgroundColor: c.cell }]}
           >
@@ -350,7 +388,8 @@ function Shown({
         ) : null}
         {p ? <RoadsNote p={p} style={[styles.note, styles.float, { backgroundColor: c.cell }]} /> : null}
       </View>
-      {p ? <TripCard p={p} trip={trip} way={way} onLayout={setCard} /> : null}
+      {p && guided ? <GuideCard p={p} trip={trip} guided={guided} onLayout={setCard} /> : null}
+      {p && !guided ? <TripCard p={p} trip={trip} way={way} onLayout={setCard} /> : null}
     </View>
   );
 }
@@ -362,6 +401,7 @@ const styles = StyleSheet.create({
   day: { fontSize: 13, textAlign: "center" },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
   bar: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: space.s },
+  right: { justifyContent: "flex-end" },
   // Over the map, as the phone's own maps float their controls: rounded, with a soft shadow
   float: { borderCurve: "continuous", boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },

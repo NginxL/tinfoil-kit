@@ -16,6 +16,7 @@ import {
   stopRoads,
   type Found,
   type LonLat,
+  type Route,
   type RouteMode,
   type RouteStep,
 } from "../../modules/kit-files";
@@ -417,8 +418,9 @@ export function startRoads() {
 // ------------------------------------------------------------------------------------------------ the Map tab's trip
 
 // Where the Map tab's directions go, a place picked in search, and where from: where the person is, unless they pick
-// a start. going: they asked for the way there. Kept while the app is open.
-export type Trip = { to?: Found; from?: Found; going?: boolean; mode: RouteMode };
+// a start. going: they asked for the way there; guiding: they're on it, with each turn said as it comes; again: how
+// many times they asked for it again. Kept while the app is open.
+export type Trip = { to?: Found; from?: Found; going?: boolean; guiding?: boolean; again?: number; mode: RouteMode };
 
 let trip: Trip = { mode: "car" };
 const trips = new Set<() => void>();
@@ -526,10 +528,10 @@ const CATS: Record<string, string> = {
   "shop=doityourself": "Hardware store",
   "shop=hardware": "Hardware store",
   "man_made=water_well": "Water well",
-};
-const sentence = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
   "amenity=veterinary": "Vet",
   "amenity=community_centre": "Community center",
+};
+const sentence = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
 
 // What something found is: "Pharmacy", "Gas station", "Town"
 export function what(f: Found): string {
@@ -551,4 +553,197 @@ export function foundLine(f: Found, imperial: boolean): string {
   const street = f.street && `${f.house} ${f.street}`.trim();
   const where = f.kind === "address" ? [f.city, f.postcode].filter(Boolean).join(" ") : street || f.city;
   return [far, kind, where].filter(Boolean).join(" · ");
+}
+
+// ------------------------------------------------------------------------------------------------ following along
+
+// A fix from the phone's location: heading and speed as it measures them from its movement, when it can
+export type Fix = { at: LonLat; accuracy?: number | null; heading?: number | null; speed?: number | null };
+
+// How each way of going is followed. A turn is said `early` metres ahead, or `ahead` seconds at the person's speed if
+// that's further, and again as it comes. A fix further from the way than `off` is off it, and one within `there` of
+// its end has arrived. `speed`, in metres a second, is for when the phone can't tell.
+const GOING: Record<
+  RouteMode,
+  { early: number; now: number; off: number; there: number; speed: number; ahead: number }
+> = {
+  car: { early: 250, now: 40, off: 40, there: 30, speed: 13, ahead: 25 },
+  bike: { early: 120, now: 20, off: 30, there: 20, speed: 4.5, ahead: 30 },
+  foot: { early: 60, now: 12, off: 25, there: 15, speed: 1.4, ahead: 30 },
+};
+
+// What's been said of a step so far: how long the road to it is, then the turn ahead, then the turn itself
+const LONG = 1;
+const EARLY = 2;
+const NOW = 3;
+const MISSES = 2; // fixes in a row off the way before it's lost
+
+export type Guide = {
+  route: Route;
+  name: string; // where it goes, for the words on arriving
+  cum: number[]; // metres along the way to each of its points
+  along: number; // metres along the way the person last was
+  said: number[]; // for each step, the last of LONG, EARLY and NOW said
+  off: number; // fixes in a row off the way
+  first?: number; // metres from the way's start at the first fix
+  joined: boolean; // on the way at least once, not just on the way to it
+  there: boolean;
+};
+
+export type Followed = {
+  next: number; // the step coming up, by its place in the route's steps
+  toNext: number; // metres to it
+  left: number; // metres to the end
+  time: number; // seconds to the end, about
+  lost: boolean; // off the way: time for a new one from where the person is
+  there: boolean; // arrived
+  say?: string; // words to say now
+};
+
+const M_PER_DEG = 111195; // metres in a degree of latitude, as roads.c has it
+const kx = (lat: number) => M_PER_DEG * Math.cos((lat * Math.PI) / 180);
+const metres = (a: LonLat, b: LonLat) => Math.hypot((b[0] - a[0]) * kx((a[1] + b[1]) / 2), (b[1] - a[1]) * M_PER_DEG);
+// From one bearing to another: right is more than 0, left less, to 180 either way
+const turnOf = (from: number, to: number) => ((((to - from + 540) % 360) + 360) % 360) - 180;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+// The way to follow, to a place by its name
+export function guide(route: Route, name: string): Guide {
+  const cum = [0];
+  for (let i = 1; i < route.points.length; i++) cum.push(cum[i - 1] + metres(route.points[i - 1], route.points[i]));
+  return { route, name, cum, along: 0, said: route.steps.map(() => 0), off: 0, joined: false, there: false };
+}
+
+// The nearest point on the stretch of the way ahead to where the person is: how far off it they are, how far along it
+// it is, and which way the way goes there
+function match(g: Guide, at: LonLat, ahead: number) {
+  const pts = g.route.points;
+  const x = kx(at[1]);
+  let best = { off: Infinity, along: g.along, bearing: 0 };
+  for (let k = 0; k + 1 < pts.length; k++) {
+    if (g.cum[k + 1] < g.along - 50) continue;
+    if (g.cum[k] > g.along + ahead) break;
+    const ax = (pts[k][0] - at[0]) * x;
+    const ay = (pts[k][1] - at[1]) * M_PER_DEG;
+    const dx = (pts[k + 1][0] - pts[k][0]) * x;
+    const dy = (pts[k + 1][1] - pts[k][1]) * M_PER_DEG;
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len)) : 0;
+    const off = Math.hypot(ax + t * dx, ay + t * dy);
+    if (off < best.off)
+      best = { off, along: g.cum[k] + t * (g.cum[k + 1] - g.cum[k]), bearing: (Math.atan2(dx, dy) * 180) / Math.PI };
+  }
+  return best;
+}
+
+// A distance as a voice says it: "500 feet", "1 mile", "0.3 miles"
+export function spoken(m: number, imperial: boolean): string {
+  const [n, unit] = distance(m, imperial).split(" ");
+  const one = n === "1";
+  const words: Record<string, string> = {
+    ft: "feet",
+    mi: one ? "mile" : "miles",
+    m: one ? "meter" : "meters",
+    km: one ? "kilometer" : "kilometers",
+  };
+  return `${n} ${words[unit]}`;
+}
+
+// What to do at a step, as said ahead of it: "turn left onto Main Street", "you'll arrive at Grange Hall"
+function ahead(g: Guide, i: number): string {
+  const s = g.route.steps[i];
+  if (s.type !== "arrive") return lower(instruction(s));
+  const lr = side(s);
+  const place = g.name || "your destination";
+  return lr ? `${place} will be on the ${lr}` : `you'll arrive at ${place}`;
+}
+
+// The person's next fix along the way: where they are on it, what's next and how far, and what to say now. It notes
+// in the guide what's been said, so each thing is said once.
+export function follow(g: Guide, fix: Fix, imperial: boolean): Followed {
+  const { route } = g;
+  const G = GOING[route.mode];
+  const known = fix.speed != null && fix.speed >= 0;
+  const speed = known ? (fix.speed as number) : G.speed;
+  const early = Math.max(G.early, speed * G.ahead);
+  const soon = Math.max(G.now, speed * 5);
+  const m = match(g, fix.at, Math.max(500, speed * 30));
+  const heading = fix.heading != null && fix.heading >= 0 ? fix.heading : undefined;
+  // going the wrong way along it, by car or bike, fast enough for the phone's heading to be right
+  const wrong = route.mode !== "foot" && heading !== undefined && known && speed >= 3;
+  const on =
+    m.off <= G.off + Math.min(fix.accuracy ?? 0, 50) / 2 && !(wrong && Math.abs(turnOf(m.bearing, heading)) > 135);
+  const start = metres(fix.at, route.points[0]);
+  const first = g.first === undefined;
+  if (first) g.first = start;
+  if (on) {
+    g.joined = true;
+    g.along = m.along;
+  }
+  // Off it once on it; on the way to it until then, unless going away from where it starts
+  const away = g.joined ? !on : start > (g.first ?? start) + 2 * G.off;
+  g.off = away ? g.off + 1 : 0;
+
+  const steps = route.steps;
+  const at = (i: number) => g.cum[Math.min(steps[i].at, g.cum.length - 1)];
+  let next = steps.findIndex((_, i) => i > 0 && at(i) > g.along);
+  if (next < 0) next = steps.length - 1;
+  const toNext = Math.max(0, at(next) - g.along);
+  const total = g.cum[g.cum.length - 1];
+  const left = Math.max(0, total - g.along);
+  const time = route.dist > 0 ? (route.time * left) / route.dist : 0;
+  const result = { next, toNext, left, time, lost: g.off >= MISSES && !g.there, there: g.there };
+  if (g.there) return result;
+
+  const d = spoken(toNext, imperial);
+  // The turn as it comes, with the next one too if it comes right after
+  const now = (i: number) => {
+    g.said[i] = NOW;
+    if (i + 1 >= steps.length || steps[i].dist > Math.max(G.early / 2, speed * 10)) return cap(ahead(g, i));
+    g.said[i + 1] = Math.max(g.said[i + 1], EARLY);
+    return `${cap(ahead(g, i))}, then ${ahead(g, i + 1)}`;
+  };
+  let say: string | undefined;
+  if (left <= Math.max(G.there, speed * 3) || metres(fix.at, route.to) <= G.there) {
+    g.there = true;
+    const s = steps[steps.length - 1];
+    const lr = s.type === "arrive" ? side(s) : "";
+    say = lr
+      ? `${cap(g.name || "your destination")} is on the ${lr}`
+      : `You've arrived at ${g.name || "your destination"}`;
+    return { ...result, lost: false, there: true, say };
+  }
+  if (first) {
+    // Which way to set off, and what comes after: turning around first if the person is going the other way
+    const back =
+      next === 1 &&
+      heading !== undefined &&
+      known &&
+      speed >= 2 &&
+      steps[0].bearing !== undefined &&
+      Math.abs(turnOf(heading, steps[0].bearing)) > 120;
+    const depart = back ? (route.mode === "car" ? "Make a U-turn when you can" : "Turn around") : instruction(steps[0]);
+    if (next > 1) say = undefined;
+    else if (toNext <= soon) say = `${depart}, then ${lower(now(1))}`;
+    else if (toNext <= early * 1.5) {
+      g.said[1] = EARLY;
+      say = `${depart}, then in ${d}, ${ahead(g, 1)}`;
+    } else {
+      g.said[1] = LONG;
+      say = back ? `${depart}, then continue for ${d}` : `${depart} for ${d}`;
+    }
+    if (say) return { ...result, say };
+  }
+  if (!on || !g.joined) return result;
+  if (g.said[next] < NOW && toNext <= soon && steps[next].type !== "arrive") say = now(next);
+  else if (g.said[next] < EARLY && toNext <= early) {
+    g.said[next] = EARLY;
+    say = `In ${d}, ${ahead(g, next)}`;
+  } else if (g.said[next] < LONG && toNext > Math.max(1000, 4 * early)) {
+    g.said[next] = LONG;
+    const on = road(steps[next - 1]);
+    say = `Continue${on ? ` on ${on}` : ""} for ${d}`;
+  }
+  return { ...result, say };
 }
