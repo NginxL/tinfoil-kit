@@ -261,7 +261,8 @@ function Shown({
   const [moved, setMoved] = useState<Route>(); // the way they moved the map away from
   const follow = !!start && moved !== start;
   const [card, setCard] = useState(0); // the trip's card's height, which the camera keeps clear of
-  useTripCamera(camera, trip, way, trip.to ? card : 0);
+  const covered = trip.to ? card : 0;
+  useTripCamera(camera, trip, way, covered);
   // A trip in one place is over once the map is of another
   useEffect(() => () => setTrip({ mode: getTrip().mode }), [id]);
 
@@ -294,6 +295,8 @@ function Shown({
           style={styles.fill}
           mapStyle={style}
           logo={false}
+          // The map's credits, above the trip's card when there is one (measured from the safe area, as the card is)
+          attributionPosition={{ bottom: covered ? covered + space.l : space.s, right: space.s }}
           onDidFinishLoadingMap={() => setDrawn({ file, ok: true })}
           onDidFailLoadingMap={() => setDrawn({ file, ok: false })}
         >
