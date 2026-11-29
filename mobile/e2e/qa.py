@@ -174,9 +174,23 @@ def steady(seconds=20, most=120):
         time.sleep(2)
 
 
+def runner():
+    """The runner's processors and memory: the emulator has dropped off adb all through some runs and never in others,
+    on the same image and app"""
+    try:
+        cpu = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text(encoding="utf-8"))
+        mem = int(re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text(encoding="utf-8"))[1]) // 2**20
+    except (OSError, TypeError):
+        return "not known"
+    return f"{os.cpu_count()} processors, {cpu[1].strip() if cpu else 'model not named'}, {mem} GB"
+
+
 def why_dropped():
     """What Maestro, adbd and the emulator said around a drop, in the log, to find what sets it off"""
     sh("adb", "devices", "-l")
+    # How busy the runner is: its load, and over a second, its memory, swapping and the time its host took back (st)
+    sh("uptime")
+    sh("vmstat", "-w", "1", "2")
     logs = sorted(Path.home().glob(".maestro/tests/*/maestro.log"), key=lambda p: p.stat().st_mtime)
     if logs:
         lines = logs[-1].read_text(encoding="utf-8", errors="replace").splitlines()
@@ -275,6 +289,7 @@ def maestro(platform, app, out):
     Returns 1 when a part failed again."""
     if platform == "android":
         sh("adb", "version")
+        print(f"(this runner: {runner()})", flush=True)
     ready(platform, STEADY)
     cases = suite(platform, E2E, out / "all")
     if cases is None:
