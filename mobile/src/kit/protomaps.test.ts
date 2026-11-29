@@ -3,7 +3,8 @@
 // - MAP_SIZES: the phone map's real sizes for a few places, at the zooms that could be the phone's. The phone app
 //   workflow's "map sizes" run sets it.
 // - E2E_MAP=folder: a small piece of the world map around Alabama's home, with the kit page's fonts and icons, for
-//   e2e/internet.py to serve in the end-to-end test, so the simulators show a real map.
+//   e2e/internet.py to serve in the end-to-end test, so the simulators show a real map; and Alabama's road data for
+//   directions: the made-up town of test-roads.ts, which is in Huntsville.
 import { expect, test } from "@jest/globals";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import * as http from "node:http";
@@ -14,6 +15,7 @@ import { ASSETS, BUILD_BASE, BUILDS, latest, STYLE_FILES } from "./maps";
 import { place } from "./places";
 import { head, plan, type Area } from "./pmtiles";
 import { concat } from "./test-map";
+import { pbf, town } from "./test-roads";
 
 const PLACES = ["us/rhode-island", "us/new-jersey", "us/alabama", "us/new-york", "us/texas", "us/california", "italy"];
 const WORLDS = [5, 6, 7];
@@ -127,6 +129,7 @@ const zoom = (id: number) => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(`${dir}/${build}`, map);
     writeFileSync(`${dir}/builds.json`, JSON.stringify([{ key: build }]));
+    writeFileSync(`${dir}/roads.osm.pbf`, pbf(town()));
     const files = [...STYLE_FILES]; // hundreds of small ones, so several at a time
     const worker = async () => {
       for (let f = files.shift(); f; f = files.shift()) {

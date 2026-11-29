@@ -10,7 +10,7 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
@@ -18,10 +18,11 @@ import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/g
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
-import { findPlaces, place, type Place } from "@/kit/places";
-import { type Box } from "@/kit/pmtiles";
+import { findPlaces, inside, place, type Place } from "@/kit/places";
+import { getTrip, sawHere, setTrip, useTrip } from "@/kit/roads";
 import { MAP, mapLine, timeLeft } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
+import { allowed, RoadsNote, RoadsPrep, TripCard, TripLayers, useTripCamera, useWay } from "@/screens/directions";
 import { column, radius, space, useColors } from "@/theme";
 
 export function MapScreen() {
@@ -65,6 +66,7 @@ function Picker({
 }) {
   const c = useColors();
   const newest = useNewest();
+  const { roads, roadsDownload } = useKit();
   const [typed, setTyped] = useState("");
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>();
@@ -77,6 +79,12 @@ function Picker({
     onDone?.();
   };
   const day = mine && mapDay(mine.file);
+  // Directions for the place: on their way, or a way to get them for the map on the phone
+  const ways = roadsDownload
+    ? place(roadsDownload.place)
+    : mine && roads?.place !== mine.place
+      ? place(mine.place)
+      : undefined;
   return (
     <>
       <Stack.Screen
@@ -133,6 +141,7 @@ function Picker({
                 ) : null}
               </Prep>
             )}
+            {ways ? <RoadsPrep p={ways} d={roadsDownload} /> : null}
           </>
         }
         renderItem={({ item }) => (
@@ -195,16 +204,6 @@ function Downloading({ d }: { d: MapDownload }) {
   );
 }
 
-// Asked the first time the person wants to see where they are. On Android an approximate location is enough.
-async function allowed(): Promise<boolean> {
-  if (Platform.OS !== "android") return LocationManager.requestPermissions();
-  const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
-  const got = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
-  return Object.values(got).includes(PermissionsAndroid.RESULTS.GRANTED);
-}
-
-const inside = ([w, s, e, n]: Box, [lon, lat]: [number, number]) => lon >= w && lon <= e && lat >= s && lat <= n;
-
 function Shown({
   id,
   file,
@@ -228,6 +227,12 @@ function Shown({
   const waiting = useRef<(at: GeolocationPosition) => void>(undefined);
   const unwait = () => waiting.current && LocationManager.removeListener(waiting.current);
   useEffect(() => unwait, []);
+  const trip = useTrip();
+  const way = useWay(p, trip);
+  const [card, setCard] = useState(0); // the trip's card's height, which the camera keeps clear of
+  useTripCamera(camera, trip, way, trip.to ? card : 0);
+  // A trip in one place is over once the map is of another
+  useEffect(() => () => setTrip({ mode: getTrip().mode }), [id]);
 
   // Flies to the person's first fix; the dot then follows them on its own
   const locate = async () => {
@@ -237,6 +242,7 @@ function Shown({
     waiting.current = (at) => {
       unwait();
       const here: [number, number] = [at.coords.longitude, at.coords.latitude];
+      sawHere(here);
       const near = !!p && inside(p.bbox, here);
       camera.current?.flyTo({ center: here, zoom: near ? 15 : WORLD });
       setMe(near ? "here" : "outside");
@@ -263,7 +269,8 @@ function Shown({
           {p ? (
             <Camera ref={camera} initialViewState={{ center: [p.home.lon, p.home.lat], zoom: 12 }} maxZoom={18} />
           ) : null}
-          {me && me !== "off" ? <NativeUserLocation /> : null}
+          {(me && me !== "off") || (trip.going && !trip.from) ? <NativeUserLocation /> : null}
+          <TripLayers trip={trip} way={way} />
         </MapView>
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
@@ -276,8 +283,22 @@ function Shown({
             onPress={onChange}
             style={[styles.chip, styles.float, { backgroundColor: c.cell }]}
           >
-            <Text style={[styles.chipText, { color: c.ink }]}>{name}</Text>
+            <Text style={[styles.chipText, { color: c.ink }]} numberOfLines={1}>
+              {name}
+            </Text>
             <Icon name="down" color={c.accent} size={14} />
+          </Pressable>
+          <Pressable
+            testID="map-search"
+            accessibilityRole="search"
+            accessibilityLabel={`Search ${name}`}
+            onPress={() => router.push("/map/search")}
+            style={[styles.search, styles.float, { backgroundColor: c.cell }]}
+          >
+            <Icon name="search" color={c.mute} size={16} />
+            <Text style={[styles.searchText, { color: c.mute }]} numberOfLines={1}>
+              Search
+            </Text>
           </Pressable>
           <Pressable
             testID="map-locate"
@@ -327,7 +348,9 @@ function Shown({
             </Text>
           </Pressable>
         ) : null}
+        {p ? <RoadsNote p={p} style={[styles.note, styles.float, { backgroundColor: c.cell }]} /> : null}
       </View>
+      {p ? <TripCard p={p} trip={trip} way={way} onLayout={setCard} /> : null}
     </View>
   );
 }
@@ -338,19 +361,31 @@ const styles = StyleSheet.create({
   stop: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl },
   day: { fontSize: 13, textAlign: "center" },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
-  bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
+  bar: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: space.s },
   // Over the map, as the phone's own maps float their controls: rounded, with a soft shadow
   float: { borderCurve: "continuous", boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   chip: {
     flexDirection: "row",
     alignItems: "center",
+    flexShrink: 1,
     gap: space.xs,
     minHeight: 44,
     paddingHorizontal: space.l,
     borderRadius: 22,
   },
-  chipText: { fontSize: 15, fontWeight: "600" },
+  chipText: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
+  search: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s,
+    minWidth: 96,
+    minHeight: 44,
+    paddingHorizontal: space.l,
+    borderRadius: 22,
+  },
+  searchText: { fontSize: 15, flexShrink: 1 },
   note: { paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.group },
   onMap: { alignSelf: "stretch", marginHorizontal: 0, marginBottom: 0, boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
 });

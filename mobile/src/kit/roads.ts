@@ -1,0 +1,552 @@
+// Directions and address search on the phone, for the place its map is of. The place's road data comes from Geofabrik
+// (the file the kit's GraphHopper reads) while the app is open, a few parts at a time, after the map, and carries on
+// where it left off when the app is next open. Once it's whole and matches Geofabrik's MD5, the phone prepares it into
+// roads.bin (roads.c: minutes for a big place), which answers from then on, and deletes it: roads.bin is about its size.
+import { Directory, File, Paths } from "expo-file-system";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+import { addNetworkStateListener } from "expo-network";
+import { useSyncExternalStore } from "react";
+import { AppState, Platform } from "react-native";
+
+import {
+  closeRoads,
+  download,
+  excludeFromBackup,
+  roadsBuild,
+  stopRoads,
+  type Found,
+  type LonLat,
+  type RouteMode,
+  type RouteStep,
+} from "../../modules/kit-files";
+
+import { size } from "@/kit/format";
+import { place } from "@/kit/places";
+import { FAILED, faked, spaceLeft } from "@/kit/qa";
+import { store as kitStore, type Store } from "@/kit/store";
+
+export const GEOFABRIK = process.env.EXPO_PUBLIC_GEOFABRIK || "https://download.geofabrik.de";
+
+export const NOT_ON_WIFI = "ERR_NOT_ON_WIFI"; // only mobile data is there, and it isn't allowed
+export const OFFLINE = "ERR_OFFLINE"; // no connection, or it dropped
+
+// What this needs from the phone, so the tests can stand in for it
+export type RoadsPhone = {
+  dir: string; // the folder road data goes in, as a path
+  // A file on the internet, once redirects are followed (Geofabrik's -latest goes on to the day's file): where it
+  // ended up, its status, size and when it last changed
+  head(url: string): Promise<{ url: string; status: number; size: number; modified: string }>;
+  text(url: string): Promise<string>; // a small file on the internet
+  // `length` bytes of a file on the internet from `offset`, at `at` into a file on the phone (it fails if it's gone)
+  download(o: {
+    url: string;
+    path: string;
+    cellular: boolean;
+    offset: number;
+    length: number;
+    at: number;
+  }): Promise<number>;
+  list(): string[]; // what's in the folder, by name
+  size(path: string): number; // -1 when there's no such file
+  read(path: string): string | null;
+  save(path: string, text: string): void; // a file of this text, made if it isn't there
+  move(from: string, to: string): void;
+  remove(path: string): void; // a file, or a folder and all in it
+  folder(path: string): void; // made, if it isn't there
+  md5(path: string): Promise<string>;
+  build(pbf: string, dir: string): Promise<void>; // roads.bin into dir, by roads.c
+  stopBuild(): void;
+  close(): Promise<void>; // lets go of roads.bin, so that deleting it frees its room
+  free(): number;
+  awake(on: boolean): void; // keeps the screen on while it downloads
+};
+
+// The download under way, saved beside it so it carries on when the app is next open
+type Next = {
+  place: string;
+  url: string; // the day's file
+  day: string; // as 2026-11-28
+  total: number;
+  partial: string; // its name on the phone
+  done: number[]; // parts on the phone
+  checked?: boolean; // whole, and as Geofabrik says it is: to be prepared
+};
+
+const PART = 8 << 20;
+const AT_ONCE = 2; // Geofabrik asks downloads to keep to a few connections
+const TRIES = 3; // a part that fails this many times running stops the download
+const SPARE = 5e8; // room it leaves free on the phone
+const EVERY = 1000; // ms between saves of how far it got
+const GONE = /^ERR_HTTP_(404|410|416)$/;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const coded = (code: string) => Object.assign(new Error(code), { code });
+
+export function createRoads(
+  store: Store,
+  phone: RoadsPhone,
+  // tests' parts and waits: smaller, and none
+  { part = PART, wait = sleep }: { part?: number; wait?: typeof sleep } = {},
+) {
+  const nextFile = `${phone.dir}/next.json`;
+  const path = (name: string) => `${phone.dir}/${name}`;
+  let busy: string | undefined; // the place being downloaded or prepared
+  let run = 0; // goes up when what's going must stop
+  let active = true; // the app is on screen
+  const current = () => store.get().roadsDownload;
+  // The place's map comes first, even one whose download stopped: it's tried again, or stopped with its directions
+  const mapFirst = () => !!current() && store.get().mapDownload?.place === current()?.place;
+  let seen = { d: current(), cellular: store.get().cellular, map: mapFirst() };
+
+  function saved(): Next | undefined {
+    try {
+      return JSON.parse(phone.read(nextFile) ?? "null") ?? undefined;
+    } catch {
+      return undefined; // unreadable: start over
+    }
+  }
+
+  function forget() {
+    const next = saved();
+    if (next?.partial) phone.remove(path(next.partial));
+    phone.remove(nextFile);
+    phone.remove(path("build"));
+  }
+
+  // How far this place's download got, if it's the one under way
+  function load(id: string): Next | undefined {
+    const next = saved();
+    if (next?.place === id && phone.size(path(next.partial)) >= 0) return next;
+    forget();
+    return undefined;
+  }
+
+  // The day's file, by way of -latest, which can send it on to one that isn't up yet: then the newest of the week
+  // before, as the kit does
+  async function locate(pbf: string) {
+    const latest = `${GEOFABRIK}/${pbf}`;
+    let h = await phone.head(latest);
+    for (let days = 1; h.status === 404 && latest.endsWith("-latest.osm.pbf") && days < 8; days++) {
+      const yymmdd = new Date(Date.now() - days * 864e5).toISOString().slice(2, 10).replace(/-/g, "");
+      h = await phone.head(latest.replace(/-latest\.osm\.pbf$/, `-${yymmdd}.osm.pbf`));
+    }
+    if (h.status !== 200) throw coded(`ERR_HTTP_${h.status}`);
+    if (!(h.size > 0)) throw new Error("Geofabrik didn't say how big the road data is");
+    const dated = /-(\d\d)(\d\d)(\d\d)\.osm\.pbf$/.exec(h.url);
+    const modified = new Date(h.modified);
+    const day = dated
+      ? `20${dated[1]}-${dated[2]}-${dated[3]}`
+      : (isNaN(+modified) ? new Date() : modified).toISOString().slice(0, 10);
+    return { url: h.url, size: h.size, day };
+  }
+
+  async function plan(id: string): Promise<Next> {
+    const p = place(id);
+    if (!p) throw new Error("This version of the app doesn't know that place");
+    const got = await locate(p.pbf);
+    // the download and roads.bin, about its size, are both on the phone for a while
+    if (phone.free() < 2 * got.size + SPARE) throw new Error(`Not enough free space for its ${size(2 * got.size)}`);
+    const next: Next = {
+      place: id,
+      url: got.url,
+      day: got.day,
+      total: got.size,
+      partial: `next-${Date.now().toString(36)}.osm.pbf`,
+      done: [],
+    };
+    phone.save(path(next.partial), "");
+    phone.save(nextFile, JSON.stringify(next));
+    return next;
+  }
+
+  // Each job, a few at a time, each tried again a little later unless that can't help. The first that still fails
+  // stops the rest, and is thrown once they have.
+  async function each<T>(jobs: T[], live: () => boolean, job: (j: T) => Promise<void>) {
+    let failure: unknown;
+    const worker = async () => {
+      for (let j = jobs.shift(); j !== undefined; j = jobs.shift())
+        for (let tries = 1; ; tries++) {
+          if (failure !== undefined || !live()) return;
+          try {
+            await job(j);
+            break;
+          } catch (e) {
+            if (failure !== undefined || !live()) return;
+            const c = code(e);
+            if (tries >= TRIES || !active || c === NOT_ON_WIFI || GONE.test(c)) return void (failure = e);
+            await wait(1000 * 2 ** tries);
+          }
+        }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, worker));
+    if (failure !== undefined) throw failure;
+  }
+
+  async function parts(next: Next, live: () => boolean) {
+    const length = (i: number) => Math.min(part, next.total - i * part);
+    const done = new Set(next.done);
+    let received = next.done.reduce((n, i) => n + length(i), 0);
+    let at = Date.now();
+    const todo = Array.from({ length: Math.ceil(next.total / part) }, (_, i) => i).filter((i) => !done.has(i));
+    try {
+      await each(todo, live, async (i) => {
+        const o = { url: next.url, path: path(next.partial), offset: i * part, length: length(i), at: i * part };
+        const n = await phone.download({ ...o, cellular: store.get().cellular });
+        if (n !== length(i)) throw new Error("Part of the road data came through short");
+        if (!live()) return;
+        next.done.push(i);
+        received += n;
+        if (Date.now() - at >= EVERY) {
+          at = Date.now();
+          phone.save(nextFile, JSON.stringify(next));
+          store.updateRoads({ received });
+        }
+      });
+    } finally {
+      if (current()?.place === next.place) phone.save(nextFile, JSON.stringify(next));
+      if (live()) store.updateRoads({ received });
+    }
+  }
+
+  // Whole, and the same as Geofabrik's, by the MD5 it publishes beside each file
+  async function check(next: Next) {
+    if (phone.size(path(next.partial)) !== next.total) throw new Error("The road data came through cut short");
+    let want = "";
+    try {
+      want = (await phone.text(`${next.url}.md5`)).trim().split(/\s+/)[0].toLowerCase();
+    } catch (e) {
+      if (!GONE.test(code(e))) throw e; // none published: roads.c's own checks are left
+    }
+    if (/^[0-9a-f]{32}$/.test(want) && (await phone.md5(path(next.partial))).toLowerCase() !== want)
+      throw coded("ERR_DAMAGED");
+    next.checked = true;
+    phone.save(nextFile, JSON.stringify(next));
+  }
+
+  async function finish(next: Next) {
+    const old = store.get().roads?.file;
+    const file = `${next.place.replace(/[^a-z0-9]+/gi, "-")}-${next.day}.bin`;
+    phone.move(path("build/roads.bin"), path(file));
+    forget();
+    busy = undefined; // so the store's change isn't taken for a stop
+    store.roadsReady(next.place, file, next.day);
+    if (old && old !== file) {
+      await phone.close(); // only now the new one is in place
+      phone.remove(path(old));
+    }
+  }
+
+  function failed(error: string) {
+    store.updateRoads({ status: "failed", waiting: undefined, error });
+  }
+
+  async function go() {
+    const d = current();
+    if (busy || !d || d.status === "failed") return;
+    if (mapFirst()) return void (d.waiting !== "map" && store.updateRoads({ waiting: "map" }));
+    busy = d.place;
+    const me = ++run;
+    const live = () => run === me && current()?.place === d.place;
+    phone.awake(true);
+    try {
+      let next = load(d.place);
+      if (!next) {
+        store.updateRoads({ status: "downloading", waiting: undefined, error: undefined, received: 0, total: 0 });
+        next = await plan(d.place);
+      }
+      if (!next.checked) {
+        if (!live()) return;
+        store.updateRoads({ status: "downloading", waiting: undefined, error: undefined, total: next.total });
+        await parts(next, live);
+        if (!live()) return;
+        store.updateRoads({ status: "checking" });
+        await check(next);
+      }
+      if (!live()) return;
+      store.updateRoads({ status: "preparing", waiting: undefined, error: undefined });
+      phone.remove(path("build"));
+      phone.folder(path("build"));
+      await phone.build(path(next.partial), path("build"));
+      if (live()) await finish(next);
+    } catch (e) {
+      if (live()) {
+        const c = code(e);
+        if (c === NOT_ON_WIFI) store.updateRoads({ waiting: "wifi" });
+        else if (c === OFFLINE || (!active && current()?.status === "downloading"))
+          store.updateRoads({ waiting: "internet" });
+        else if (c === "ERR_DAMAGED" || c === "ERR_UNREADABLE") {
+          forget(); // downloaded again from the start next time
+          failed(c === "ERR_DAMAGED" ? "The road data came through damaged" : "This version can't read that road data");
+        } else if (c === "ERR_ROOM") failed("Not enough free space to prepare it");
+        else if (c === "ERR_MEMORY") failed("This phone hasn't the memory to prepare a place this big");
+        else if (GONE.test(c)) failed("Geofabrik has no road data for this place right now");
+        else failed(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      busy = undefined;
+      phone.awake(false);
+      const now = current();
+      if (!now)
+        forget(); // stopped
+      else if (run !== me && now.status !== "failed" && !now.waiting) void go(); // another place, or mobile data switched
+    }
+  }
+
+  function changed() {
+    const d = current();
+    const { cellular } = store.get();
+    const map = mapFirst();
+    const was = seen;
+    seen = { d, cellular, map };
+    if (d === was.d && cellular === was.cellular && map === was.map) return;
+    if (busy) {
+      if (!d || d.place !== busy) {
+        // stopped, or another place: what's downloading finishes its part, and what's being prepared stops
+        run++;
+        phone.stopBuild();
+      } else if (cellular !== was.cellular && d.status === "downloading") run++; // then goes on, as the phone now may
+    } else if (!d) {
+      if (was.d) forget();
+    } else if (d.status === "queued" || (d.waiting === "map" && !map) || (d.waiting && cellular !== was.cellular))
+      void go();
+  }
+
+  const resume = () => {
+    if (active && !busy && current()?.waiting && current()?.waiting !== "map") void go();
+  };
+
+  return {
+    // Clears away what an earlier run left half done, then carries on with the download under way
+    start() {
+      const keep = [store.get().roads?.file, "next.json", current() && saved()?.partial];
+      for (const name of phone.list()) if (!keep.includes(name)) phone.remove(path(name));
+      if (!current()) forget();
+      seen = { d: current(), cellular: store.get().cellular, map: mapFirst() };
+      store.subscribe(changed);
+      void go();
+    },
+    // The app came on screen, or left it
+    shown(on: boolean) {
+      active = on;
+      resume();
+    },
+    // The phone joined or left a network
+    network: resume,
+  };
+}
+
+function code(e: unknown): string {
+  return typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
+}
+
+// The folder road data goes in, as a path
+export function roadsPath(): string {
+  const dir = new Directory(Paths.document, "roads");
+  return decodeURI(dir.uri.replace(/^file:\/\//, "")).replace(/\/$/, "");
+}
+
+// roads.bin for the place on the phone, as a path, once there is one
+export function roadsFile(): string | undefined {
+  const roads = kitStore.get().roads;
+  return roads && `${roadsPath()}/${roads.file}`;
+}
+
+function phone(): RoadsPhone {
+  const dir = roadsPath();
+  const file = (path: string) => new File(`file://${path}`);
+  const folder = (path: string) => new Directory(`file://${path}`);
+  return {
+    dir,
+    async head(url) {
+      try {
+        const res = await fetch(url, { method: "HEAD" });
+        const size = Number(res.headers.get("content-length") ?? 0);
+        return { url: res.url || url, status: res.status, size, modified: res.headers.get("last-modified") ?? "" };
+      } catch {
+        throw coded(OFFLINE);
+      }
+    },
+    async text(url) {
+      let res: Response;
+      try {
+        res = await fetch(url);
+      } catch {
+        throw coded(OFFLINE);
+      }
+      if (!res.ok) throw coded(`ERR_HTTP_${res.status}`);
+      return res.text();
+    },
+    download: (o) => (faked().failing ? Promise.reject(new Error(FAILED)) : download(o)),
+    list: () =>
+      folder(dir)
+        .list()
+        .map((f) => f.name),
+    size: (path) => (file(path).exists ? file(path).size : -1),
+    read: (path) => (file(path).exists ? file(path).textSync() : null),
+    save: (path, text) => file(path).writeSync(text),
+    move: (from, to) => file(from).moveSync(file(to), { overwrite: true }),
+    remove(path) {
+      if (file(path).exists) file(path).delete();
+      else if (folder(path).exists) folder(path).delete();
+    },
+    folder: (path) => folder(path).create({ intermediates: true, idempotent: true }),
+    md5: (path) => file(path).digest("MD5"),
+    build: roadsBuild,
+    stopBuild: stopRoads,
+    close: closeRoads,
+    free: spaceLeft,
+    awake: (on) => void (on ? activateKeepAwakeAsync("roads") : deactivateKeepAwake("roads")).catch(() => {}),
+  };
+}
+
+let started = false;
+
+// Called once the store has loaded
+export function startRoads() {
+  if (started || Platform.OS === "web") return;
+  started = true;
+  const p = phone();
+  new Directory(`file://${p.dir}`).create({ intermediates: true, idempotent: true });
+  excludeFromBackup(p.dir);
+  const roads = createRoads(kitStore, p);
+  roads.start();
+  AppState.addEventListener("change", (s) => roads.shown(s === "active"));
+  addNetworkStateListener(() => roads.network());
+}
+
+// ------------------------------------------------------------------------------------------------ the Map tab's trip
+
+// Where the Map tab's directions go, a place picked in search, and where from: where the person is, unless they pick
+// a start. going: they asked for the way there. Kept while the app is open.
+export type Trip = { to?: Found; from?: Found; going?: boolean; mode: RouteMode };
+
+let trip: Trip = { mode: "car" };
+const trips = new Set<() => void>();
+
+export const getTrip = () => trip;
+
+export function setTrip(next: Trip) {
+  trip = next;
+  trips.forEach((l) => l());
+}
+
+export function useTrip(): Trip {
+  return useSyncExternalStore((l) => {
+    trips.add(l);
+    return () => void trips.delete(l);
+  }, getTrip);
+}
+
+// Where the map last found the person, which search finds things near
+let lastHere: LonLat | undefined;
+export const sawHere = (at: LonLat) => void (lastHere = at);
+export const here = () => lastHere;
+
+// ------------------------------------------------------------------------------------------------ words
+
+// A distance as a road sign gives it: miles, or feet under a tenth of a mile; kilometres, or metres under one
+export function distance(m: number, imperial: boolean): string {
+  if (imperial) {
+    const miles = m / 1609.344;
+    if (miles >= 0.1) return `${miles < 10 ? Math.round(miles * 10) / 10 : Math.round(miles)} mi`;
+    const feet = m * 3.28084;
+    return `${feet < 100 ? Math.max(10, Math.round(feet / 10) * 10) : Math.round(feet / 50) * 50} ft`;
+  }
+  if (m >= 1000) return `${m < 10000 ? Math.round(m / 100) / 10 : Math.round(m / 1000)} km`;
+  return `${m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m`;
+}
+
+// How long a route takes: 5 min, 1 hr 20 min
+export function minutes(seconds: number): string {
+  const m = Math.max(1, Math.round(seconds / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const BIG_ROADS = ["motorway", "motorway_link", "trunk", "trunk_link"];
+
+// The road a step goes onto, as its signs name it: a motorway by its number, other roads by their name
+function road(s: RouteStep): string {
+  const big = BIG_ROADS.includes(s.cls);
+  return (big ? s.ref || s.name : s.name || s.ref) || "";
+}
+
+const onto = (s: RouteStep) => (road(s) ? ` onto ${road(s)}` : "");
+const side = (s: RouteStep) => (s.mod.endsWith("left") ? "left" : s.mod.endsWith("right") ? "right" : "");
+const toward = (s: RouteStep) => (s.dest || s.destRef ? ` toward ${s.dest || s.destRef}` : onto(s));
+
+function ordinal(n: number): string {
+  const ends = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${ends}`;
+}
+
+// What to do at a step, as a sentence: "Turn left onto Main Street"
+export function instruction(s: RouteStep): string {
+  const lr = side(s);
+  switch (s.type) {
+    case "depart":
+      return `Head ${COMPASS[Math.round(((s.bearing ?? 0) % 360) / 45) % 8]}${road(s) ? ` on ${road(s)}` : ""}`;
+    case "arrive":
+      return lr ? `Arrive at your destination, on the ${lr}` : "Arrive at your destination";
+    case "roundabout":
+      return `At the roundabout, take the ${ordinal(Number(s.exit) || 1)} exit${onto(s)}`;
+    case "ramp":
+      return `Take the ramp${lr ? ` on the ${lr}` : ""}${toward(s)}`;
+    case "exit":
+      return `Take exit${s.exit ? ` ${s.exit}` : ""}${lr ? ` on the ${lr}` : ""}${toward(s)}`;
+    case "merge":
+      return `Merge${onto(s)}`;
+    case "fork":
+      return `Keep ${lr || "straight"}${toward(s)}`;
+    case "continue":
+      return `Continue${onto(s)}`;
+    default:
+      switch (s.mod) {
+        case "uturn":
+          return `Make a U-turn${onto(s)}`;
+        case "slight left":
+        case "slight right":
+          return `Bear ${lr}${onto(s)}`;
+        case "sharp left":
+        case "sharp right":
+          return `Make a sharp ${lr}${onto(s)}`;
+        default:
+          return lr ? `Turn ${lr}${onto(s)}` : `Continue${onto(s)}`;
+      }
+  }
+}
+
+const PLACE_KINDS: Record<string, string> = { neighbourhood: "Neighborhood" };
+const CATS: Record<string, string> = {
+  "amenity=fuel": "Gas station",
+  "amenity=doctors": "Doctor",
+  "healthcare=urgent_care": "Urgent care",
+  "shop=chemist": "Drugstore",
+  "shop=convenience": "Convenience store",
+  "shop=doityourself": "Hardware store",
+  "shop=hardware": "Hardware store",
+  "man_made=water_well": "Water well",
+};
+const sentence = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, " ");
+
+// What something found is: "Pharmacy", "Gas station", "Town"
+export function what(f: Found): string {
+  if (f.kind === "place") return PLACE_KINDS[f.place] ?? sentence(f.place);
+  if (f.kind === "poi") return CATS[f.cat] ?? sentence(f.cat.slice(f.cat.indexOf("=") + 1));
+  return f.kind === "street" ? "Street" : "Address";
+}
+
+// Its name: "Testville General Hospital", "101 Main Street", or what it is when it has none
+export function foundName(f: Found): string {
+  if (f.kind === "address") return `${f.house} ${f.street}`.trim();
+  return f.name || what(f);
+}
+
+// And the line under it: how far, what it is, and where
+export function foundLine(f: Found, imperial: boolean): string {
+  const far = f.dist === null ? "" : distance(f.dist, imperial);
+  const kind = f.kind === "place" || (f.kind === "poi" && f.name) ? what(f) : "";
+  const street = f.street && `${f.house} ${f.street}`.trim();
+  const where = f.kind === "address" ? [f.city, f.postcode].filter(Boolean).join(" ") : street || f.city;
+  return [far, kind, where].filter(Boolean).join(" · ");
+}

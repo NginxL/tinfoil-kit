@@ -1,38 +1,21 @@
 /// <reference types="node" />
-// Directions and address search, from roads.c built for this computer, on a made-up town (test-roads.ts)
+// Directions and address search: roads.c built for this computer, on a made-up town (test-roads.ts), and the app's
+// side of it, which downloads a place's road data, has roads.c prepare it and puts its answers into words (roads.ts)
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Found, Route } from "../../modules/kit-files";
+import { createRoads, distance, foundLine, foundName, GEOFABRIK, instruction, minutes, type RoadsPhone } from "./roads";
+import { createStore, type State } from "./store";
 import { at, pbf, town } from "./test-roads";
 
 const C = join(__dirname, "../../modules/kit-files/ios/roads.c");
 let work = "";
 let bin = "";
-
-type Step = { type: string; mod: string; name: string; ref: string; exit: string | number; dist: number; at: number };
-type Route = {
-  mode: string;
-  dist: number;
-  time: number;
-  from: number[];
-  to: number[];
-  points: number[][];
-  steps: Step[];
-};
-type Found = {
-  kind: string;
-  name: string;
-  cat: string;
-  house: string;
-  street: string;
-  city: string;
-  lat: number;
-  lon: number;
-  dist: number | null;
-};
 
 // roads.c as the phone builds it, warnings as errors, and with the sanitizers, so that a read past an end fails here
 beforeAll(() => {
@@ -266,5 +249,273 @@ describe("search", () => {
     expect(nearest("drinking_water")[0]).toMatchObject({ cat: "amenity=drinking_water" });
     expect(nearest("gas").map((f) => f.name)).toEqual(["Corner Gas"]);
     expect(nearest("volcano")).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ on the phone
+
+const LATEST = `${GEOFABRIK}/north-america/us/alabama/alabama-latest.osm.pbf`; // the town is in Huntsville
+const DAY = `${GEOFABRIK}/north-america/us/alabama/alabama-261128.osm.pbf`;
+const PART = 100;
+const OPTIONS = { part: PART, wait: async () => {} };
+const coded = (code: string) => Object.assign(new Error(code), { code });
+const md5 = (b: Uint8Array) => createHash("md5").update(b).digest("hex");
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+async function until(done: () => boolean) {
+  for (let i = 0; i < 1000 && !done(); i++) await settle();
+  expect(done()).toBe(true);
+}
+
+// The phone, with Geofabrik as tests want it: the town's extract, by way of -latest, with its MD5; and roads.c itself
+// to prepare what came
+function fakePhone() {
+  const extract = pbf(town());
+  const files = new Map<string, Uint8Array>();
+  const t = {
+    extract,
+    files,
+    sources: new Map([[DAY, extract]]),
+    redirects: new Map([[LATEST, DAY]]),
+    wifi: true,
+    online: true,
+    free: 1e12,
+    awake: false,
+    damage: (_offset: number) => false, // parts that land as zeros
+    allow: Infinity, // parts that go through before the rest wait
+    count: 0,
+    held: [] as (() => void)[],
+    requests: [] as { url: string; offset: number; cellular: boolean }[],
+    got: [] as number[], // the offsets of parts that went through
+    builds: 0,
+    refuse: "", // what roads.c says instead of preparing it
+    release() {
+      t.allow = Infinity;
+      for (const go of t.held.splice(0)) go();
+    },
+  };
+  const phone: RoadsPhone = {
+    dir: "/roads",
+    async head(url) {
+      if (!t.online) throw coded("ERR_OFFLINE");
+      const to = t.redirects.get(url) ?? url;
+      const src = t.sources.get(to);
+      return { url: to, status: src ? 200 : 404, size: src?.length ?? 0, modified: "Sat, 28 Nov 2026 21:20:00 GMT" };
+    },
+    async text(url) {
+      if (!t.online) throw coded("ERR_OFFLINE");
+      const src = url.endsWith(".md5") && t.sources.get(url.slice(0, -4));
+      if (!src) throw coded("ERR_HTTP_404");
+      return `${md5(src)}  ${url.slice(url.lastIndexOf("/") + 1, -4)}\n`;
+    },
+    async download({ url, path, cellular, offset, length, at: to }) {
+      t.requests.push({ url, offset, cellular });
+      if (!t.online) throw coded("ERR_OFFLINE");
+      if (!t.wifi && !cellular) throw coded("ERR_NOT_ON_WIFI");
+      if (t.count++ >= t.allow) await new Promise<void>((go) => t.held.push(go));
+      const src = t.sources.get(url);
+      if (!src) throw coded("ERR_HTTP_404");
+      const bytes = t.damage(offset) ? new Uint8Array(length) : src.slice(offset, offset + length);
+      const was = files.get(path);
+      if (!was) throw coded("ERR_GONE");
+      const out = new Uint8Array(Math.max(was.length, to + bytes.length));
+      out.set(was);
+      out.set(bytes, to);
+      files.set(path, out);
+      t.got.push(offset);
+      return bytes.length;
+    },
+    list: () => [...new Set([...files.keys()].map((p) => p.slice("/roads/".length).split("/")[0]))],
+    size: (path) => files.get(path)?.length ?? -1,
+    read: (path) => (files.has(path) ? new TextDecoder().decode(files.get(path)) : null),
+    save: (path, text) => void files.set(path, new TextEncoder().encode(text)),
+    move(from, to) {
+      const f = files.get(from);
+      if (!f) throw new Error(`No ${from}`);
+      files.set(to, f);
+      files.delete(from);
+    },
+    remove(path) {
+      for (const p of [...files.keys()]) if (p === path || p.startsWith(`${path}/`)) files.delete(p);
+    },
+    folder: () => {},
+    md5: async (path) => md5(files.get(path) ?? new Uint8Array(0)),
+    async build(extract, dir) {
+      if (t.refuse) throw coded(t.refuse);
+      const name = `phone-${++t.builds}`;
+      const failed = build(name, files.get(extract) ?? new Uint8Array(0));
+      if (failed) throw coded(`ERR_${failed.toUpperCase()}`);
+      files.set(`${dir}/roads.bin`, readFileSync(join(work, name, "roads.bin")));
+    },
+    stopBuild: () => {},
+    close: async () => {},
+    free: () => t.free,
+    awake: (on) => void (t.awake = on),
+  };
+  return { phone, t };
+}
+
+async function newStore(state: Partial<State> = { welcomed: true }) {
+  let text = JSON.stringify(state);
+  const store = createStore({ read: async () => text, write: async (s) => void (text = s) });
+  await store.load();
+  return store;
+}
+
+describe("road data on the phone", () => {
+  test("comes with the map, after it: the day's file in parts, checked, prepared, and then deleted", async () => {
+    const { phone, t } = fakePhone();
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getMap("us/alabama");
+    await until(() => store.get().roadsDownload?.waiting === "map");
+    expect(t.requests).toEqual([]);
+    store.mapReady("us/alabama", "us-alabama-20261127.pmtiles");
+    await until(() => !!store.get().roads);
+    expect(store.get().roads).toEqual({ place: "us/alabama", file: "us-alabama-2026-11-28.bin", day: "2026-11-28" });
+    expect(store.get().roadsDownload).toBeUndefined();
+    expect([...t.files.keys()]).toEqual(["/roads/us-alabama-2026-11-28.bin"]);
+    expect(t.requests.every((r) => r.url === DAY && !r.cellular)).toBe(true);
+    expect(t.got.sort((a, b) => a - b)).toEqual(
+      Array.from({ length: Math.ceil(t.extract.length / PART) }, (_, i) => i * PART),
+    );
+    expect(t.awake).toBe(false);
+    // what roads.c made answers
+    expect(route([5, 1], [7.5, 1], "car", `phone-${t.builds}`).steps).toContainEqual(
+      expect.objectContaining({ type: "roundabout", exit: 2 }),
+    );
+    // the map of the same place again doesn't get directions again
+    store.getMap("us/alabama");
+    expect(store.get().roadsDownload).toBeUndefined();
+  });
+
+  test("waits for Wi-Fi unless mobile data is allowed, and carries on where it left off", async () => {
+    const { phone, t } = fakePhone();
+    const store = await newStore();
+    t.allow = 3;
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama");
+    await until(() => t.held.length > 0);
+    t.wifi = false;
+    t.release();
+    await until(() => store.get().roadsDownload?.waiting === "wifi");
+    const { received = 0, total = 0 } = store.get().roadsDownload ?? {};
+    expect(received).toBeGreaterThanOrEqual(3 * PART);
+    expect(received).toBeLessThan(total);
+    store.setCellular(true);
+    await until(() => !!store.get().roads);
+    expect(new Set(t.got).size).toBe(t.got.length); // no part twice
+    expect(t.requests.at(-1)?.cellular).toBe(true);
+  });
+
+  test("takes the newest file of the week before when the day's isn't up yet", async () => {
+    const { phone, t } = fakePhone();
+    const yymmdd = new Date(Date.now() - 864e5).toISOString().slice(2, 10).replace(/-/g, "");
+    const older = DAY.replace("261128", yymmdd);
+    t.sources = new Map([[older, t.extract]]);
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama");
+    await until(() => !!store.get().roads);
+    expect(store.get().roads?.day).toBe(`20${yymmdd.slice(0, 2)}-${yymmdd.slice(2, 4)}-${yymmdd.slice(4)}`);
+    expect(t.requests.every((r) => r.url === older)).toBe(true);
+  });
+
+  test("refuses road data that isn't Geofabrik's, and downloads it all again when asked", async () => {
+    const { phone, t } = fakePhone();
+    t.damage = (offset) => offset === 2 * PART;
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama");
+    await until(() => store.get().roadsDownload?.status === "failed");
+    expect(store.get().roadsDownload?.error).toBe("The road data came through damaged");
+    expect([...t.files.keys()]).toEqual([]);
+    expect(t.builds).toBe(0);
+    t.damage = () => false;
+    t.got = [];
+    store.getRoads("us/alabama");
+    await until(() => !!store.get().roads);
+    expect(t.got).toHaveLength(Math.ceil(t.extract.length / PART));
+  });
+
+  test("says when roads.c can't prepare it, keeping the download for another try", async () => {
+    const { phone, t } = fakePhone();
+    t.refuse = "ERR_ROOM";
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama");
+    await until(() => store.get().roadsDownload?.status === "failed");
+    expect(store.get().roadsDownload?.error).toBe("Not enough free space to prepare it");
+    const requests = t.requests.length;
+    t.refuse = "";
+    store.getRoads("us/alabama");
+    await until(() => !!store.get().roads);
+    expect(t.requests).toHaveLength(requests); // prepared from what came before
+  });
+
+  test("stops, deleting what came, and says when the phone hasn't the room", async () => {
+    const { phone, t } = fakePhone();
+    t.allow = 2;
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama");
+    await until(() => t.held.length > 0);
+    store.stopRoads();
+    t.release();
+    await until(() => t.files.size === 0);
+    t.free = 1000;
+    store.getRoads("us/alabama");
+    await until(() => store.get().roadsDownload?.status === "failed");
+    expect(store.get().roadsDownload?.error).toMatch(/^Not enough free space for its \d+ MB$/);
+  });
+});
+
+describe("words", () => {
+  test("distances as road signs give them, and how long", () => {
+    expect([30, 150, 2.34 * 1609.344, 12.6 * 1609.344].map((m) => distance(m, true))).toEqual([
+      "100 ft",
+      "500 ft",
+      "2.3 mi",
+      "13 mi",
+    ]);
+    expect([44, 240, 1234, 15400].map((m) => distance(m, false))).toEqual(["40 m", "250 m", "1.2 km", "15 km"]);
+    expect([20, 600, 3600, 4800].map(minutes)).toEqual(["1 min", "10 min", "1 hr", "1 hr 20 min"]);
+  });
+
+  test("each turn as a sentence", () => {
+    const say = (from: [number, number], to: [number, number], mode = "car") =>
+      route(from, to, mode).steps.map(instruction);
+    expect(say([0, 3.2], [6, 3])).toEqual([
+      "Head north on 1st Avenue",
+      "Take the ramp on the right",
+      "Merge onto I 99",
+      "Take exit 12 on the right toward North Road",
+      "Continue onto North Road",
+      "Arrive at your destination",
+    ]);
+    expect(say([5, 1], [7.5, 1])).toEqual([
+      "Head east on Oak Street",
+      "At the roundabout, take the 2nd exit onto East Road",
+      "Arrive at your destination",
+    ]);
+    expect(say([0.5, 0], [1, 1.5], "foot")).toEqual([
+      "Head east on Main Street",
+      "Turn left onto 2nd Avenue",
+      "Arrive at your destination",
+    ]);
+  });
+
+  test("what search finds: its name, how far, what it is and where", () => {
+    const say = (words: string, imperial = true) => {
+      const f = search(words, [0, 0])[0];
+      return [foundName(f), foundLine(f, imperial)];
+    };
+    expect(say("101 main")).toEqual(["101 Main Street", "0.2 mi · Testville 35801"]);
+    expect(say("testville")).toEqual(["Testville", "0.3 mi · Town"]);
+    expect(say("main st")).toEqual(["Main Street", "0.1 mi · Testville"]);
+    expect(say("hospital")).toEqual(["Testville General Hospital", "0.5 mi · Hospital · Testville"]);
+    expect(say("hospital", false)).toEqual(["Testville General Hospital", "750 m · Hospital · Testville"]);
+    expect(say("pharmacy")).toEqual(["Pharmacy", "0.2 mi · Testville"]); // it has no name
+    expect(say("bean")).toEqual(["Bean There", "0.1 mi · Cafe · Testville"]);
   });
 });

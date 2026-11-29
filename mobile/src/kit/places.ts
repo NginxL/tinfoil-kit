@@ -12,12 +12,21 @@ export type Place = {
   home: { label: string; lat: number; lon: number };
   also: string[]; // other names people know it by
   langs: string[]; // its languages, the most spoken first
+  pbf: string; // its road data, for directions: Geofabrik's file, from download.geofabrik.de
+  roadsMb: number; // about how big that is
+  imperial: boolean; // miles and feet, not kilometres and metres
 };
 
-type Region = Omit<Place, "bbox" | "also" | "langs"> & { bbox: number[]; also?: string[]; langs?: string[] };
+type Region = Omit<Place, "bbox" | "also" | "langs" | "roadsMb" | "imperial"> & {
+  bbox: number[];
+  also?: string[];
+  langs?: string[];
+  units?: string;
+  mb?: { roads?: number };
+};
 
 export const places: Place[] = (regionsJson.regions as Region[]).map(
-  ({ id, name, group, bbox: [w, s, e, n], home, also, langs }) => ({
+  ({ id, name, group, bbox: [w, s, e, n], home, also, langs, pbf, units, mb }) => ({
     id,
     name,
     group,
@@ -25,6 +34,9 @@ export const places: Place[] = (regionsJson.regions as Region[]).map(
     home,
     also: also ?? [],
     langs: langs ?? [],
+    pbf,
+    roadsMb: mb?.roads || 1,
+    imperial: units === "imperial",
   }),
 );
 
@@ -48,3 +60,6 @@ export function findPlaces(typed: string): Place[] {
     words.every((word) => [p.name, ...p.also].some((name) => starts(name, word) || name.toLowerCase() === word)),
   );
 }
+
+// Whether a point, as the map has them (longitude, latitude), is in a place's box
+export const inside = ([w, s, e, n]: Box, [lon, lat]: [number, number]) => lon >= w && lon <= e && lat >= s && lat <= n;

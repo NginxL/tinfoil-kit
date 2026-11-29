@@ -1,5 +1,5 @@
 import { duration, size } from "@/kit/format";
-import type { Item, MapDownload, State } from "@/kit/store";
+import type { Item, MapDownload, RoadsDownload, State } from "@/kit/store";
 
 // One line for a book's state on this phone, with the time left once it's known (timeLeft).
 export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string, offline?: boolean): string {
@@ -39,11 +39,27 @@ export function mapLine(d: MapDownload, left?: string): string {
   return sofar ? (left ? `${sofar} · ${left}` : sofar) : "Starting";
 }
 
+// One line for the road data's download, then its preparing on the phone (done: how far that is, 0 to 1)
+export function roadsLine(d: RoadsDownload, left?: string, done?: number): string {
+  const sofar = d.received && d.total ? `${size(d.received)} of ${size(d.total)}` : "";
+  const plus = (text: string) => (sofar ? `${text} · ${sofar}` : text);
+  if (d.status === "failed")
+    return `Stopped: ${(d.error || "something went wrong").replace(/\.$/, "")}. Tap to try again.`;
+  if (d.waiting === "map") return "Downloads after the map";
+  if (d.waiting === "wifi") return plus("Waiting for Wi-Fi");
+  if (d.waiting === "internet") return plus("Waiting for the internet");
+  if (d.status === "queued") return "Waiting to download";
+  if (d.status === "checking") return "Checking the download";
+  if (d.status === "preparing") return done ? `Preparing · ${Math.floor(100 * done)}%` : "Preparing";
+  return sofar ? (left ? `${sofar} · ${left}` : sofar) : "Starting";
+}
+
 // How fast each download goes, kept from the store's changes as a running average, so the time left doesn't jump
-// about with each report. The map's is kept under MAP.
+// about with each report. The map's is kept under MAP, the road data's under ROADS.
 type Pace = { at: number; received: number; rate: number; since: number };
 const paces = new Map<string, Pace>();
 export const MAP = "map";
+export const ROADS = "roads";
 
 export function keepPace(state: State, at = Date.now()) {
   const going = Object.entries(state.items)
@@ -51,6 +67,8 @@ export function keepPace(state: State, at = Date.now()) {
     .map(([id, it]): [string, number] => [id, it.received]);
   const m = state.mapDownload;
   if (m?.status === "downloading" && !m.waiting) going.push([MAP, m.received]);
+  const r = state.roadsDownload;
+  if (r?.status === "downloading" && !r.waiting) going.push([ROADS, r.received]);
   const now = new Set(going.map(([key]) => key));
   for (const key of paces.keys()) if (!now.has(key)) paces.delete(key);
   for (const [key, received] of going) {

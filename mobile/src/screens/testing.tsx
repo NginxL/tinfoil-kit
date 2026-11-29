@@ -197,8 +197,10 @@ export function Testing() {
         <Row
           testID="remove-map"
           title="Remove the map"
-          detail="And stops its download"
-          onPress={() => sure("Remove the map", "The map's files are deleted from this phone.", "Remove", removeMap)}
+          detail="And directions, and stops their downloads"
+          onPress={() =>
+            sure("Remove the map", "The map's and directions' files are deleted from this phone.", "Remove", removeMap)
+          }
         />
         <Row
           title="Forget the kit or phone"

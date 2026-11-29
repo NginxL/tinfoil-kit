@@ -53,3 +53,25 @@ test("queueing twice keeps the first", async () => {
   s.queue("a");
   expect(s.get().items.a.status).toBe("downloading");
 });
+
+test("a new place's map brings its directions, and stopping it stops them; the same place's newer map doesn't", async () => {
+  const s = createStore(memory());
+  await s.load();
+  s.getMap("a");
+  expect(s.get().roadsDownload).toEqual({ place: "a", status: "queued", received: 0, total: 0 });
+  s.stopMap();
+  expect(s.get().roadsDownload).toBeUndefined();
+  s.getMap("a");
+  s.mapReady("a", "a.pmtiles");
+  s.roadsReady("a", "a.bin", "2026-11-28");
+  s.getMap("a"); // its newest map: it has directions
+  expect(s.get().roadsDownload).toBeUndefined();
+  s.stopMap();
+  s.forgetRoads();
+  s.getRoads("a"); // asked for apart from the map, which then updates: stopping that leaves them be
+  s.getMap("a");
+  s.stopMap();
+  expect(s.get().roadsDownload).toMatchObject({ place: "a" });
+  s.getMap("b"); // another place: its directions, in place of these
+  expect(s.get().roadsDownload).toMatchObject({ place: "b" });
+});

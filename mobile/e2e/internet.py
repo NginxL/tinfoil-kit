@@ -7,6 +7,9 @@ medical one for medical books, the collection of documents for knots); otherwise
 Protomaps: given a folder from src/kit/protomaps.test.ts (E2E_MAP), its piece of the world map, answering range
 requests as build.protomaps.com does, and the kit page's fonts and icons.
 
+Geofabrik: the same folder's road data (roads.osm.pbf, a made-up town in Huntsville) for any place, whose -latest goes
+on to the day's file, with its MD5 beside it, as download.geofabrik.de answers.
+
 A kit at home, shared with the access code 48217736, which gives a phone that sends it a key of its own
 (/_kit/join): its list of what a phone can copy (/data/files), one book and the book itself, and, given the piece of
 the world map, a map of Alabama from the next day's world map, with the fonts and icons, as the kit's gate and notes
@@ -27,6 +30,7 @@ EXPO_PUBLIC_PROTOMAPS_BUILDS=http://localhost:PORT/protomaps/builds.json
 EXPO_PUBLIC_PROTOMAPS_BUILD_BASE=http://localhost:PORT/protomaps
 EXPO_PUBLIC_BASEMAPS_ASSETS=http://localhost:PORT/assets
 EXPO_PUBLIC_PHONE_SETTINGS=http://localhost:PORT/phone.json
+EXPO_PUBLIC_GEOFABRIK=http://localhost:PORT/geofabrik
 
 or, for an Android emulator, 10.0.2.2:PORT in place of localhost:PORT: the emulator's own way to the computer.
 """
@@ -154,6 +158,16 @@ class Internet(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/mirror/([\w.-]+\.zim)", url.path)
         if m:
             return self.send(content(m.group(1)), "application/octet-stream")
+        m = re.fullmatch(r"/geofabrik/([\w/-]+)-(latest|\d{6})\.osm\.pbf(\.md5)?", url.path)
+        roads = MAP / "roads.osm.pbf" if MAP else None
+        if m and roads and roads.is_file():
+            if m.group(2) == "latest":
+                day = f"{base}/geofabrik/{m.group(1)}-{date.today():%y%m%d}.osm.pbf"
+                return self.send(b"", "text/plain", 302, day)
+            if m.group(3):
+                md5 = hashlib.md5(roads.read_bytes()).hexdigest()
+                return self.send(f"{md5}  {Path(url.path).name[:-4]}\n".encode(), "text/plain")
+            return self.send_file(roads, "application/octet-stream")
         m = re.fullmatch(r"/(protomaps|assets)/(.+)", unquote(url.path))
         if MAP and m and ".." not in m.group(2):
             file = MAP / m.group(2) if m.group(1) == "protomaps" else MAP / "assets" / m.group(2)

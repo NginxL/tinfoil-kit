@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { keepPace, MAP, mapLine, percent, statusLine, timeLeft } from "./status";
+import { keepPace, MAP, mapLine, percent, ROADS, roadsLine, statusLine, timeLeft } from "./status";
 import type { State } from "./store";
 
 test("a book waits for Wi-Fi unless mobile data is allowed", () => {
@@ -41,12 +41,31 @@ test("downloading, checking, ready and stopped", () => {
   );
 });
 
+test("directions: downloaded after the map, then prepared on the phone", () => {
+  const d = { place: "p", received: 0, total: 0 };
+  expect(roadsLine({ ...d, status: "queued", waiting: "map" })).toBe("Downloads after the map");
+  expect(roadsLine({ ...d, status: "queued" })).toBe("Waiting to download");
+  expect(roadsLine({ ...d, status: "downloading", received: 4e7, total: 1.46e8 }, "about 1 min left")).toBe(
+    "40 MB of 146 MB · about 1 min left",
+  );
+  expect(roadsLine({ ...d, status: "downloading", received: 4e7, total: 1.46e8, waiting: "wifi" })).toBe(
+    "Waiting for Wi-Fi · 40 MB of 146 MB",
+  );
+  expect(roadsLine({ ...d, status: "checking" })).toBe("Checking the download");
+  expect(roadsLine({ ...d, status: "preparing" })).toBe("Preparing");
+  expect(roadsLine({ ...d, status: "preparing" }, undefined, 0.456)).toBe("Preparing · 45%");
+  expect(roadsLine({ ...d, status: "failed", error: "Not enough free space to prepare it" })).toBe(
+    "Stopped: Not enough free space to prepare it. Tap to try again.",
+  );
+});
+
 test("time left: from a running average of the speed, once a download has gone on a few seconds", () => {
   const state = (received: number): State => ({
     welcomed: true,
     cellular: false,
     items: { a: { status: "downloading", received, total: 1e9 } },
     mapDownload: { place: "p", status: "downloading", received, total: 2e9 },
+    roadsDownload: { place: "p", status: "downloading", received, total: 4e8 },
   });
   keepPace(state(0), 0);
   keepPace(state(5e6), 1000); // 5 MB a second
@@ -55,6 +74,7 @@ test("time left: from a running average of the speed, once a download has gone o
   for (let s = 2; s <= 5; s++) keepPace(state(s * 5e6), s * 1000);
   expect(timeLeft("a", 25e6, 1e9, 5000)).toBe("about 4 min left");
   expect(timeLeft(MAP, 25e6, 2e9, 5000)).toBe("about 7 min left");
+  expect(timeLeft(ROADS, 25e6, 4e8, 5000)).toBe("about 2 min left");
   expect(statusLine({ status: "downloading", received: 25e6, total: 1e9 }, true, false, "about 4 min left")).toBe(
     "25 MB of 1.0 GB · about 4 min left",
   );

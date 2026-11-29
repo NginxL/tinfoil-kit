@@ -121,14 +121,16 @@ jobs:
       - name: Build the app
         if: steps.app.outputs.cache-hit != 'true'
         working-directory: mobile
-        # e2e/internet.py stands in for Kiwix, Protomaps and the website's phone.json, on the runner, which the emulator
-        # reaches at 10.0.2.2 on its own network: through adb, the books and maps took the emulator off adb (qa.py)
+        # e2e/internet.py stands in for Kiwix, Protomaps, Geofabrik and the website's phone.json, on the runner, which
+        # the emulator reaches at 10.0.2.2 on its own network: through adb, the books and maps took the emulator off adb
+        # (qa.py)
         env: &android
           EXPO_PUBLIC_KIWIX_CATALOG: http://10.0.2.2:19100/catalog/v2/entries
           EXPO_PUBLIC_PROTOMAPS_BUILDS: http://10.0.2.2:19100/protomaps/builds.json
           EXPO_PUBLIC_PROTOMAPS_BUILD_BASE: http://10.0.2.2:19100/protomaps
           EXPO_PUBLIC_BASEMAPS_ASSETS: http://10.0.2.2:19100/assets
           EXPO_PUBLIC_PHONE_SETTINGS: http://10.0.2.2:19100/phone.json # the tip jar's words
+          EXPO_PUBLIC_GEOFABRIK: http://10.0.2.2:19100/geofabrik # road data for directions
           EXPO_PUBLIC_COMMIT: ${{ github.sha }} # for the testing menu (src/kit/qa.ts)
         run: |
           npx expo prebuild --platform android --no-install
@@ -385,6 +387,7 @@ jobs:
           EXPO_PUBLIC_PROTOMAPS_BUILD_BASE: http://localhost:19100/protomaps
           EXPO_PUBLIC_BASEMAPS_ASSETS: http://localhost:19100/assets
           EXPO_PUBLIC_PHONE_SETTINGS: http://localhost:19100/phone.json
+          EXPO_PUBLIC_GEOFABRIK: http://localhost:19100/geofabrik
           EXPO_PUBLIC_COMMIT: ${{ github.sha }}
         run: |
           command -v ccache > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ccache

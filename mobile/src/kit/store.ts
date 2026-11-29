@@ -29,6 +29,15 @@ export type MapDownload = {
   error?: string;
   from?: KitMapFrom; // cut from the kit at home's map, not Protomaps'
 };
+// The road data for directions and address search, being downloaded, then prepared on the phone
+export type RoadsDownload = {
+  place: string; // an id from places.ts
+  status: "queued" | "downloading" | "checking" | "preparing" | "failed";
+  received: number;
+  total: number;
+  waiting?: "wifi" | "internet" | "map"; // until the phone is on Wi-Fi, online again, or the map's download is done
+  error?: string;
+};
 export type State = {
   welcomed: boolean; // past the first slides
   noTryIt?: boolean; // the Library's try-it card put away with Not now
@@ -36,6 +45,8 @@ export type State = {
   items: Record<string, Item>;
   map?: { place: string; file: string }; // the map on this phone, a file in the maps folder
   mapDownload?: MapDownload;
+  roads?: { place: string; file: string; day: string }; // directions on this phone: roads.bin, in the roads folder
+  roadsDownload?: RoadsDownload;
   home?: HomeKit; // the kit at home, or a phone shared like one, once its code worked
   shareCode?: string; // the code another phone types to copy from this one
   tipSeed?: string; // this phone's own random value, for which half of a tip test it's in: it never leaves the phone
@@ -130,8 +141,14 @@ export function createStore(storage: Storage) {
     setCellular(cellular: boolean) {
       set({ ...state, cellular });
     },
+    // A map, and directions for its place unless the phone has them or is getting them
     getMap(place: string, from?: KitMapFrom) {
-      set({ ...state, mapDownload: { place, status: "queued", received: 0, total: 0, ...(from && { from }) } });
+      const roads = state.roads?.place === place || state.roadsDownload?.place === place;
+      set({
+        ...state,
+        mapDownload: { place, status: "queued", received: 0, total: 0, ...(from && { from }) },
+        ...(!roads && { roadsDownload: { place, status: "queued", received: 0, total: 0 } }),
+      });
     },
     updateMap(m: Partial<MapDownload>) {
       if (state.mapDownload) set({ ...state, mapDownload: { ...state.mapDownload, ...m } });
@@ -139,12 +156,31 @@ export function createStore(storage: Storage) {
     mapReady(place: string, file: string) {
       set({ ...state, map: { place, file }, mapDownload: undefined });
     },
+    // With the map of a new place go directions for it, which came with it
     stopMap() {
-      set({ ...state, mapDownload: undefined });
+      const place = state.mapDownload?.place;
+      const came = place !== state.map?.place && state.roadsDownload?.place === place;
+      set({ ...state, mapDownload: undefined, ...(came && { roadsDownload: undefined }) });
     },
     // The map off the phone, and any download of one; whoever calls this deletes its file
     forgetMap() {
       set({ ...state, map: undefined, mapDownload: undefined });
+    },
+    getRoads(place: string) {
+      set({ ...state, roadsDownload: { place, status: "queued", received: 0, total: 0 } });
+    },
+    updateRoads(r: Partial<RoadsDownload>) {
+      if (state.roadsDownload) set({ ...state, roadsDownload: { ...state.roadsDownload, ...r } });
+    },
+    roadsReady(place: string, file: string, day: string) {
+      set({ ...state, roads: { place, file, day }, roadsDownload: undefined });
+    },
+    stopRoads() {
+      set({ ...state, roadsDownload: undefined });
+    },
+    // Directions off the phone, and any download of them; whoever calls this deletes their files
+    forgetRoads() {
+      set({ ...state, roads: undefined, roadsDownload: undefined });
     },
     // The testing menu's: the first slides and the try-it card again, keeping what's on the phone, or all as a fresh
     // install has it

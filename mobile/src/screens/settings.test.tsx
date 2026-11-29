@@ -14,7 +14,7 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 const mockRemoved: string[] = [];
 const mockEmptied: string[] = [];
 const mockForgetPages = jest.fn(async () => {});
-jest.mock("../../modules/kit-files", () => ({ forgetPages: () => mockForgetPages() }));
+jest.mock("../../modules/kit-files", () => ({ forgetPages: () => mockForgetPages(), closeRoads: async () => {} }));
 jest.mock("@/kit/downloads", () => ({
   libraryPath: () => "/docs/library",
   removeBook: (id: string) => {
@@ -23,6 +23,7 @@ jest.mock("@/kit/downloads", () => ({
   },
 }));
 jest.mock("@/kit/maps", () => ({ mapsPath: () => "/docs/maps" }));
+jest.mock("@/kit/roads", () => ({ roadsPath: () => "/docs/roads" }));
 jest.mock("expo-file-system", () => ({
   Paths: { cache: { uri: "file:///caches/" }, totalDiskSpace: 128e9 },
   Directory: class {
@@ -71,6 +72,7 @@ test("Wipe all data, once you say so, leaves the phone as a fresh install has it
     store.welcome([one.id, two.id]);
     store.setCellular(true);
     store.mapReady("us/alabama", "us-alabama-20261127.pmtiles");
+    store.roadsReady("us/alabama", "us-alabama-2026-11-28.bin", "2026-11-28");
   });
   const alert = jest.spyOn(Alert, "alert");
   await render(<Settings />);
@@ -80,7 +82,9 @@ test("Wipe all data, once you say so, leaves the phone as a fresh install has it
   expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Wipe"]);
   await act(async () => buttons[1].onPress!());
   expect(mockRemoved.sort()).toEqual([one.id, two.id].sort());
-  expect(mockEmptied).toEqual(expect.arrayContaining(["file:///docs/library", "file:///docs/maps", "file:///caches/"]));
+  expect(mockEmptied).toEqual(
+    expect.arrayContaining(["file:///docs/library", "file:///docs/maps", "file:///docs/roads", "file:///caches/"]),
+  );
   expect(mockForgetPages).toHaveBeenCalled();
   expect(store.get()).toEqual({ welcomed: false, cellular: false, items: {} });
 });

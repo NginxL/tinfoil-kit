@@ -1,0 +1,672 @@
+// Directions and search on the Map tab, from the place's road data on the phone (roads.ts): the search screen, which
+// finds addresses, places and the nearest of a kind; what it found, on the map, with the way there by car, bike or on
+// foot and each turn; and the road data's download.
+import {
+  GeoJSONSource,
+  Layer,
+  LocationManager,
+  type CameraRef,
+  type GeolocationPosition,
+} from "@maplibre/maplibre-react-native";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  PermissionsAndroid,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import type { SearchBarCommands } from "react-native-screens";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import {
+  roadsBuilding,
+  roadsNearest,
+  roadsRoute,
+  roadsSearch,
+  type Found,
+  type LonLat,
+  type Route,
+  type RouteMode,
+  type RouteStep,
+} from "../../modules/kit-files";
+
+import { Button } from "@/components/button";
+import { Group, Kicker, Prep, Row, useOffline } from "@/components/group";
+import { Icon, type icons } from "@/components/icon";
+import { Progress } from "@/components/progress";
+import { size } from "@/kit/format";
+import { inside, place, type Place } from "@/kit/places";
+import {
+  distance,
+  foundLine,
+  foundName,
+  getTrip,
+  here,
+  instruction,
+  minutes,
+  roadsFile,
+  sawHere,
+  setTrip,
+  type Trip,
+} from "@/kit/roads";
+import { ROADS, roadsLine, timeLeft } from "@/kit/status";
+import { store, useKit, type RoadsDownload } from "@/kit/store";
+import { column, COLUMN, radius, space, useColors } from "@/theme";
+
+type IconName = keyof typeof icons;
+
+// The kit page's Nearest, with the tags each is found by (roads.c's KIT)
+const KINDS: { id: string; label: string; icon: IconName; tags: string[] }[] = [
+  { id: "hospital", label: "Hospitals", icon: "hospital", tags: ["amenity=hospital"] },
+  {
+    id: "urgent_care",
+    label: "Urgent care",
+    icon: "doctor",
+    tags: ["amenity=clinic", "amenity=doctors", "healthcare=urgent_care"],
+  },
+  { id: "pharmacy", label: "Pharmacies", icon: "pharmacy", tags: ["amenity=pharmacy", "shop=chemist"] },
+  { id: "police", label: "Police", icon: "police", tags: ["amenity=police"] },
+  { id: "fire_station", label: "Fire stations", icon: "fire", tags: ["amenity=fire_station"] },
+  {
+    id: "shelter",
+    label: "Shelters",
+    icon: "shelter",
+    tags: ["amenity=shelter", "emergency=assembly_point", "social_facility=shelter"],
+  },
+  { id: "gas", label: "Gas stations", icon: "gas", tags: ["amenity=fuel"] },
+  {
+    id: "grocery",
+    label: "Groceries",
+    icon: "grocery",
+    tags: ["shop=supermarket", "shop=grocery", "shop=convenience"],
+  },
+  { id: "hardware", label: "Hardware stores", icon: "hardware", tags: ["shop=hardware", "shop=doityourself"] },
+  {
+    id: "drinking_water",
+    label: "Drinking water",
+    icon: "water",
+    tags: ["amenity=drinking_water", "man_made=water_well"],
+  },
+];
+
+const MODES: { mode: RouteMode; label: string; icon: IconName; by: string }[] = [
+  { mode: "car", label: "Car", icon: "car", by: "by car" },
+  { mode: "bike", label: "Bike", icon: "bike", by: "by bike" },
+  { mode: "foot", label: "Walk", icon: "walk", by: "on foot" },
+];
+
+const iconOf = (f: Found): IconName =>
+  f.kind === "address" ? "home" : (KINDS.find((k) => k.tags.includes(f.cat))?.icon ?? "place");
+
+// Asked the first time the person wants to know where they are. On Android an approximate location is enough.
+export async function allowed(): Promise<boolean> {
+  if (Platform.OS !== "android") return LocationManager.requestPermissions();
+  const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+  const got = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+  return Object.values(got).includes(PermissionsAndroid.RESULTS.GRANTED);
+}
+
+// Where the person is, from the phone's next fix: "off" when they said no, "lost" when it can't tell in a while
+async function whereAmI(seconds = 30): Promise<LonLat | "off" | "lost"> {
+  if (!(await allowed())) return "off";
+  return new Promise((resolve) => {
+    const done = (at: LonLat | "lost") => {
+      clearTimeout(timer);
+      LocationManager.removeListener(got);
+      resolve(at);
+    };
+    const got = (at: GeolocationPosition) => done([at.coords.longitude, at.coords.latitude]);
+    const timer = setTimeout(() => done("lost"), seconds * 1000);
+    LocationManager.addListener(got);
+  });
+}
+
+// How far the phone has got preparing the road data, 0 to 1, while it is
+function usePreparing(on: boolean): number | undefined {
+  const [done, setDone] = useState<number>();
+  useEffect(() => {
+    if (!on) return;
+    const every = setInterval(() => setDone(roadsBuilding()), 1000);
+    return () => clearInterval(every);
+  }, [on]);
+  return on ? done : undefined;
+}
+
+// ------------------------------------------------------------------------------------------------ the road data
+
+// Directions for a place: what they are and a way to get them, or how their download is going, with a way to stop it
+export function RoadsPrep({ p, d }: { p: Place; d?: RoadsDownload }) {
+  const offline = useOffline();
+  const done = usePreparing(d?.status === "preparing");
+  if (!d)
+    return (
+      <Prep
+        testID="roads-prep"
+        title="Directions and search"
+        text={
+          `Find addresses and places in ${p.name}, and the way there by car, bike or on foot, without the internet. ` +
+          `They take about ${size(p.roadsMb * 1e6)} on your phone.`
+        }
+      >
+        <Button testID="roads-get" title="Get directions" onPress={() => store.getRoads(p.id)} />
+      </Prep>
+    );
+  const failed = d.status === "failed";
+  const waiting = d.status === "queued" || d.waiting === "map";
+  const paused = !failed && !waiting && (offline || !!d.waiting);
+  const going = d.status === "downloading" || d.status === "preparing";
+  const value =
+    d.status === "preparing" ? Math.floor(100 * (done ?? 0)) : d.total ? Math.floor((100 * d.received) / d.total) : 0;
+  return (
+    <>
+      <Group footer="Directions download only while the app is open, and keep your screen on until they're ready.">
+        <Row
+          testID="roads-download"
+          above={
+            <Kicker
+              text={
+                failed
+                  ? "Stopped"
+                  : waiting
+                    ? "Waiting"
+                    : paused
+                      ? "Paused"
+                      : d.status === "downloading"
+                        ? "Downloading"
+                        : "Preparing"
+              }
+              tone={failed ? "stopped" : paused || waiting ? "paused" : undefined}
+            />
+          }
+          title={`Directions for ${p.name}`}
+          detail={roadsLine(d, timeLeft(ROADS, d.received, d.total), done)}
+          below={going && !paused ? <Progress value={value} moving /> : null}
+          onPress={failed ? () => store.getRoads(p.id) : undefined}
+        />
+      </Group>
+      <View style={styles.stop}>
+        <Button testID="roads-stop" plain title="Stop" onPress={() => store.stopRoads()} />
+      </View>
+    </>
+  );
+}
+
+// Over the map while the road data downloads or is prepared, after the map's own download
+export function RoadsNote({ p, style }: { p: Place; style: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const { roadsDownload: d, mapDownload } = useKit();
+  const done = usePreparing(d?.status === "preparing");
+  if (!d || d.place !== p.id || mapDownload) return null;
+  return (
+    <Pressable
+      testID="roads-note"
+      onPress={d.status === "failed" ? () => store.getRoads(d.place) : undefined}
+      style={style}
+    >
+      <Text style={{ color: c.ink }}>Directions: {roadsLine(d, timeLeft(ROADS, d.received, d.total), done)}</Text>
+    </Pressable>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ search
+
+// A screen over the map: addresses, places and streets that match what's typed, or the nearest of a kind. ?for=from
+// picks where directions start.
+export function MapSearch() {
+  const c = useColors();
+  const { map, roads, roadsDownload } = useKit();
+  const start = useLocalSearchParams<{ for?: string }>().for === "from";
+  const p = map ? place(map.place) : undefined;
+  const ready = !!p && roads?.place === p.id;
+  const bar = useRef<SearchBarCommands>(null);
+  const [typed, setTyped] = useState("");
+  const words = typed.trim();
+  const kind = KINDS.find((k) => k.label.toLowerCase() === words.toLowerCase());
+  const [found, setFound] = useState<{ words: string; list: Found[]; error?: string }>();
+  // Best first, and nearest first among equals: near the person, if the map found them in its place, or near its home
+  const near = useMemo<{ at: LonLat; you: boolean } | undefined>(() => {
+    if (!p) return undefined;
+    const at = here();
+    return at && inside(p.bbox, at) ? { at, you: true } : { at: [p.home.lon, p.home.lat], you: false };
+  }, [p]);
+
+  // iOS's search bar takes the keyboard once the screen is in; Android's opens with it
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const soon = setTimeout(() => bar.current?.focus(), 500);
+    return () => clearTimeout(soon);
+  }, []);
+
+  useEffect(() => {
+    const file = roadsFile();
+    if (!ready || !file || !words || !near) return;
+    let on = true;
+    (kind ? roadsNearest(file, kind.id, near.at, 20) : roadsSearch(file, words, near.at, 20))
+      .then((list) => on && setFound({ words, list }))
+      .catch((e: Error) => on && setFound({ words, list: [], error: e.message }));
+    return () => {
+      on = false;
+    };
+  }, [ready, words, kind, near]);
+
+  const pick = (f?: Found) => {
+    const trip = getTrip();
+    setTrip(start ? { ...trip, from: f } : { mode: trip.mode, to: f });
+    router.back();
+  };
+  const nearest = (label: string) => {
+    setTyped(label);
+    bar.current?.setText(label);
+  };
+  const list = found && found.words === words ? found : undefined;
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: start ? "Start from" : "Search",
+          headerLargeTitle: false,
+          headerSearchBarOptions: {
+            ref: bar,
+            placeholder: p ? `Search ${p.name}` : "Search",
+            autoFocus: true,
+            hideWhenScrolling: false,
+            obscureBackground: false,
+            tintColor: c.accent,
+            // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
+            ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
+            onChangeText: (e) => setTyped(e.nativeEvent.text),
+          },
+        }}
+      />
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[column, styles.list]}
+      >
+        {!p ? null : !ready ? (
+          <RoadsPrep p={p} d={roadsDownload?.place === p.id ? roadsDownload : undefined} />
+        ) : !words ? (
+          <>
+            {start ? (
+              <Group>
+                <Row testID="from-here" icon="locate" title="Where you are" onPress={() => pick(undefined)} />
+              </Group>
+            ) : null}
+            <Group label={near?.you ? "Nearest to you" : `Nearest to ${p.home.label}`}>
+              {KINDS.map((k) => (
+                <Row
+                  key={k.id}
+                  testID={`nearest-${k.id}`}
+                  icon={k.icon}
+                  title={k.label}
+                  onPress={() => nearest(k.label)}
+                />
+              ))}
+            </Group>
+          </>
+        ) : list && !list.list.length ? (
+          <Group>
+            <Row
+              title={list.error ? "Search isn't working right now" : "Nothing by that name"}
+              detail={list.error ?? "Try a street, a town or a kind of place, like pharmacy."}
+            />
+          </Group>
+        ) : found?.list.length ? (
+          <Group label={kind ? (near?.you ? "Nearest to you" : `Nearest to ${p.home.label}`) : undefined}>
+            {found.list.map((f, i) => (
+              <Row
+                key={`${f.lat},${f.lon},${i}`}
+                testID={`found-${i}`}
+                icon={iconOf(f)}
+                title={foundName(f)}
+                detail={foundLine(f, p.imperial)}
+                onPress={() => pick(f)}
+              />
+            ))}
+          </Group>
+        ) : null}
+      </ScrollView>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ the way there
+
+export type Way =
+  | { status: "finding"; what: "you" | "way" }
+  | { status: "shown"; route: Route }
+  | { status: "failed"; why: "off" | "lost" | "outside" | "from" | "to" | "none" | "error"; message?: string };
+
+// The way to the trip's place, once the person asks for it: from where they are, or the start they picked
+export function useWay(p: Place | undefined, trip: Trip): Way | undefined {
+  const [found, setFound] = useState<{ trip: Trip; way: Way }>();
+  useEffect(() => {
+    const { to, from, going, mode } = trip;
+    const file = roadsFile();
+    if (!p || !to || !going || !file) return;
+    let on = true;
+    const show = (way: Way) => on && setFound({ trip, way });
+    (async () => {
+      let start: LonLat = from ? [from.lon, from.lat] : [p.home.lon, p.home.lat];
+      if (!from) {
+        const at = await whereAmI();
+        if (at === "off" || at === "lost") return show({ status: "failed", why: at });
+        sawHere(at);
+        if (!inside(p.bbox, at)) return show({ status: "failed", why: "outside" });
+        start = at;
+        show({ status: "finding", what: "way" });
+      }
+      const r = await roadsRoute(file, start, [to.lon, to.lat], mode);
+      show("error" in r ? { status: "failed", why: r.error } : { status: "shown", route: r });
+    })().catch((e: Error) => show({ status: "failed", why: "error", message: e.message }));
+    return () => {
+      on = false;
+    };
+  }, [p, trip]);
+  if (!p || !trip.to || !trip.going) return undefined;
+  return found?.trip === trip ? found.way : { status: "finding", what: trip.from ? "way" : "you" };
+}
+
+// The camera, kept on the trip: on its place once it's picked, then on the whole way there, clear of the card
+export function useTripCamera(camera: RefObject<CameraRef | null>, trip: Trip, way: Way | undefined, card: number) {
+  const { to } = trip;
+  const route = way?.status === "shown" ? way.route : undefined;
+  const clear = useRef(0);
+  useEffect(() => {
+    clear.current = card + space.xl;
+  }, [card]);
+  useEffect(() => {
+    if (to) camera.current?.flyTo({ center: [to.lon, to.lat], zoom: 16, padding: { bottom: clear.current } });
+  }, [camera, to]);
+  useEffect(() => {
+    if (!route) return;
+    const lons = route.points.map((pt) => pt[0]);
+    const lats = route.points.map((pt) => pt[1]);
+    const box: [number, number, number, number] = [
+      Math.min(...lons),
+      Math.min(...lats),
+      Math.max(...lons),
+      Math.max(...lats),
+    ];
+    camera.current?.fitBounds(box, {
+      padding: { top: 120, bottom: clear.current, left: 48, right: 48 },
+      duration: 800,
+    });
+  }, [camera, route]);
+}
+
+const ROUND = { "line-join": "round", "line-cap": "round" } as const;
+
+// On the map: the way there, and its ends
+export function TripLayers({ trip, way }: { trip: Trip; way?: Way }) {
+  const c = useColors();
+  const { to, from } = trip;
+  const dot = (id: string, at: Found, fill: string, ring: string) => (
+    <GeoJSONSource id={id} data={{ type: "Point", coordinates: [at.lon, at.lat] }}>
+      <Layer
+        id={`${id}-dot`}
+        type="circle"
+        paint={{ "circle-radius": 8, "circle-color": fill, "circle-stroke-width": 3, "circle-stroke-color": ring }}
+      />
+    </GeoJSONSource>
+  );
+  return (
+    <>
+      {way?.status === "shown" ? (
+        <GeoJSONSource id="way" data={{ type: "LineString", coordinates: way.route.points }}>
+          <Layer id="way-edge" type="line" layout={ROUND} paint={{ "line-color": "#FFFFFF", "line-width": 10 }} />
+          <Layer id="way-line" type="line" layout={ROUND} paint={{ "line-color": c.accent, "line-width": 6 }} />
+        </GeoJSONSource>
+      ) : null}
+      {from && trip.going ? dot("trip-from", from, "#FFFFFF", c.accent) : null}
+      {to ? dot("trip-to", to, c.accent, "#FFFFFF") : null}
+    </>
+  );
+}
+
+function stepIcon(s: RouteStep): IconName {
+  if (s.type === "depart" || s.type === "arrive" || s.type === "roundabout" || s.type === "merge") return s.type;
+  const left = s.mod.endsWith("left");
+  const right = s.mod.endsWith("right");
+  if (s.type === "fork" || s.type === "ramp" || s.type === "exit")
+    return left ? "slightLeft" : right ? "slightRight" : "straight";
+  switch (s.mod) {
+    case "uturn":
+      return "uturn";
+    case "slight left":
+      return "slightLeft";
+    case "slight right":
+      return "slightRight";
+    case "sharp left":
+      return "sharpLeft";
+    case "sharp right":
+      return "sharpRight";
+    case "left":
+      return "left";
+    case "right":
+      return "right";
+    default:
+      return "straight";
+  }
+}
+
+// At the bottom of the map: what search found, with the way there once asked for, by car, bike or on foot
+export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way?: Way; onLayout(h: number): void }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { to } = trip;
+  if (!to) return null;
+  // iOS's tab bar is inside the safe area; Android's sits below the screen already
+  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s;
+  const close = () => setTrip({ mode: trip.mode });
+  const mode = MODES.find((m) => m.mode === trip.mode) ?? MODES[0];
+  const startFrom = () => router.push("/map/search?for=from");
+  const measured = (e: LayoutChangeEvent) => onLayout(e.nativeEvent.layout.height);
+  const shut = (
+    <Pressable
+      testID="trip-close"
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      hitSlop={space.s}
+      onPress={close}
+      style={[styles.close, { backgroundColor: c.fill }]}
+    >
+      <Icon name="close" color={c.mute} size={13} />
+    </Pressable>
+  );
+
+  if (!trip.going)
+    return (
+      <View style={[styles.dock, { bottom }]} pointerEvents="box-none">
+        <View testID="trip-card" onLayout={measured} style={[styles.card, styles.float, { backgroundColor: c.cell }]}>
+          <View style={styles.head}>
+            <View style={styles.text}>
+              <Text selectable style={[styles.name, { color: c.ink }]} numberOfLines={2}>
+                {foundName(to)}
+              </Text>
+              <Text selectable style={[styles.line, { color: c.mute }]}>
+                {foundLine(to, p.imperial)}
+              </Text>
+            </View>
+            {shut}
+          </View>
+          <Button
+            testID="trip-go"
+            icon="directions"
+            title="Directions"
+            onPress={() => setTrip({ ...trip, going: true })}
+          />
+        </View>
+      </View>
+    );
+
+  const failed = way?.status === "failed" ? way : undefined;
+  return (
+    <View style={[styles.dock, { bottom }]} pointerEvents="box-none">
+      <View testID="way-card" onLayout={measured} style={[styles.card, styles.float, { backgroundColor: c.cell }]}>
+        <View style={styles.head}>
+          <View
+            style={[styles.modes, Platform.OS === "android" ? { borderColor: c.faint } : { backgroundColor: c.fill }]}
+          >
+            {MODES.map((m) => {
+              const on = m.mode === trip.mode;
+              const ink = on ? (Platform.OS === "android" ? c.onTint : c.ink) : c.mute;
+              return (
+                <Pressable
+                  key={m.mode}
+                  testID={`mode-${m.mode}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={m.label}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setTrip({ ...trip, mode: m.mode })}
+                  style={[
+                    styles.mode,
+                    on &&
+                      (Platform.OS === "android"
+                        ? { backgroundColor: c.tint }
+                        : [styles.picked, { backgroundColor: c.cell }]),
+                  ]}
+                >
+                  <Icon name={m.icon} color={ink} size={15} />
+                  <Text style={[styles.modeText, { color: ink }]}>{m.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {shut}
+        </View>
+        <Pressable testID="way-from" accessibilityRole="button" onPress={startFrom} style={styles.ends}>
+          <Text style={[styles.line, { color: c.mute }]} numberOfLines={1}>
+            From <Text style={{ color: c.accent }}>{trip.from ? foundName(trip.from) : "where you are"}</Text> to{" "}
+            {foundName(to)}
+          </Text>
+        </Pressable>
+        {way?.status === "shown" ? (
+          <>
+            <Text selectable style={[styles.summary, { color: c.ink }]}>
+              {minutes(way.route.time)}
+              <Text style={[styles.summaryMore, { color: c.mute }]}> · {distance(way.route.dist, p.imperial)}</Text>
+            </Text>
+            <ScrollView style={{ maxHeight: height * 0.3 }} contentContainerStyle={styles.steps}>
+              {way.route.steps.map((s, i) => (
+                <View key={i} style={styles.step} accessible>
+                  <View style={[styles.turn, { backgroundColor: c.tint }]}>
+                    <Icon name={stepIcon(s)} color={c.onTint} size={15} />
+                  </View>
+                  <View style={styles.text}>
+                    <Text style={[styles.stepText, { color: c.ink }]}>{instruction(s)}</Text>
+                    {s.type !== "arrive" && s.dist > 0 ? (
+                      <Text style={[styles.line, { color: c.mute }]}>{distance(s.dist, p.imperial)}</Text>
+                    ) : null}
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          </>
+        ) : failed ? (
+          <View style={styles.why}>
+            <Text selectable style={[styles.stepText, { color: c.ink }]}>
+              {failed.why === "off"
+                ? "Location is off for Tinfoil Kit, so the way can't start where you are."
+                : failed.why === "lost"
+                  ? "The phone can't tell where you are right now."
+                  : failed.why === "outside"
+                    ? `You're outside ${p.name}'s map, so the way can't start where you are.`
+                    : failed.why === "from"
+                      ? "There's no road near the start."
+                      : failed.why === "to"
+                        ? `There's no road near ${foundName(to)}.`
+                        : failed.why === "none"
+                          ? `There's no way there ${mode.by}.`
+                          : (failed.message ?? "Something went wrong.")}
+            </Text>
+            {failed.why === "off" ? (
+              <Button tinted title="Turn on location" onPress={() => Linking.openSettings()} />
+            ) : failed.why === "lost" ? (
+              <Button tinted title="Try again" onPress={() => setTrip({ ...trip })} />
+            ) : null}
+            {failed.why === "off" || failed.why === "lost" || failed.why === "outside" || failed.why === "from" ? (
+              <Button plain title="Choose a start" onPress={startFrom} />
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.finding}>
+            <ActivityIndicator color={c.mute} />
+            <Text style={[styles.line, { color: c.mute }]}>
+              {way?.status === "finding" && way.what === "you" ? "Finding where you are" : "Finding the way"}
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const ios26 = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
+
+const styles = StyleSheet.create({
+  list: { paddingTop: space.s, paddingBottom: space.xl },
+  stop: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl },
+  dock: { position: "absolute", left: space.s, right: space.s, alignItems: "center" },
+  card: {
+    width: "100%",
+    maxWidth: COLUMN,
+    borderRadius: radius.group,
+    padding: space.l,
+    gap: space.m,
+  },
+  float: { borderCurve: "continuous", boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: space.m },
+  text: { flex: 1 },
+  name: { fontSize: 20, fontWeight: Platform.OS === "android" ? "500" : "700" },
+  line: { fontSize: 15, lineHeight: 20, marginTop: 2 },
+  close: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  modes: {
+    flex: 1,
+    flexDirection: "row",
+    borderRadius: Platform.OS === "android" || ios26 ? 999 : 9,
+    borderWidth: Platform.OS === "android" ? 1 : 0,
+    padding: Platform.OS === "android" ? 0 : 2,
+    overflow: "hidden",
+  },
+  mode: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.xs,
+    minHeight: Platform.OS === "android" ? 40 : 32,
+    borderRadius: Platform.OS === "android" ? 0 : ios26 ? 999 : 7,
+  },
+  picked: { boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.16)" },
+  modeText: { fontSize: 14, fontWeight: "600" },
+  ends: { marginTop: -space.xs },
+  summary: { fontSize: 24, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  summaryMore: { fontSize: 17, fontWeight: "400" },
+  steps: { gap: space.m },
+  step: { flexDirection: "row", alignItems: "center", gap: space.m },
+  turn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepText: { fontSize: 16, lineHeight: 21 },
+  why: { gap: space.s },
+  finding: { flexDirection: "row", alignItems: "center", gap: space.s, minHeight: 44 },
+});

@@ -2,9 +2,10 @@
 // smaller ways
 import { Directory, Paths } from "expo-file-system";
 
-import { forgetPages } from "../../modules/kit-files";
+import { closeRoads, forgetPages } from "../../modules/kit-files";
 import { libraryPath, removeBook } from "./downloads";
 import { mapsPath } from "./maps";
+import { roadsPath } from "./roads";
 import { store } from "./store";
 
 // Everything in a folder, gone; the folder stays
@@ -21,9 +22,14 @@ export function removeBooks() {
   for (const id of Object.keys(store.get().items)) removeBook(id);
 }
 
+// The map, and directions for its place
 export function removeMap() {
   store.forgetMap();
   empty(mapsPath());
+  store.forgetRoads();
+  void closeRoads()
+    .catch(() => {})
+    .then(() => empty(roadsPath()));
 }
 
 export function clearCaches() {
