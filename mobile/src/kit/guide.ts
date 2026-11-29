@@ -52,7 +52,7 @@ export const INFO: Record<string, Info> = {
   },
   mdwiki_en_all_maxi: {
     topics: ["medical"],
-    about: "WikiMed: Wikipedia's articles on health and medicine, chosen and kept by WikiProjectMed, with pictures.",
+    about: "Wikipedia's articles on health and medicine, chosen and kept by WikiProjectMed, with pictures.",
     why: "Look up a condition, a medicine or an injury when no doctor or pharmacist can be reached.",
     inside: ["Conditions and their signs", "Medicines and what they're for", "Injuries and first aid", "Diagrams"],
     asks: ["What are the signs of a heart attack?", "What is amoxicillin for?"],

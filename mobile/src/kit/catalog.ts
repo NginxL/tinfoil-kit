@@ -32,10 +32,12 @@ export function editions(id: string): string[] {
 
 // The editions Kiwix publishes of the kit's books that come in several, with their sizes (the kiwix search workflow,
 // 2026-11-29). The phone gets the smallest, except Wikipedia: the opening paragraphs alone answer too little, so it
-// gets the best 50,000 articles in full, as the kit's essentials do. A download tells the real size.
-const OPTIONS: Record<string, { pick?: string; sizes: [string, string, number][] }> = {
+// gets the best 50,000 articles in full, as the kit's essentials do. A download tells the real size. A title here
+// stands in for the website's when that names an edition the phone doesn't get by itself.
+const OPTIONS: Record<string, { pick?: string; title?: string; sizes: [string, string, number][] }> = {
   wikipedia_en_all_maxi: {
     pick: "wikipedia_en_top_nopic",
+    title: "Wikipedia",
     sizes: [
       ["wikipedia_en_top_mini", "Best 50,000 articles, opening paragraphs", 297e6],
       ["wikipedia_en_top_nopic", "Best 50,000 articles, text only", 2.7e9],
@@ -91,7 +93,7 @@ export function buildCatalog(library: LibraryEntry[], sources: Source[]): Book[]
       const edition = known?.pick ?? options[0]?.name ?? e.zim;
       return {
         id: e.zim,
-        title: s.title,
+        title: known?.title ?? s.title,
         why: s.why,
         group: s.group,
         starter: e.starter === true,
