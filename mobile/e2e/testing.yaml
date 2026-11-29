@@ -10,11 +10,11 @@ appId: com.tinfoilkit.app
 - assertVisible: "Tinfoil Kit .*"
 - assertVisible: "From commit .*"
 - assertVisible: "Stand-ins at ${INTERNET}"
-# Scrolled down, past the commit, which changes with each run
+# Scrolled down, past the commit, which changes with each run. The menu is long, and iOS swipes take about 4 s each
 - scrollUntilVisible:
     element:
       id: "clear-caches"
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: testing
 # Off the bars: iOS's are see-through, and Maestro counts a row under one as on screen, where a tap lands on the bar
 - scrollUntilVisible:
