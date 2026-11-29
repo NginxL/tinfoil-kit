@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = "The phone app's downloads, book files, the kit at home and the phone's own AI"
   s.homepage       = 'https://tinfoilkit.com'
-  s.license        = 'MIT'
+  s.license        = 'GPL-3.0-only'
   s.author         = 'Tinfoil Kit'
   s.platforms      = { :ios => '16.4' }
   s.source         = { git: '' }

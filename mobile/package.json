@@ -1,6 +1,7 @@
 {
   "name": "tinfoilkit-mobile",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "Tinfoil Kit for iPhone and Android: the kit's library, maps and AI on a phone, downloaded from the internet or copied from a kit on the home network.",
   "main": "expo-router/entry",
   "scripts": {

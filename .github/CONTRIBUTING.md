@@ -55,7 +55,7 @@ They're welcome: this repo is built with them, and AGENTS.md is written for them
 
 ## Sign-off
 
-Sign off every commit with `git commit -s`. It adds a `Signed-off-by: Your Name <you@example.com>` line, which certifies the [Developer Certificate of Origin](https://developercertificate.org/): you wrote the change, or otherwise have the right to submit it under the [MIT license](../LICENSE). Only a person can sign off, never an AI.
+Sign off every commit with `git commit -s`. It adds a `Signed-off-by: Your Name <you@example.com>` line, which certifies the [Developer Certificate of Origin](https://developercertificate.org/): you wrote the change, or otherwise have the right to submit it under its folder's license: [GPL-3.0](../mobile/LICENSE) for the phone app (`mobile/`), [MIT](../LICENSE) for everything else. Only a person can sign off, never an AI.
 
 A check fails on pull requests with unsigned commits. Fix them with `git commit --amend -s --no-edit` (or `git rebase --signoff main` for several commits) and force-push.
 

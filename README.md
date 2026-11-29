@@ -200,4 +200,4 @@ Tinfoil Kit is glue around free projects that do the work. If the kit helps you,
 
 ## License
 
-The kit's code is [MIT](LICENSE). Everything it downloads (models, books, maps, programs) comes from its publisher under its own license: see [THIRD-PARTY.md](THIRD-PARTY.md). Some of it forbids commercial use, so don't sell drives filled with the kit.
+The kit's code, like everything here but the phone app, is [MIT](LICENSE). The phone app (`mobile/`) is [GPL-3.0](mobile/LICENSE): anyone may copy and change it, as long as their version is open source too. Everything the kit downloads (models, books, maps, programs) comes from its publisher under its own license: see [THIRD-PARTY.md](THIRD-PARTY.md). Some of it forbids commercial use, so don't sell drives filled with the kit.

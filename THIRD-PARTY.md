@@ -1,6 +1,6 @@
 # Third-party content and software
 
-The kit's own code is [MIT](LICENSE). The models, books, maps and programs below are not part of it: `./kit sync` downloads each one onto your drive straight from its publisher, and each keeps its own license and terms. You're the one downloading them, so those terms apply to you. In short: all of it is free to download and use yourself, and some of it is not free to sell.
+The kit's own code is [MIT](LICENSE), and the phone app's is [GPL-3.0](mobile/LICENSE). The models, books, maps and programs below are not part of it: `./kit sync` downloads each one onto your drive straight from its publisher, and each keeps its own license and terms. You're the one downloading them, so those terms apply to you. In short: all of it is free to download and use yourself, and some of it is not free to sell.
 
 ## AI models
 
