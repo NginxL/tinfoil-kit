@@ -135,6 +135,9 @@ function Test-Share($kit, $address, $code) {
     Fail "sharing on the home network ($kit)"
     "--- share.log"; Get-Content "$kit\data\logs\share.log" -Tail 15 -ErrorAction SilentlyContinue
   }
+  # how the kit knows this network again, from route print and arp -a on a real computer
+  Select-String -Path "$kit\data\logs\share.log" -Pattern "known by the router" -ErrorAction SilentlyContinue |
+    Select-Object -Last 1 | ForEach-Object { $_.Line }
 }
 
 # Open Tinfoil Kit for Windows.bat runs the kit's own program.

@@ -1395,8 +1395,15 @@ func cmdShare(root string, a *cliArgs) {
 			return true
 		})
 	}
-	removed := ""
+	removed, sharedHere := "", false // sharedHere: sharing was on, and is on this network now too
 	switch action {
+	case "on": // on the network this computer is on: only on it if sharing was off
+		nets := networksHere()
+		change(func(acc *access) bool {
+			before, changed := len(acc.Networks), acc.remember(nets, !on)
+			sharedHere = on && before > 0 && changed
+			return changed
+		})
 	case "remove":
 		change(func(acc *access) bool { removed = acc.remove(what); return removed != "" })
 		if removed == "" {
@@ -1431,8 +1438,12 @@ func cmdShare(root string, a *cliArgs) {
 		}
 		return
 	case action == "on" && on:
-		log("Sharing is already on.")
-		tellKit(root, true) // in case the kit that's running isn't sharing
+		if sharedHere {
+			log("Sharing is on for this network too.")
+		} else {
+			log("Sharing is already on.")
+		}
+		tellKit(root, true) // in case the kit that's running isn't sharing, or paused on this network
 	case action == "on":
 		setSetting(root, "share_on_network", true)
 		on = true

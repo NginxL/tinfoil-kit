@@ -91,6 +91,7 @@ func (l *launcher) open(o openOptions) int {
 	if model == "" {
 		model = setting(l.conf, "default_model", "")
 	}
+	asked := o.share // --share: share on the network this computer is on, as ./kit share on does
 	if strings.EqualFold(setting(l.conf, "share_on_network", "false"), "true") {
 		o.share = true
 	}
@@ -304,7 +305,13 @@ func (l *launcher) open(o openOptions) int {
 		if windows {
 			say("  Starting sharing on the home network...")
 		}
-		g, err := startGate(l.kit, filepath.Join(l.data, "logs", "share.log"), p, ports)
+		g, err := startGate(l.kit, filepath.Join(l.data, "logs", "share.log"), p, ports, func(shared bool, port int) {
+			if shared {
+				say("", "  Sharing is on again.", banner(l.kit, port, isTerminal(os.Stdout)), "")
+			} else {
+				say("", pausedWords(), "")
+			}
+		})
 		if err == nil && windows {
 			exe, _ := os.Executable()
 			say(fmt.Sprintf("  If Windows asks whether %s may use the network, allow it, or phones and laptops can't reach the kit.", filepath.Base(exe)))
@@ -322,6 +329,10 @@ func (l *launcher) open(o openOptions) int {
 		notes.sharing.Store(sh)
 	}
 	shareOK, gateFailed := false, false
+	if asked {
+		nets := networksHere()
+		_, _ = changeAccess(l.kit, func(a *access) bool { return a.remember(nets, false) })
+	}
 	if o.share {
 		if ourGate(sharePort) {
 			say(fmt.Sprintf("  Sharing already on, on port %d.", sharePort))

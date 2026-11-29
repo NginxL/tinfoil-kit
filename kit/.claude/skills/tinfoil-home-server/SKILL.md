@@ -17,7 +17,7 @@ On the computer that stays on (a Linux box, a Mac mini, or a laptop on its charg
 
 In the kit's app folder (`.\kit.cmd` for `./kit` in PowerShell on Windows):
 
-    ./kit share on          # share it: prints the address, the access code and a QR code
+    ./kit share on          # share it, on this network too: prints the address, the access code and a QR code
     ./kit share             # show them again, and list the phones and laptops that are in, each with an ID
     ./kit share remove ID   # sign one of them out; the kit gets a new code, and the others stay in
     ./kit share let-in      # after 100 wrong codes in a row the kit stops taking codes: this lets new devices in again
@@ -42,6 +42,7 @@ On the computer the kit runs on, Share with family (under More on the kit page) 
 ## Good to know
 
 - Every device sees the same notes (Notes) and map pins, and anyone with the code can read them. Only the computer the kit runs on can change them, until the person lets family edit (`./kit share edits on`).
+- Sharing stays on the networks it was turned on in. On another, like a café's, it pauses: nobody there can reach the kit, and the kit doesn't announce itself. `./kit share` says so, and `./kit share on` (or Share on this network too) shares on the network the computer is on now as well. A home server (`./kit autostart on`) shares on any network it's on, since it stays put: `./kit share off` before taking one out of the house.
 - It's plain HTTP inside the home network: share it on the person's own Wi-Fi or hotspot, never a public one.
 - Only devices with home network addresses get in, and each gets 10 wrong codes per 10 minutes. After 100 wrong codes in a row from anywhere, no code works until `./kit share let-in`, while devices that are in stay in. Anyone with the code, or a link from Share with family, gets in from the home network and gets a key of its own: `./kit share remove ID` signs one out, and `./kit share new-code` turns old links off and signs every device out.
 - The gate listens on port 8000 (`share_port` in data/kit.json). Every server behind it listens only on 127.0.0.1.

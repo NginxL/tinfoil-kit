@@ -519,6 +519,18 @@ try:
         p = subprocess.run([*kit_line, *args], capture_output=True, text=True, env=env, timeout=60)
         return p.returncode, p.stdout + p.stderr
 
+    nets = work / "networks.txt"  # the networks this computer is on, as KIT_NETWORK tells the kit's program
+
+    def kit_at(where, *args):  # ./kit on the network called where
+        nets.write_text(f"192.168.1.20 {where}\n")
+        p = subprocess.run(
+            [*kit_line, *args], capture_output=True, text=True, env={**env, "KIT_NETWORK": str(nets)}, timeout=60
+        )
+        return p.returncode, p.stdout + p.stderr
+
+    def networks():
+        return json.loads((k2 / "data" / ".kit" / "share.json").read_text()).get("networks", [])
+
     before = (k2 / "app" / "kit.json").read_text()
     rc, out = kit_cmd("share")
     check("./kit share: off at first", rc == 0 and "Sharing is off" in out, out)
@@ -628,6 +640,34 @@ try:
         rc == 0 and not json.loads((k2 / "data" / ".kit" / "share.json").read_text()).get("devices"),
         out,
     )
+    rc, out = kit_at("home", "share", "on")
+    check(
+        "./kit share on, when it's on already: remembers the network this computer is on",
+        rc == 0 and "already on" in out and len(networks()) == 1,
+        out,
+    )
+    rc, out = kit_at("cafe", "share")
+    check(
+        "./kit share, on another network: sharing is paused there, and shows no address or code",
+        rc == 0 and "Sharing is paused" in out and "192.168.1.20" not in out and "Access code" not in out,
+        out,
+    )
+    rc, out = kit_at("cafe", "share", "on")
+    check(
+        "./kit share on, there: shares on that network too",
+        rc == 0 and "on for this network too" in out and "open http://192.168.1.20" in out and len(networks()) == 2,
+        out,
+    )
+    rc, out = kit_at("home", "share")
+    check("./kit share: ...and still at home", "open http://192.168.1.20" in out and "paused" not in out, out)
+    kit_at("cafe", "share", "off")
+    rc, out = kit_at("cafe", "share", "on")
+    rc2, out2 = kit_at("home", "share")
+    check(
+        "./kit share on, after off: on the network this computer is on only",
+        rc == 0 and len(networks()) == 1 and "Sharing is paused" in out2,
+        out + out2,
+    )
     rc, out = kit_cmd("share", "off")
     check("./kit share off", rc == 0 and '"share_on_network": false' in mine.read_text())
 
@@ -661,6 +701,13 @@ try:
         check(
             "./kit share on, when it's on already: leaves the running kit be",
             rc == 0 and "already on" in out and not calls.exists(),
+            out,
+        )
+        kit_at("home", "share", "on")
+        rc, out = kit_at("cafe", "share")
+        check(
+            "./kit share: a home server (./kit autostart on) shares on whatever network it's on",
+            "open http://192.168.1.20" in out and "paused" not in out,
             out,
         )
         other = unit.read_text().replace(str(k2), str(work / "elsewhere"))
@@ -712,9 +759,10 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         stderr=subprocess.STDOUT,
         text=True,
         stdin=subprocess.DEVNULL,
-        env={**env, "KIT_KIWIX_TOOLS_BIN": str(fake)},
+        env={**env, "KIT_KIWIX_TOOLS_BIN": str(fake), "KIT_NETWORK": str(nets)},
         start_new_session=True,
     )
+    nets.write_text("192.168.1.20 home\n127.0.0.1 home\n")  # this test reaches the gate at 127.0.0.1
     running.append(p)
     lines = []
     threading.Thread(target=lambda: [lines.append(x) for x in p.stdout], daemon=True).start()
@@ -726,6 +774,11 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         "launcher, sharing on: prints the home network address and the access code",
         f"On your home network: open http://192.168.1.20:{sport}" in out and "Access code: 1357 2468" in out,
         out,
+    )
+    check(
+        "launcher, sharing on: a kit from before remembers the network it first shares on",
+        len(networks()) == 1,
+        str(networks()),
     )
     check(
         "launcher, sharing on: the library still listens on 127.0.0.1 only",
@@ -892,6 +945,36 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         and answer.get("devices") == [],
         f"{status} {answer} {r6.status}",
     )
+
+    def gate_answers():
+        try:
+            req("GET", "/", headers={"Accept": "text/html"})
+            return True
+        except (http.client.HTTPException, OSError):
+            return False
+
+    seen = len(lines)
+    nets.write_text("192.168.1.20 cafe\n127.0.0.1 cafe\n")
+    paused = window_says("Sharing is paused", seen)
+    status, answer = ask_notes("/share", page)
+    check(
+        "launcher, at a café: sharing pauses, the window and the kit page say so, and the gate turns connections away",
+        paused and status == 200 and answer.get("paused") is True and not answer.get("address") and not gate_answers(),
+        f"{status} {answer} {''.join(lines[seen:])}",
+    )
+    seen = len(lines)
+    status, answer = put_share({"on": True})
+    check(
+        "launcher: Share on this network too: the gate answers there, and the window says so",
+        status == 200
+        and answer.get("paused") is False
+        and answer.get("address") == f"http://192.168.1.20:{sport}"
+        and gate_answers()
+        and window_says("Sharing is on again", seen),
+        f"{status} {answer}",
+    )
+    nets.write_text("192.168.1.20 home\n127.0.0.1 home\n")
+    check("launcher: ...and at home still", ask_notes("/share", page)[1].get("paused") is False)
     seen = len(lines)
     rc, out = kit_cmd("share", "off")
     check(

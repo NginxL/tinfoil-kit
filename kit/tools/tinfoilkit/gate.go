@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -47,6 +48,8 @@ type access struct {
 	Wrong   int      `json:"wrong,omitempty"`   // wrong codes in a row, from any device: at lockAfter, no code works
 	Old     []string `json:"old,omitempty"`     // the SHA-256 of the last few codes: a device that sends one isn't guessing
 	Devices []device `json:"devices,omitempty"` // the phones and laptops that are in
+	// the networks sharing was turned on in (netHash): on others the gate turns every connection away
+	Networks []string `json:"networks,omitempty"`
 }
 
 // device is a phone or laptop that typed the code and got a key of its own: its browser's cookie, or the app's.
@@ -435,6 +438,323 @@ func localName() string {
 	return ""
 }
 
+// ----------------------------------------------------------------------------- the networks it shares on
+
+// A kit on a laptop goes to cafés and hotels with it. Sharing stays on the networks it was turned on in: on any other,
+// the gate turns every connection away and stops telling phones the kit is there, until the person shares on that
+// network too. A network is known by its router's hardware address, which the computer has at hand from talking to
+// it, and also by the router's address and the network's size, for when it hasn't. A network with no router is this
+// computer's own (its hotspot, or a network for its virtual machines or for Tailscale), so the kit shares on it.
+
+// network is one network this computer is on: its address on it, what tells the network apart, how to know it again
+// if the router's hardware address is missing next time, and whether it has a router.
+type network struct {
+	IP, ID, Alt string
+	Routed      bool
+}
+
+// router is where a network sends what's for elsewhere: its address, and its hardware address when the computer has
+// it at hand.
+type router struct{ IP, MAC string }
+
+const (
+	maxNetworks = 32 // the most share.json keeps: two for each network
+	netEvery    = 5 * time.Second
+)
+
+// netHash is how share.json keeps a network: hashed, so the file doesn't say which router a home has.
+func netHash(id string) string { return sha256Hex("network " + id)[:16] }
+
+// remember adds the networks this computer is on to those the kit shares on. fresh forgets the others first, as
+// turning sharing on does. It says whether anything changed.
+func (a *access) remember(nets []network, fresh bool) bool {
+	var next []string
+	if !fresh {
+		next = append(next, a.Networks...)
+	}
+	for _, n := range nets {
+		for _, id := range []string{n.ID, n.Alt} {
+			if n.Routed && id != "" && !contains(next, netHash(id)) {
+				next = append(next, netHash(id))
+			}
+		}
+	}
+	if len(next) > maxNetworks {
+		next = next[len(next)-maxNetworks:]
+	}
+	changed := strings.Join(next, " ") != strings.Join(a.Networks, " ")
+	a.Networks = next
+	return changed
+}
+
+// sharing is where the kit shares, of the networks this computer is on.
+type sharing struct {
+	nets    []network
+	ok      map[string]bool // by this computer's address on each: whether the gate takes connections there
+	address string          // the address other devices open the kit at, or ""
+	paused  bool            // a network here has a router, and sharing wasn't turned on in it
+	home    bool            // a home server
+}
+
+// whereShared works out where the kit shares: on the networks sharing was turned on in, on all of them until it has
+// remembered one, on any network with no router, and on any network at all for a home server, which stays put.
+func whereShared(remembered []string, nets []network, home bool) sharing {
+	s := sharing{nets: nets, ok: map[string]bool{}, home: home}
+	for _, n := range nets {
+		s.ok[n.IP] = home || !n.Routed || len(remembered) == 0 || contains(remembered, netHash(n.ID))
+		s.paused = s.paused || !s.ok[n.IP]
+	}
+	// Phones and laptops are on the likeliest network with a router. While sharing is paused on one, the kit gives no
+	// address: another could be for a VPN or for virtual machines, and the phones are on the paused one.
+	for _, n := range nets {
+		if !s.paused && s.address == "" && (n.Routed || !routed(nets)) {
+			s.address = n.IP
+		}
+	}
+	return s
+}
+
+// routed says whether any of these networks has a router.
+func routed(nets []network) bool {
+	for _, n := range nets {
+		if n.Routed {
+			return true
+		}
+	}
+	return false
+}
+
+// homeServer says whether this kit starts with the computer (./kit autostart on).
+func homeServer(kit string) bool { return autostartState(kit, "") == "on" }
+
+// pausedWords is what the kit's window and ./kit share say on a network the kit doesn't share on.
+func pausedWords() string {
+	return "  Sharing is paused: this computer is on a network you haven't shared the kit on. To share it\n" +
+		"  here too, open Share with family on the kit page, or run " + kitCmd("share on") + "."
+}
+
+var netCache struct {
+	sync.Mutex
+	at   time.Time
+	pick string // KIT_LAN_IP as it was
+	nets []network
+}
+
+// networksHere lists the networks this computer is on, the likeliest first, and looks again at most every 2
+// seconds. KIT_NETWORK names a file that says instead, for tests: a line for each, like "192.168.1.20 home".
+func networksHere() []network {
+	if f := os.Getenv("KIT_NETWORK"); f != "" {
+		data, _ := os.ReadFile(f)
+		var nets []network
+		for _, line := range strings.Split(string(data), "\n") {
+			if w := strings.Fields(line); len(w) == 2 {
+				nets = append(nets, network{IP: w[0], ID: "test " + w[1], Routed: true})
+			}
+		}
+		return nets
+	}
+	netCache.Lock()
+	defer netCache.Unlock()
+	if pick := os.Getenv("KIT_LAN_IP"); time.Since(netCache.at) > 2*time.Second || pick != netCache.pick {
+		names, subnets := interfaces()
+		netCache.nets, netCache.at, netCache.pick = findNetworks(lanIPs(), routerTable(names), subnets), time.Now(), pick
+	}
+	return netCache.nets
+}
+
+// findNetworks tells apart the networks this computer's addresses are on.
+func findNetworks(ips []string, routers map[string]router, subnets map[string]string) []network {
+	var nets []network
+	for _, ip := range ips {
+		r, sub := routers[ip], subnets[ip]
+		n := network{IP: ip, Routed: r.IP != ""}
+		switch {
+		case r.MAC != "":
+			n.ID, n.Alt = "router "+r.MAC, "router "+r.IP+" on "+sub
+		case r.IP != "":
+			n.ID = "router " + r.IP + " on " + sub
+		case sub != "": // no router: a cable to another computer, or this computer's own hotspot
+			n.ID = "network " + sub
+		default:
+			n.ID = "address " + ip
+		}
+		nets = append(nets, n)
+	}
+	return nets
+}
+
+// interfaces gives each of this computer's IPv4 addresses its network interface's name, and its network as
+// 192.168.1.0/24.
+func interfaces() (names, subnets map[string]string) {
+	names, subnets = map[string]string{}, map[string]string{}
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
+				ip := n.IP.String()
+				names[ip], subnets[ip] = ifc.Name, (&net.IPNet{IP: n.IP.Mask(n.Mask), Mask: n.Mask}).String()
+			}
+		}
+	}
+	return names, subnets
+}
+
+// routerTable gives each of this computer's addresses its network's router, from the computer's own routing and ARP
+// tables. Nothing is sent: sending to the router would ask a Mac's permission to find devices on local networks.
+func routerTable(names map[string]string) map[string]router {
+	switch {
+	case windows:
+		return windowsRouters(table("route", "print", "-4"), table("arp", "-a"))
+	case mac:
+		return byAddress(macRouters(table("netstat", "-rn", "-f", "inet"), table("arp", "-an")), names)
+	}
+	route, _ := os.ReadFile("/proc/net/route")
+	arp, _ := os.ReadFile("/proc/net/arp")
+	return byAddress(linuxRouters(string(route), string(arp)), names)
+}
+
+// table is what one of the computer's own commands prints, or "" if it takes more than a few seconds.
+func table(name string, args ...string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, name, args...).Output()
+	return string(out)
+}
+
+// byAddress gives each address the router of its network interface.
+func byAddress(routers map[string]router, names map[string]string) map[string]router {
+	out := map[string]router{}
+	for ip, name := range names {
+		if r, ok := routers[name]; ok {
+			out[ip] = r
+		}
+	}
+	return out
+}
+
+// linuxRouters reads /proc/net/route and /proc/net/arp: each interface's default route with the lowest metric, and
+// the router's hardware address when the kernel has it.
+func linuxRouters(route, arp string) map[string]router {
+	out, metric := map[string]router{}, map[string]int{}
+	for _, line := range strings.Split(route, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 7 || f[1] != "00000000" {
+			continue
+		}
+		flags, err1 := strconv.ParseUint(f[3], 16, 16)
+		gw, err2 := strconv.ParseUint(f[2], 16, 32)
+		m, err3 := strconv.Atoi(f[6])
+		if err1 != nil || err2 != nil || err3 != nil || flags&2 == 0 || gw == 0 { // 2: RTF_GATEWAY
+			continue
+		}
+		if old, seen := metric[f[0]]; seen && old <= m {
+			continue
+		}
+		metric[f[0]] = m
+		out[f[0]] = router{IP: net.IPv4(byte(gw), byte(gw>>8), byte(gw>>16), byte(gw>>24)).String()} // little-endian
+	}
+	for _, line := range strings.Split(arp, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 6 {
+			continue
+		}
+		flags, err := strconv.ParseUint(strings.TrimPrefix(f[2], "0x"), 16, 16)
+		if r, ok := out[f[5]]; ok && err == nil && flags&2 != 0 && r.IP == f[0] { // 2: ATF_COM, the address is known
+			r.MAC = normMAC(f[3])
+			out[f[5]] = r
+		}
+	}
+	return out
+}
+
+var macARP = regexp.MustCompile(`\((\d{1,3}(?:\.\d{1,3}){3})\) at ([0-9a-fA-F:]+) on (\S+)`)
+
+// macRouters reads netstat -rn -f inet and arp -an on a Mac: each interface's first default route, and the router's
+// hardware address when the Mac has it.
+func macRouters(netstat, arp string) map[string]router {
+	out, netif := map[string]router{}, -1
+	for _, line := range strings.Split(netstat, "\n") {
+		f := strings.Fields(line)
+		if len(f) > 0 && f[0] == "Destination" {
+			netif = -1
+			for i, w := range f {
+				if w == "Netif" {
+					netif = i
+				}
+			}
+			continue
+		}
+		if netif < 0 || len(f) <= netif || f[0] != "default" || net.ParseIP(f[1]).To4() == nil {
+			continue
+		}
+		if _, seen := out[f[netif]]; !seen {
+			out[f[netif]] = router{IP: f[1]}
+		}
+	}
+	for _, m := range macARP.FindAllStringSubmatch(arp, -1) {
+		if r, ok := out[m[3]]; ok && r.IP == m[1] {
+			r.MAC = normMAC(m[2])
+			out[m[3]] = r
+		}
+	}
+	return out
+}
+
+var (
+	winRoute = regexp.MustCompile(`(?m)^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\d{1,3}(?:\.\d{1,3}){3})\s+(\d+)\s*$`)
+	winIface = regexp.MustCompile(`(\d{1,3}(?:\.\d{1,3}){3})\s+---\s+0x[0-9a-fA-F]+`)
+	winARP   = regexp.MustCompile(`^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})\s`)
+)
+
+// windowsRouters reads route print -4 and arp -a on Windows, which name each network by this computer's address on
+// it: each one's default route with the lowest metric, and the router's hardware address when Windows has it. Only
+// the addresses and numbers are read, as the words are in the computer's own language.
+func windowsRouters(route, arp string) map[string]router {
+	out, metric := map[string]router{}, map[string]int{}
+	for _, m := range winRoute.FindAllStringSubmatch(route, -1) {
+		n, _ := strconv.Atoi(m[3])
+		if old, seen := metric[m[2]]; seen && old <= n {
+			continue
+		}
+		metric[m[2]], out[m[2]] = n, router{IP: m[1]}
+	}
+	iface := ""
+	for _, line := range strings.Split(arp, "\n") {
+		if m := winIface.FindStringSubmatch(line); m != nil {
+			iface = m[1]
+		} else if m := winARP.FindStringSubmatch(line); m != nil {
+			if r, ok := out[iface]; ok && r.IP == m[1] {
+				r.MAC = normMAC(m[2])
+				out[iface] = r
+			}
+		}
+	}
+	return out
+}
+
+// normMAC writes a hardware address as aa:bb:cc:dd:ee:ff, from the ways the computers' tables write it (a Mac leaves
+// out leading zeros, Windows uses dashes), or "" for none.
+func normMAC(s string) string {
+	parts := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return r == ':' || r == '-' })
+	if len(parts) != 6 {
+		return ""
+	}
+	none, all := true, true
+	for i, p := range parts {
+		v, err := strconv.ParseUint(p, 16, 8)
+		if err != nil {
+			return ""
+		}
+		parts[i] = fmt.Sprintf("%02x", v)
+		none, all = none && v == 0, all && v == 255
+	}
+	if none || all {
+		return ""
+	}
+	return strings.Join(parts, ":")
+}
+
 // joinURL is the link in the QR code: it opens the kit and lets the device in.
 func joinURL(host, code string) string { return "http://" + host + "/?code=" + url.QueryEscape(code) }
 
@@ -456,21 +776,24 @@ func gatePort(port int) int {
 
 func banner(kit string, port int, qr bool) string {
 	a, _ := loadAccess(kit, true)
-	ips := lanIPs()
-	if len(ips) == 0 {
+	w := whereShared(a.Networks, networksHere(), homeServer(kit))
+	if len(w.nets) == 0 {
 		return fmt.Sprintf("  Sharing is on (access code %s), but this computer isn't on a home network.\n"+
 			"  Connect it to your Wi-Fi or router (no internet needed), then run %s to see its\n  address.",
 			prettyCode(a.Code), kitCmd("share"))
 	}
+	if w.address == "" {
+		return pausedWords()
+	}
 	lines := []string{
-		fmt.Sprintf("  On your home network: open http://%s:%d on a phone or laptop", ips[0], port),
+		fmt.Sprintf("  On your home network: open http://%s:%d on a phone or laptop", w.address, port),
 		"  Access code: " + prettyCode(a.Code),
 	}
 	if name := localName(); name != "" {
 		lines = append(lines, fmt.Sprintf("  Laptops can also use http://%s:%d", name, port))
 	}
 	if qr && colorsOn() {
-		if g, err := qrCode(joinURL(fmt.Sprintf("%s:%d", ips[0], port), a.Code), -1); err == nil {
+		if g, err := qrCode(joinURL(fmt.Sprintf("%s:%d", w.address, port), a.Code), -1); err == nil {
 			lines = append(lines, "  Or scan this with a phone's camera:", "", qrText(g), "")
 		}
 	}
@@ -618,6 +941,21 @@ type gate struct {
 	seen     map[string]time.Time // when each device was last seen, to the hour
 	old      map[string]bool      // the SHA-256 of codes that are out of date
 	wrong    int                  // wrong codes in a row, with any share.json couldn't keep
+	networks []string             // the networks sharing was turned on in (netHash)
+	nets     map[string]bool      // this computer's addresses, and whether the gate shares on each one's network
+	netsAt   time.Time
+	home     bool // a home server, which shares on any network
+
+	checking    sync.Mutex                  // one look at the networks at a time
+	state       string                      // "shared" or "paused": where the kit was last on a network
+	last        string                      // the same, or "" for on no network, as the log last said
+	started     bool                        // the kit's window has said where it shares
+	advertise   func() (stop func())        // tells phones on the network that the kit is here
+	unadvertise func()                      // stops that, while it's on
+	moved       func(shared bool, port int) // tells the kit's window when sharing pauses, or starts again
+	logTo       io.Writer
+	quit        chan struct{}
+	quitOnce    sync.Once
 }
 
 func newGate(kit string, port int, ports map[string]int) (*gate, error) {
@@ -629,18 +967,21 @@ func newGate(kit string, port int, ports map[string]int) (*gate, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &gate{kit: kit, port: ln.Addr().(*net.TCPAddr).Port, ports: ports, ln: &capped{Listener: ln, per: map[string]int{}},
-		failures: map[string][]time.Time{}, release: func() {}}
+	g := &gate{kit: kit, port: ln.Addr().(*net.TCPAddr).Port, ports: ports, failures: map[string][]time.Time{},
+		release: func() {}, logTo: io.Discard, quit: make(chan struct{})}
+	g.ln = &capped{Listener: ln, per: map[string]int{}, welcome: g.welcome}
 	g.srv = &http.Server{Handler: g, ReadHeaderTimeout: time.Minute, IdleTimeout: gateIdle}
 	return g, nil
 }
 
 // capped is the gate's listener, which holds each device to perDevice connections at once, and everyone to allDevice.
+// It turns away at once what comes in on a network the kit doesn't share on.
 type capped struct {
 	net.Listener
-	mu    sync.Mutex
-	per   map[string]int
-	total int
+	welcome func(local string) bool
+	mu      sync.Mutex
+	per     map[string]int
+	total   int
 }
 
 func (c *capped) Accept() (net.Conn, error) {
@@ -648,6 +989,10 @@ func (c *capped) Accept() (net.Conn, error) {
 		conn, err := c.Listener.Accept()
 		if err != nil {
 			return nil, err
+		}
+		if local, _, _ := net.SplitHostPort(conn.LocalAddr().String()); c.welcome != nil && !c.welcome(local) {
+			conn.Close()
+			continue
 		}
 		ip, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
 		c.mu.Lock()
@@ -691,9 +1036,118 @@ func (g *gate) serve(errs io.Writer) error {
 
 // close stops sharing: the gate stops listening and drops every device's connection.
 func (g *gate) close() {
+	g.quitOnce.Do(func() { close(g.quit) })
+	g.checking.Lock()
+	if g.unadvertise != nil {
+		g.unadvertise()
+		g.unadvertise = nil
+	}
+	g.checking.Unlock()
 	g.srv.Close()
 	g.ln.Close()
 	g.release()
+}
+
+// welcome says whether the gate takes a connection that came in at local, this computer's address on one of its
+// networks: only on a network the kit shares on, and always from this computer itself.
+func (g *gate) welcome(local string) bool {
+	g.mu.Lock()
+	ok, home, stale := g.nets, g.home, time.Since(g.netsAt) > 2*time.Second
+	g.mu.Unlock()
+	if stale {
+		w := g.refresh()
+		ok, home = w.ok, w.home
+	}
+	shared, known := ok[local]
+	ip := net.ParseIP(local)
+	return home || shared || !known && ip != nil && ip.IsLoopback()
+}
+
+// refresh works out again where the gate shares, for the connections it takes.
+func (g *gate) refresh() sharing {
+	nets, home := networksHere(), homeServer(g.kit)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.load()
+	w := whereShared(g.networks, nets, home)
+	g.nets, g.netsAt, g.home = w.ok, time.Now(), home
+	return w
+}
+
+// watch looks at this computer's networks now, and again every few seconds while the gate runs.
+func (g *gate) watch() {
+	g.recheck()
+	go func() {
+		t := time.NewTicker(netEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-g.quit:
+				return
+			case <-t.C:
+				g.recheck()
+			}
+		}
+	}()
+}
+
+// recheck looks at this computer's networks again. Phones hear that the kit is here only while the gate shares on one
+// of them, and the kit's window hears when sharing pauses on a network it wasn't turned on in, or starts again. A kit
+// from before sharing remembered its networks remembers the first one it shares on.
+func (g *gate) recheck() {
+	g.checking.Lock()
+	defer g.checking.Unlock()
+	select {
+	case <-g.quit:
+		return
+	default:
+	}
+	g.mu.Lock()
+	g.load()
+	learn := len(g.networks) == 0
+	g.mu.Unlock()
+	if nets := networksHere(); learn && routed(nets) {
+		if _, err := changeAccess(g.kit, func(a *access) bool { return len(a.Networks) == 0 && a.remember(nets, true) }); err == nil {
+			g.forget()
+		}
+	}
+	w := g.refresh()
+	state, shared, known := "", 0, 0
+	for _, n := range w.nets {
+		if w.ok[n.IP] {
+			shared++
+		}
+		if n.Alt != "" {
+			known++
+		}
+	}
+	switch {
+	case w.paused:
+		state = "paused"
+	case w.address != "":
+		state = "shared"
+	}
+	if state == "shared" && g.unadvertise == nil && g.advertise != nil {
+		g.unadvertise = g.advertise()
+	} else if state != "shared" && g.unadvertise != nil {
+		g.unadvertise()
+		g.unadvertise = nil
+	}
+	prev, last := g.state, g.last
+	if g.last = state; state != "" {
+		g.state = state
+	}
+	if state != last || !g.started {
+		fmt.Fprintf(g.logTo, "%s On %d network(s), sharing on %d; %d known by the router's hardware address\n",
+			time.Now().Format("2006/01/02 15:04:05"), len(w.nets), shared, known)
+	}
+	if !g.started {
+		g.started = true // the kit's window said where it shares as it started
+		return
+	}
+	if state != "" && state != prev && (state == "paused" || prev == "paused") && g.moved != nil {
+		g.moved(state == "shared", g.port)
+	}
 }
 
 // forget makes the gate read share.json again, as it does when the file's time or size changes: a change from this
@@ -731,6 +1185,7 @@ func (g *gate) load() {
 	for _, h := range a.Old {
 		g.old[h] = true
 	}
+	g.networks = a.Networks
 	g.accMtime, g.accSize, g.accSeen = mtime, size, true
 }
 
@@ -983,10 +1438,25 @@ func (g *gate) publicHost(r *http.Request) string {
 	if ip := net.ParseIP(strings.Trim(name, "[]")); ip != nil && ip.To4() != nil && !ip.IsLoopback() {
 		return host
 	}
-	if ips := lanIPs(); len(ips) > 0 {
-		return fmt.Sprintf("%s:%d", ips[0], g.port)
+	if ip := hereFor(r); ip != "" {
+		return fmt.Sprintf("%s:%d", ip, g.port)
 	}
 	return host
+}
+
+// hereFor is this computer's address on the network a request came in on, or else its likeliest one.
+func hereFor(r *http.Request) string {
+	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		if s, _, err := net.SplitHostPort(a.String()); err == nil {
+			if ip := net.ParseIP(s); ip != nil && ip.To4() != nil && !ip.IsLoopback() {
+				return s
+			}
+		}
+	}
+	if ips := lanIPs(); len(ips) > 0 {
+		return ips[0]
+	}
+	return ""
 }
 
 func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -998,8 +1468,8 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !localHost(r.Host) {
 		where := ""
-		if ips := lanIPs(); len(ips) > 0 {
-			where = fmt.Sprintf(" Open http://%s:%d instead.", ips[0], g.port)
+		if ip := hereFor(r); ip != "" {
+			where = fmt.Sprintf(" Open http://%s:%d instead.", ip, g.port)
 		}
 		g.send(w, r, 403, textPlain, "Tinfoil Kit doesn't answer to that name."+where+"\n", true)
 		return
@@ -1396,7 +1866,7 @@ func htmlEscape(s string) string {
 }
 
 // startGate starts the gate on port, in this program, logging to logPath.
-func startGate(kit, logPath string, port int, ports map[string]int) (*gate, error) {
+func startGate(kit, logPath string, port int, ports map[string]int, moved func(shared bool, port int)) (*gate, error) {
 	logf, _ := os.Create(logPath)
 	var out io.Writer = io.Discard
 	if logf != nil {
@@ -1411,8 +1881,9 @@ func startGate(kit, logPath string, port int, ports map[string]int) (*gate, erro
 		return nil, err
 	}
 	fmt.Fprintf(out, "Sharing on port %d: %s\n", g.port, describePorts(ports))
-	awake, told := stayAwake(), advertise(g.port)
-	g.release = func() { told(); awake() }
+	g.release, g.logTo, g.moved = stayAwake(), out, moved
+	g.advertise = func() func() { return advertise(g.port) }
+	g.watch()
 	go func() {
 		g.serve(out)
 		if logf != nil {
@@ -1507,10 +1978,23 @@ func (s *sharer) running() int {
 	return s.g.port
 }
 
-// set turns sharing on or off, now and from the next start. It returns a note for the page, or "".
+// current is the gate this program runs, or nil.
+func (s *sharer) current() *gate {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.g
+}
+
+// set turns sharing on or off, now and from the next start. Turned on, the kit shares on the network this computer
+// is on: only on it if sharing was off, and on it too if sharing was on elsewhere. It returns a note for the page, or
+// "".
 func (s *sharer) set(on bool) (string, error) {
 	note := ""
 	if on {
+		was, nets := isTrue(loadConfig(s.kit).child("settings").get("share_on_network")), networksHere()
+		if err := s.change(func(a *access) bool { return a.remember(nets, !was) }); err != nil {
+			return "", err
+		}
 		if s.running() == 0 && gatePort(s.port) == 0 {
 			g, started, err := s.start()
 			if err != nil {
@@ -1519,6 +2003,9 @@ func (s *sharer) set(on bool) (string, error) {
 			if started && s.told != nil {
 				s.told(true, g.port)
 			}
+		}
+		if g := s.current(); g != nil {
+			g.recheck()
 		}
 		if windows {
 			exe, _ := os.Executable()
@@ -1660,7 +2147,10 @@ func runGate(args []string) int {
 	}
 	fmt.Printf("Sharing on port %d: %s\n", g.port, describePorts(want))
 	stayAwake()
-	defer advertise(g.port)()
+	g.logTo = os.Stdout
+	g.advertise = func() func() { return advertise(g.port) }
+	g.watch()
+	defer g.close()
 	if err := g.serve(os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

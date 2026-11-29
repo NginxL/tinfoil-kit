@@ -701,7 +701,8 @@
       #shareDevices .note {
         margin: 10px 0 0;
       }
-      #shareLocked {
+      #shareLocked,
+      #sharePaused {
         border-color: var(--signal);
       }
       #shareDevices .label {
@@ -1586,6 +1587,13 @@
             work.
           </p>
           <button id="letInBtn" type="button">Let new devices in</button>
+        </div>
+        <div id="sharePaused" class="card" hidden>
+          <p>
+            Sharing is paused: this computer is on a network you haven't shared the kit on. If it's your own
+            <span style="white-space: nowrap">Wi-Fi</span> or a phone's hotspot, you can share on it too.
+          </p>
+          <button id="shareHereBtn" type="button">Share on this network too</button>
         </div>
         <div id="shareOn" class="card" hidden>
           <p>
@@ -3717,18 +3725,22 @@
           function showShare(s) {
             var on = Boolean(s && s.address),
               shared = on || Boolean(s && s.shared),
+              paused = shared && !on && Boolean(s && s.paused),
               qr = s && s.qr ? "data:image/svg+xml," + encodeURIComponent(s.qr) : "/_kit/qr.svg";
             $("sharePill").hidden = $("shareOn").hidden = !on;
             $("shareLine").textContent = on
               ? "Shared on this network"
-              : shared
-                ? "Shared, but not on a network"
-                : "Not shared";
+              : paused
+                ? "Paused on this network"
+                : shared
+                  ? "Shared, but not on a network"
+                  : "Not shared";
             $("shareLine").className = "pill" + (on ? " ok" : "");
-            $("shareState").textContent = shared ? "On" : "Off";
-            $("shareState").classList.toggle("on", shared);
+            $("shareState").textContent = paused ? "Paused" : shared ? "On" : "Off";
+            $("shareState").classList.toggle("on", shared && !paused);
             summarize();
-            $("shareNoNet").hidden = on || !shared;
+            $("sharePaused").hidden = !paused || Boolean(GATE);
+            $("shareNoNet").hidden = on || !shared || paused;
             $("shareOff").hidden = shared || Boolean(GATE);
             $("shareControls").hidden = !shared || !(s && s.canChange) || Boolean(GATE);
             $("shareNotHere").hidden = !GATE;
@@ -3771,7 +3783,9 @@
             if (shareBusy) return;
             shareBusy = true;
             $("shareSay").textContent = body.on
-              ? "Turning sharing on..."
+              ? $("sharePaused").hidden
+                ? "Turning sharing on..."
+                : "Sharing on this network..."
               : body.on === false
                 ? "Turning sharing off..."
                 : "";
@@ -3801,6 +3815,7 @@
           }
           [
             ["shareOnBtn", { on: true }, "inviteCopy"],
+            ["shareHereBtn", { on: true }, "inviteCopy"],
             ["shareOffBtn", { on: false }, "shareOnBtn"],
             ["newCodeBtn", { newCode: true }, "newCodeBtn"],
             ["letInBtn", { letIn: true }, "inviteCopy"],
@@ -5510,6 +5525,9 @@
           loadPlaces();
           loadNotes();
           loadShare();
+          document.addEventListener("visibilitychange", function () {
+            if (!document.hidden && !GATE) loadShare(); // a laptop that slept may be on another network now
+          });
           if (tabInAddress()) showTab(tabInAddress());
           loadBooks().catch(function (e) {
             $("bookList").textContent = "Could not load the book list: " + e.message;

@@ -573,7 +573,8 @@ func (n *notesServer) sendFile(w http.ResponseWriter, r *http.Request, rel strin
 // access code, and the QR code, whose link carries the code. The kit page on this computer shows them, and copies
 // that link for the person to text. A device at /data/share through the gate learns only what it was let in with.
 //
-// here is true for this computer, which may turn sharing on and off (canChange) when the launcher runs this server.
+// here is true for this computer, which may turn sharing on and off (canChange) when the launcher runs this server,
+// and learns whether sharing is paused on a network this computer is on (paused).
 func (n *notesServer) share(here bool) map[string]any {
 	sh := n.sharing.Load()
 	off := map[string]any{"shared": false}
@@ -606,19 +607,24 @@ func (n *notesServer) share(here bool) map[string]any {
 		}
 		s["devices"], s["locked"] = devices, a.Wrong >= lockAfter
 	}
-	if ips := lanIPs(); len(ips) > 0 { // else this computer isn't on a network yet
-		host := fmt.Sprintf("%s:%d", ips[0], port)
+	w := whereShared(a.Networks, networksHere(), homeServer(n.kit))
+	if w.address != "" { // else this computer isn't on a network yet, or sharing paused on it
+		host := fmt.Sprintf("%s:%d", w.address, port)
 		s["address"] = "http://" + host
 		if q, err := qrCode(joinURL(host, a.Code), -1); err == nil {
 			s["qr"] = qrSVG(q)
 		}
 	}
+	if here {
+		s["paused"] = w.paused
+	}
 	return s
 }
 
-// setShare turns sharing on or off ({"on": true}), gives the kit a new access code ({"newCode": true}), lets family
-// edit the notes and pins ({"edits": true}), signs one device out ({"remove": "a1b2c3"}) or lets new devices type the
-// code again ({"letIn": true}), then answers as GET /share does, with a note for the page if there's one.
+// setShare turns sharing on or off ({"on": true}, which also shares on this network if sharing paused on it), gives
+// the kit a new access code ({"newCode": true}), lets family edit the notes and pins ({"edits": true}), signs one
+// device out ({"remove": "a1b2c3"}) or lets new devices type the code again ({"letIn": true}), then answers as GET
+// /share does, with a note for the page if there's one.
 func (n *notesServer) setShare(b map[string]any) (map[string]any, error) {
 	on, hasOn := b["on"].(bool)
 	fresh, _ := b["newCode"].(bool)

@@ -60,16 +60,18 @@ loads, or **AI off**, and **Shared** while others can use it. Click it for more.
   - `Gemma-4-E4B`: small. Use it to **save battery**. On an 8 GB laptop the kit starts with it.
 - The first answer after switching models takes up to a minute while it loads. After that it's quick.
 - **Share with family** (under More): click **Turn on sharing**, then text the message it gives you: its link opens the
-  kit on a phone or laptop on the same Wi-Fi, code included. Or they open the address it shows and type the access
-  code, or scan the QR code. No internet needed, only a Wi-Fi network: your router on a battery backup, a small
-  battery-powered travel router, or a phone's hotspot (an iPhone's may not turn on without cell service). Nobody
-  without the code gets in. Sharing stays on, every time the kit starts, until you click **Turn off sharing**; **New
-  code** signs every device out, and **Remove** beside one of the phones and laptops it lists signs that one out.
-  Only the computer the kit runs on can do these. Family can read your notes and
-  pins there, and change them once you tick **Let family edit notes and pins**. In the app folder, `./kit share on`
-  and `./kit share off` do the same (`.\kit.cmd share on` on Windows), and `bash "Open Tinfoil Kit.command" --share`
-  in the `TinfoilKit` folder shares for one run. If macOS asks whether to accept incoming connections, click
-  **Allow**. If Windows asks about tinfoilkit-windows-x64.exe, click **Allow access**.
+  kit on a phone or laptop on the same Wi-Fi, code included. Or they open the address it shows and type the access code,
+  or scan the QR code. No internet needed, only a Wi-Fi network: your router on a battery backup, a small
+  battery-powered travel router, or a phone's hotspot (an iPhone's may not turn on without cell service). Nobody without
+  the code gets in. Sharing stays on, every time the kit starts, until you click **Turn off sharing**; **New code**
+  signs every device out, and **Remove** beside one of the phones and laptops it lists signs that one out. Only the
+  computer the kit runs on can do these. It shares only on the Wi-Fi you turned it on in: take the laptop to a café or a
+  hotel and sharing pauses there, so nobody on that network can reach the kit. On your own Wi-Fi or a phone's hotspot,
+  click **Share on this network too**. Family can read your notes and pins there, and change them once you tick **Let
+  family edit notes and pins**. In the app folder, `./kit share on` and `./kit share off` do the same
+  (`.\kit.cmd share on` on Windows), and `bash "Open Tinfoil Kit.command" --share` in the `TinfoilKit` folder shares for
+  one run. If macOS asks whether to accept incoming connections, click **Allow**. If Windows asks about
+  tinfoilkit-windows-x64.exe, click **Allow access**.
 
 The AI can be wrong. Treat it like a well-read friend, not a doctor: check the sources, and get trained help whenever
 you can.
@@ -218,9 +220,11 @@ and the Library tab don't use the AI, so they use almost nothing. Paper uses non
   Security > Files and Folders**, turn on **Removable Volumes** under Terminal, and start again.
 - Logs are in `data/logs`.
 - Phones can't open the shared address: they need the same Wi-Fi as the computer (a guest network often keeps devices
-  apart). `./kit share` shows the address and the access code again. On Windows, set the Wi-Fi as a private network
-  (**Settings > Network & internet**, then the Wi-Fi's properties), and if tinfoilkit-windows-x64.exe was refused, allow
-  it in **Windows Security > Firewall & network protection > Allow an app through firewall**, ticking **Private**.
+  apart). `./kit share` shows the address and the access code again. If it says sharing is paused, the computer is on a
+  network you haven't shared on: click **Share on this network too** under Share with family, or run `./kit share on`.
+  On Windows, set the Wi-Fi as a private network (**Settings > Network & internet**, then the Wi-Fi's properties), and
+  if tinfoilkit-windows-x64.exe was refused, allow it in **Windows Security > Firewall & network protection > Allow an
+  app through firewall**, ticking **Private**.
 - If a model won't load or is very slow, quit other apps (big models need most of a 32 GB laptop's memory), or use
   `Gemma-4-E4B`. Starting with `bash "Open Tinfoil Kit.command" --no-maps` frees about 5 GB by not starting the map
   servers.
@@ -280,6 +284,8 @@ folder: `./kit sync -y && ./kit test`, then `./kit share on` and `./kit autostar
   change the notes and pins, which only the server can otherwise. `./kit share` lists the phones and laptops that are
   in, and `./kit share remove ID` signs one out. After 100 wrong codes in a row the kit stops taking codes until
   `./kit share let-in`.
+- A home server shares on any network it's on, since it stays put. Before taking one out of the house, run
+  `./kit share off`.
 - Another program already using port 8000: set `share_port` in `data/kit.json` to a free port.
 - In an outage the router needs power too, even with no internet: keep it and the server on a battery backup.
 

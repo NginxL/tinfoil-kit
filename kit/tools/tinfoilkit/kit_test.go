@@ -441,6 +441,194 @@ func TestDevices(t *testing.T) {
 	}
 }
 
+// Sharing stays on the networks it was turned on in, each known by its router's hardware address from the
+// computer's own tables.
+func TestNetworks(t *testing.T) {
+	for in, want := range map[string]string{
+		"a4:2b:b0:12:34:56": "a4:2b:b0:12:34:56", "A4-2B-B0-02-04-06": "a4:2b:b0:02:04:06", "1:0:5e:0:0:fb": "01:00:5e:00:00:fb",
+		"00:00:00:00:00:00": "", "ff:ff:ff:ff:ff:ff": "", "(incomplete)": "", "a4:2b:b0:12:34": "",
+	} {
+		if got := normMAC(in); got != want {
+			t.Errorf("hardware address %q: %q, not %q", in, got, want)
+		}
+	}
+	same := func(what string, got, want any) {
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: %v, not %v", what, got, want)
+		}
+	}
+	same("Linux's routers", linuxRouters(
+		"Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"+
+			"wlp2s0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"+
+			"eth0\t00000000\t0100000A\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"+
+			"eth0\t00000000\t0200000A\t0003\t0\t0\t50\t00000000\t0\t0\t0\n"+ // the lower metric
+			"wlp2s0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n"+
+			"docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n",
+		"IP address       HW type     Flags       HW address            Mask     Device\n"+
+			"192.168.1.1      0x1         0x2         a4:2b:b0:12:34:56     *        wlp2s0\n"+
+			"10.0.0.2         0x1         0x0         00:00:00:00:00:00     *        eth0\n"),
+		map[string]router{"wlp2s0": {"192.168.1.1", "a4:2b:b0:12:34:56"}, "eth0": {"10.0.0.2", ""}})
+	arp := "? (192.168.1.1) at a4:2b:b0:2:4:56 on en0 ifscope [ethernet]\n" +
+		"? (192.168.1.40) at (incomplete) on en0 ifscope [ethernet]\n" +
+		"? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]\n"
+	same("a Mac's routers", macRouters("Routing tables\n\nInternet:\n"+
+		"Destination        Gateway            Flags               Netif Expire\n"+
+		"default            192.168.1.1        UGScg                 en0       \n"+
+		"default            10.8.0.1           UGScIg              utun4       \n"+
+		"default            link#20            UCSIg           bridge100      !\n"+
+		"127                127.0.0.1          UCS                   lo0       \n"+
+		"192.168.1.1        a4:2b:b0:2:4:56    UHLWIir               en0   1186\n", arp),
+		map[string]router{"en0": {"192.168.1.1", "a4:2b:b0:02:04:56"}, "utun4": {"10.8.0.1", ""}})
+	same("an older Mac's", macRouters("Destination        Gateway            Flags        Refs      Use   Netif Expire\n"+
+		"default            192.168.1.1        UGSc           20        0     en0\n", arp),
+		map[string]router{"en0": {"192.168.1.1", "a4:2b:b0:02:04:56"}})
+	route := strings.ReplaceAll(`===========================================================================
+Interface List
+ 12...a4 2b b0 12 34 56 ......Intel(R) Wi-Fi 6 AX201 160MHz
+===========================================================================
+
+IPv4 Route Table
+===========================================================================
+Active Routes:
+Network Destination        Netmask          Gateway       Interface  Metric
+          0.0.0.0          0.0.0.0      192.168.1.1     192.168.1.23     35
+          0.0.0.0          0.0.0.0         On-link         10.8.0.2      5
+        127.0.0.0        255.0.0.0         On-link         127.0.0.1    331
+===========================================================================
+Persistent Routes:
+  Network Address          Netmask  Gateway Address  Metric
+          0.0.0.0          0.0.0.0      192.168.9.1  Default
+`, "\n", "\r\n")
+	same("Windows' routers, in German", windowsRouters(route, strings.ReplaceAll(`
+Schnittstelle: 192.168.1.23 --- 0xc
+  Internetadresse       Physische Adresse     Typ
+  192.168.1.1           a4-2b-b0-12-34-56     dynamisch
+  192.168.1.255         ff-ff-ff-ff-ff-ff     statisch
+
+Schnittstelle: 172.29.0.1 --- 0x2f
+  Internetadresse       Physische Adresse     Typ
+  192.168.1.1           00-15-5d-00-00-01     dynamisch
+`, "\n", "\r\n")), map[string]router{"192.168.1.23": {"192.168.1.1", "a4:2b:b0:12:34:56"}})
+	same("networks, by their routers", findNetworks([]string{"192.168.1.23", "10.8.0.2", "172.17.0.1", "192.168.1.99"},
+		map[string]router{"192.168.1.23": {"192.168.1.1", "a4:2b:b0:12:34:56"}, "10.8.0.2": {"10.8.0.1", ""}},
+		map[string]string{"192.168.1.23": "192.168.1.0/24", "10.8.0.2": "10.8.0.0/24", "172.17.0.1": "172.17.0.0/16"}),
+		[]network{{"192.168.1.23", "router a4:2b:b0:12:34:56", "router 192.168.1.1 on 192.168.1.0/24", true},
+			{"10.8.0.2", "router 10.8.0.1 on 10.8.0.0/24", "", true}, {"172.17.0.1", "network 172.17.0.0/16", "", false},
+			{"192.168.1.99", "address 192.168.1.99", "", false}})
+
+	home := []network{{"192.168.1.23", "router a4:2b:b0:12:34:56", "router 192.168.1.1 on 192.168.1.0/24", true},
+		{"172.17.0.1", "network 172.17.0.0/16", "", false}}
+	cafe := []network{{"192.168.1.23", "router 3c:22:fb:00:00:01", "router 192.168.1.1 on 192.168.1.0/24", true},
+		{"172.17.0.1", "network 172.17.0.0/16", "", false}}
+	var a access
+	if w := whereShared(a.Networks, cafe, false); w.paused || w.address != "192.168.1.23" {
+		t.Errorf("until it remembers a network, the kit shares on all of them: %+v", w)
+	}
+	if !a.remember(home, true) || len(a.Networks) != 2 || a.remember(home, false) {
+		t.Errorf("sharing remembers the network by its router's hardware address and address, once: %v", a.Networks)
+	}
+	if w := whereShared(a.Networks, home, false); w.paused || w.address != "192.168.1.23" || !w.ok["172.17.0.1"] {
+		t.Errorf("at home: %+v", w)
+	}
+	if w := whereShared(a.Networks, cafe, false); !w.paused || w.address != "" || w.ok["192.168.1.23"] || !w.ok["172.17.0.1"] {
+		t.Errorf("at a café whose router has the same address: paused, with no address to give, though a network "+
+			"with no router (for virtual machines) is the computer's own: %+v", w)
+	}
+	if w := whereShared(a.Networks, cafe, true); w.paused || w.address != "192.168.1.23" {
+		t.Errorf("a home server shares wherever it is: %+v", w)
+	}
+	if w := whereShared(a.Networks, []network{{"192.168.1.23", "router 192.168.1.1 on 192.168.1.0/24", "", true}}, false); w.paused {
+		t.Errorf("at home, with the router's hardware address missing from the computer's tables: %+v", w)
+	}
+	if !a.remember(cafe, false) || whereShared(a.Networks, cafe, false).paused || whereShared(a.Networks, home, false).paused {
+		t.Errorf("shared on the café's network too: on both")
+	}
+	if !a.remember(cafe, true) || !whereShared(a.Networks, home, false).paused {
+		t.Errorf("sharing turned on again at the café: there only")
+	}
+	for i := 0; i < 40; i++ {
+		a.remember([]network{{"10.0.0.2", fmt.Sprintf("router 02:00:00:00:00:%02x", i), "", true}}, false)
+	}
+	if len(a.Networks) != maxNetworks || !whereShared(a.Networks, []network{{"10.0.0.2", "router 02:00:00:00:00:27", "", true}}, false).ok["10.0.0.2"] {
+		t.Errorf("past %d, the networks remembered longest ago go: %d", maxNetworks, len(a.Networks))
+	}
+	if w := whereShared(a.Networks, nil, false); w.paused || w.address != "" {
+		t.Errorf("on no network: %+v", w)
+	}
+	if w := whereShared(a.Networks, []network{{"192.168.137.1", "network 192.168.137.0/24", "", false}}, false); w.paused || w.address != "192.168.137.1" {
+		t.Errorf("on this computer's own hotspot, with no router: shared there: %+v", w)
+	}
+
+	// The gate, on networks a test says this computer is on (127.0.0.1 among them, which it always lets in otherwise)
+	kit, where := t.TempDir(), filepath.Join(t.TempDir(), "networks")
+	t.Setenv("KIT_NETWORK", where)
+	at := func(nets string) {
+		if err := os.WriteFile(where, []byte(nets), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at("127.0.0.1 home\n")
+	if err := saveAccess(kit, access{Code: "48217736", Key: "ab"}); err != nil {
+		t.Fatal(err)
+	}
+	g, err := newGate(kit, 0, map[string]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.close()
+	var told []bool
+	ads := 0
+	g.advertise = func() func() { ads++; return func() { ads-- } }
+	g.moved = func(shared bool, _ int) { told = append(told, shared) }
+	go g.serve(io.Discard)
+	g.recheck()
+	if acc, _ := loadAccess(kit, false); len(acc.Networks) != 1 || ads != 1 {
+		t.Fatalf("a kit from before remembers the first network it shares on, and tells phones it's there: %v %d", acc.Networks, ads)
+	}
+	answers := func() bool {
+		g.mu.Lock()
+		g.netsAt = time.Time{} // as if a few seconds went by
+		g.mu.Unlock()
+		c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+		resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/", g.port))
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err == nil
+	}
+	if !answers() {
+		t.Error("at home, the gate answers")
+	}
+	at("127.0.0.1 cafe\n")
+	if answers() {
+		t.Error("at a café, the gate turns connections away")
+	}
+	g.recheck()
+	if ads != 0 || fmt.Sprint(told) != "[false]" {
+		t.Errorf("...stops telling phones the kit is there, and tells the kit's window: %d %v", ads, told)
+	}
+	at("192.168.1.20 cafe\n")
+	if !answers() {
+		t.Error("...but this computer itself still reaches it, as ./kit share does to see whether it runs")
+	}
+	at("127.0.0.1 cafe\n")
+	if _, err := changeAccess(kit, func(a *access) bool { return a.remember(networksHere(), false) }); err != nil {
+		t.Fatal(err)
+	}
+	g.forget()
+	g.recheck()
+	if !answers() || ads != 1 || fmt.Sprint(told) != "[false true]" {
+		t.Errorf("shared on the café's network too: it answers there, and says so: %d %v", ads, told)
+	}
+	at("")
+	g.recheck()
+	at("127.0.0.1 home\n")
+	g.recheck()
+	if !answers() || ads != 1 || fmt.Sprint(told) != "[false true]" {
+		t.Errorf("off a network and back home: nothing new for the window: %d %v", ads, told)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	top := t.TempDir()
 	kit := filepath.Join(top, "TinfoilKit")
@@ -653,7 +841,7 @@ func TestShareSwitch(t *testing.T) {
 	var told []string
 	sh := &sharer{kit: kit, port: sharePort, told: func(on bool, port int) { told = append(told, fmt.Sprint(on, port)) },
 		open: func() (*gate, error) {
-			return startGate(kit, filepath.Join(kit, "data", "logs", "share.log"), sharePort, map[string]int{"data": n.port})
+			return startGate(kit, filepath.Join(kit, "data", "logs", "share.log"), sharePort, map[string]int{"data": n.port}, nil)
 		}}
 	n.kit, n.sharePort = kit, sharePort
 	n.sharing.Store(sh)

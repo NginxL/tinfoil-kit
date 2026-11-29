@@ -118,6 +118,8 @@ share_check() { # KIT
   code="$(echo "$out" | sed -n 's/.*Access code: //p' | tr -d ' ' | head -1)"
   [ -n "$addr" ] && [ -n "$code" ] || { fail "./kit share showed no address or access code"; return; }
   python3 "$TESTS/drive.py" share "$addr" "$code" 8888 8080 || fail "the kit shared on the home network"
+  # how the kit knows this network again, from the routing and ARP tables of a real computer
+  grep -h "known by the router" "$1/data/logs/share.log" 2> /dev/null | tail -1
 }
 
 # Fails unless the kit's own program is what runs the kit: the launchers hand over to it.
