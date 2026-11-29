@@ -1,4 +1,4 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 
 import { checksum, findFile, monthOf, parseCatalog, viewerUrl } from "./kiwix";
 
@@ -74,6 +74,27 @@ test("the SHA-256 comes from the .sha256, else the .meta4", async () => {
   expect(await checksum(url, server({ [`${url}.meta4`]: meta4 }).get)).toBe(sum.toLowerCase());
   expect(await checksum(url, server({}).get)).toBeUndefined();
   await expect(checksum(url, server({ [`${url}.sha256`]: -1 }).get)).rejects.toThrow("Network request failed");
+});
+
+test("a request that isn't answered is given up on, so the book can ask again", async () => {
+  jest.useFakeTimers();
+  const fetch = jest.fn<typeof global.fetch>(
+    (_, init) =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("Aborted")))),
+  );
+  global.fetch = fetch;
+  try {
+    let settled = false;
+    const found = findFile(["wikipedia_en_medicine_mini"]).finally(() => (settled = true));
+    const given = expect(found).rejects.toThrow("Aborted");
+    await jest.advanceTimersByTimeAsync(29_000);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await given;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a book on Kiwix's website, and the month its file is from", () => {

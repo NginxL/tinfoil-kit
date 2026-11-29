@@ -26,6 +26,23 @@ export type ZimFile = {
 
 type Get = (url: string) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
+const WAIT = 30_000;
+
+// fetch, given up on after WAIT, answer and all. Android's never gives up by itself, so a request the network loses
+// would hold its book at Waiting to download for minutes, or, never answered, till the app starts again. Given up on,
+// it throws, and the book asks again a minute later.
+async function request(url: string) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), WAIT);
+  try {
+    const res = await fetch(url, { signal: stop.signal });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text: async () => text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const ZIM = /^(.+)_(\d{4}-\d{2})\.zim$/; // Kiwix's file names: wikipedia_en_medicine_mini_2026-10.zim
 
 function attr(tag: string, name: string): string {
@@ -53,7 +70,7 @@ export function parseCatalog(xml: string): Map<string, ZimFile> {
 // the catalog can leave out its edition (wikipedia_en_all, in its maxi, nopic and mini flavours), so the catalog is
 // asked for that first, then for each edition. Throws when the catalog can't be reached, so the book waits rather
 // than fails.
-export async function findFile(editions: string[], get: Get = fetch): Promise<ZimFile | undefined> {
+export async function findFile(editions: string[], get: Get = request): Promise<ZimFile | undefined> {
   const base = editions[0].replace(/_(maxi|nopic|mini)$/, "");
   for (const name of base === editions[0] ? editions : [base, ...editions]) {
     const res = await get(`${CATALOG}${CATALOG.includes("?") ? "&" : "?"}name=${encodeURIComponent(name)}`);
@@ -67,7 +84,7 @@ export async function findFile(editions: string[], get: Get = fetch): Promise<Zi
 
 // The file's SHA-256 from Kiwix: <file>.sha256, else the .meta4. Undefined when Kiwix gives none; throws when it
 // couldn't be asked, so a download is never left unchecked because the network blinked.
-export async function checksum(url: string, get: Get = fetch): Promise<string | undefined> {
+export async function checksum(url: string, get: Get = request): Promise<string | undefined> {
   let failed: unknown;
   for (const [suffix, re] of [
     [".sha256", /\b([0-9a-fA-F]{64})\b/],
