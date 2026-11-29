@@ -14,7 +14,7 @@ server answer. The app reaches it when the address is typed in. Like a kit's gat
 a P-256 key of its own, made afresh with openssl (its pin is in the log), for the app to keep and hold it to.
 
 The website's phone.json (site/public/phone.json), which says which words the tip jar shows, so no test reads the
-real one.
+real one. And /generate_204, the page Android asks to know it's online, in place of Google's (qa.py).
 
 Another phone on the Wi-Fi, for the phone under test sharing like a kit at home (e2e/share*.js): Maestro's scripts run
 on this computer, and can't speak TLS to a key of the phone's own, so they ask here, and this asks the phone, over TLS
@@ -129,6 +129,8 @@ class Internet(BaseHTTPRequestHandler):
             return self.phone(self.path.removeprefix("/phone"))
         if url.path == "/phone.json":
             return self.send(PHONE.read_bytes(), "application/json")
+        if url.path == "/generate_204":
+            return self.send(b"", "text/plain", 204)
         if url.path == "/catalog/v2/entries":
             entries = ""
             for name in parse_qs(url.query).get("name", []):

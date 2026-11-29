@@ -57,6 +57,9 @@ appId: com.tinfoilkit.app
     id: "map-place"
 - assertVisible: "Alabama.*" # iOS reads the place's button as its name and its icon's
 - assertVisible: "Show where I am"
+# The names, road numbers and icons fade in after the map draws, slowly on Android's emulator, which draws in software
+- waitForAnimationToEnd:
+    timeout: 15000
 - takeScreenshot: map
 # The locate button asks for the location the first time, then shows where the phone is. The place is set before the
 # app starts, so its first fix is there. Maestro allows every permission when it starts the app, unless told otherwise.

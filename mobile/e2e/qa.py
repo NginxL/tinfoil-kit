@@ -73,10 +73,11 @@ def parts():
 
 
 def ready(platform, hold=0):
-    """The emulator answering, on Wi-Fi alone, with its ports joined to the runner's. It has dropped off adb for a
-    moment, and off its Wi-Fi within a minute of joining it, leaving Android on its pretend mobile data, where every
-    download waits for Wi-Fi: so its mobile data goes off, and Wi-Fi that joins again must stay up for STEADY seconds
-    (HOLD seconds when it didn't need to, for the first run, soon after the emulator first joined it)."""
+    """The emulator answering, on Wi-Fi alone that Android counts as online, with its ports joined to the runner's. It
+    has dropped off adb for a moment, and off its Wi-Fi within a minute of joining it, leaving Android on its pretend
+    mobile data, where every download waits for Wi-Fi: so its mobile data goes off, and Wi-Fi that joins again must stay
+    up for STEADY seconds (HOLD seconds when it didn't need to, for the first run, soon after the emulator first joined
+    it)."""
     if platform != "android":
         return
     try:
@@ -93,10 +94,21 @@ def ready(platform, hold=0):
     # does for anyone who asks their phone for less motion; the iPhone's test sees them move.
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         sh("adb", "shell", "settings", "put", "global", scale, "0")
+    # Android counts a network as online once a page of Google's answers over it, and the app, as on any phone, holds
+    # its downloads until then. An emulator that can't reach Google shows its Wi-Fi with "!" and keeps every book
+    # "Paused", though the stand-in internet is right there: so Android asks the stand-in.
+    check = f"http://{INTERNET[platform]}/generate_204"
+    sh("adb", "shell", "settings", "put", "global", "captive_portal_use_https", "0")
+    sh("adb", "shell", "settings", "put", "global", "captive_portal_http_url", check)
 
     def wifi():
         status = subprocess.run(["adb", "shell", "cmd", "wifi", "status"], capture_output=True, text=True).stdout
-        return "connected to" in status
+        if "connected to" not in status:
+            return False
+        # The Wi-Fi network's capabilities, as dumpsys prints each network: VALIDATED once Android counts it online
+        nets = subprocess.run(["adb", "shell", "dumpsys", "connectivity"], capture_output=True, text=True).stdout
+        found = re.findall(r"nc\{\[ Transports: WIFI[^\]]*", nets)
+        return not found or any("VALIDATED" in caps for caps in found)
 
     for _ in range(3):
         if not wifi():
