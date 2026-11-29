@@ -1,12 +1,22 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { Button } from "@/components/button";
 import { Found, Group, NoInternet, Prep, Row } from "@/components/group";
 import { aiAnswer, aiDownload, aiState, type AIState } from "@/kit/ai";
 import { plain, prompt } from "@/kit/answer";
-import { openBook } from "@/kit/books";
+import { openBook, preview } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
 import { search, type Passage } from "@/kit/search";
@@ -26,6 +36,10 @@ type Results = {
 };
 
 const since = (started: number) => ((Date.now() - started) / 1000).toFixed(1);
+
+// The documents a book's page view shows: pages and pictures, and on iOS PDFs. Others open in another app.
+const SHOWN = /^(html?|png|jpe?g|gif|webp|svg|txt)$/;
+const shown = (file?: string) => !file || SHOWN.test(file) || (Platform.OS === "ios" && file === "pdf");
 
 // Ask, as on the kit page: a question, then the best passages from the books on this phone, each opening its page,
 // and on a phone with AI built in, its answer from them. The app opens on it, so with no books yet it offers some first.
@@ -124,6 +138,21 @@ export function Ask() {
     }, 50);
   }
 
+  // A passage opens its page in the book, and a document the book can't show opens in another app
+  function open(p: Passage) {
+    const it = items[p.book];
+    if (shown(p.file) || !it?.file)
+      return router.push({ pathname: "/book/[id]", params: { id: p.book, page: p.page, from: "ask" } });
+    const file = `${libraryPath()}/${it.file}`;
+    let path = p.page.slice(1);
+    try {
+      path = decodeURIComponent(path);
+    } catch {}
+    preview(openBook(file), file, path).catch(() =>
+      Alert.alert("This file can't be opened", "No app on this phone opens this kind of file."),
+    );
+  }
+
   const done = found && !busy;
   return (
     <ScrollView
@@ -217,7 +246,7 @@ export function Ask() {
               key={`${p.book}${p.page}`}
               testID={`passage-${i}`}
               source={`${p.bookTitle} · on this phone`}
-              onPress={() => router.push({ pathname: "/book/[id]", params: { id: p.book, page: p.page, from: "ask" } })}
+              onPress={() => open(p)}
             >
               <Text style={[styles.title, { color: c.ink }]}>
                 {i + 1}. {p.title}

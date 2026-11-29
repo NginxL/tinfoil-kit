@@ -4,7 +4,15 @@ import { zstdCompressSync } from "node:zlib";
 
 import type { Source } from "./zim";
 
-export type Item = { ns: string; path: string; title?: string; mime?: string; body?: string | Uint8Array; to?: string };
+export type Item = {
+  ns: string;
+  path: string;
+  title?: string;
+  mime?: string;
+  body?: string | Uint8Array;
+  to?: string;
+  front?: false; // a file pages use, left out of the list of pages by title, as libzim's is_front=False does
+};
 export type Options = { old?: boolean; wide?: boolean; xz?: boolean; main?: string };
 
 const enc = new TextEncoder();
@@ -37,7 +45,9 @@ export function book(items: Item[], o: Options = {}): Source {
   all.sort((a, b) => cmp(enc.encode(a.ns + a.path), enc.encode(b.ns + b.path)));
   const index = new Map(all.map((it, i) => [it.ns + it.path, i]));
   const titleOf = (it: Item) => enc.encode(it.title ?? it.path);
-  const pages = all.filter((it) => it.ns === content && !it.to && (it.mime ?? "text/html") === "text/html");
+  const pages = all.filter(
+    (it) => it.ns === content && !it.to && (it.mime ?? "text/html") === "text/html" && it.front !== false,
+  );
   pages.sort((a, b) => cmp(titleOf(a), titleOf(b)));
   const listing = concat(pages.map((it) => le(index.get(it.ns + it.path)!, 4)));
 

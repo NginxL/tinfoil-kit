@@ -1,4 +1,3 @@
-import { File, Paths } from "expo-file-system";
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -21,7 +20,7 @@ import { bookView, type BookViewHandle, type Page } from "../../modules/kit-file
 import { Group, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
-import { address, answer, extract, host, openBook, origin, parse } from "@/kit/books";
+import { address, answer, host, openBook, origin, parse, preview } from "@/kit/books";
 import { catalog } from "@/kit/catalog";
 import { libraryPath } from "@/kit/downloads";
 import { Fulltext } from "@/kit/fulltext";
@@ -100,14 +99,15 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
       const titled = new Set(found.map((e) => e.index));
       let pages: Entry[] = [];
       try {
-        pages = index.search(typed, 20).filter((e) => !titled.has(e.index));
+        // Pages only: the index can also hold the files they're made from, such as a raw template
+        pages = index.search(typed, 20).filter((e) => !titled.has(e.index) && zim?.page(e));
       } catch {
         // an index this phone can't read: the titles are still there
       }
       setWords({ query: typed, pages });
     }, 250);
     return () => clearTimeout(later);
-  }, [index, typed, found]);
+  }, [index, typed, found, zim]);
 
   // A page that never says it has loaded is still the book: the page view shows after a while whatever happens
   useEffect(() => {
@@ -165,16 +165,8 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   async function show(url: string, mime: string) {
     const at = parse(url);
     if (!at || !zim || !file) return;
-    const base =
-      at.path
-        .split("/")
-        .pop()
-        ?.replace(/[^\w.-]+/g, "_") || "file";
-    const dest = `${decodeURI(Paths.cache.uri.replace(/^file:\/\//, "")).replace(/\/$/, "")}/open/${base}`;
     try {
-      const entry = extract(zim, file, at.path, dest);
-      if (!entry) return;
-      await new File(`file://${dest}`).preview({ title: entry.title, mimeType: mime || entry.mime });
+      await preview(zim, file, at.path, mime);
     } catch {
       Alert.alert("This file can't be opened", "No app on this phone opens this kind of file.");
     }

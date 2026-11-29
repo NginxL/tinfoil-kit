@@ -3,7 +3,7 @@ import { expect, test } from "@jest/globals";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { chunks, keywords, search, text, type Book } from "./search";
+import { chunks, database, keywords, search, text, type Book } from "./search";
 import { book, type Item } from "./test-zim";
 import { Zim, type Source } from "./zim";
 
@@ -95,4 +95,78 @@ const real = process.env.ZIM_FIXTURES;
   expect(bleach[0]).toMatchObject({ title: "Water purification", page: "/Water_purification" });
   expect(bleach[0].text).toContain("8 drops");
   expect(search("signs of dehydration", books)[0].text).toContain("dark urine");
+});
+
+// As nautilus makes Kiwix's zimgit books: a home page that a script fills from database.js, the raw template it was
+// made from (indexed, but not one of the book's pages), and the documents themselves, under files/
+const collection: Item[] = [
+  {
+    ns: "C",
+    path: "home",
+    body: `<html><head><title>Water treatment</title></head><body><input placeholder="Keywords…"><p>Loading…</p>
+<p>No result for this search request.</p><p>Resources about water collection and purification</p></body></html>`,
+  },
+  {
+    ns: "C",
+    path: "home.html",
+    front: false,
+    body: `<html><head><title>{{ title }}</title></head><body><p>{{ loading_label }}</p><p>{{ no_result_text }}</p>
+<p>{{about_content|safe}} water purification</p>{% if secondary_logo %}{% endif %}</body></html>`,
+  },
+  {
+    ns: "C",
+    path: "database.js",
+    mime: "text/javascript",
+    body:
+      "var DATABASE = [\n" +
+      "{'_id': '00000', 'ti': 'Distillation For Home Water Treatment', 'dsc': 'For people with a water quality problem', " +
+      "'aut': 'Michigan State University', 'fp': ['distillation.pdf']},\n" +
+      `{'_id': '00001', 'ti': "Purifying Water During an Emergency", 'dsc': "The treatments described work only to remove ` +
+      `bacteria or viruses from water. Don't drink floodwater.", 'aut': 'Washington State Dept of Health', ` +
+      "'fp': ['purifying.pdf', 'purifying-es.pdf']},\n" +
+      "{'_id': '00002', 'ti': 'Knots for campers', 'dsc': '', 'aut': '', 'fp': ['knots.pdf']},\n" +
+      "{'_id': '00003', 'ti': 'Lost file', 'dsc': 'Water', 'aut': '', 'fp': ['missing.pdf']},\n" +
+      "];\n",
+  },
+  { ns: "C", path: "files/distillation.pdf", mime: "application/pdf", body: "%PDF-1.4" },
+  { ns: "C", path: "files/purifying.pdf", mime: "application/pdf", body: "%PDF-1.4" },
+  { ns: "C", path: "files/knots.pdf", mime: "application/pdf", body: "%PDF-1.4" },
+];
+
+test("a collection of documents: its list of them is searched, never its home page or the template behind it", () => {
+  const water: Book = { id: "water", title: "Water treatment", zim: opener(book(collection, { main: "home" })) };
+  const found = search("How do I purify water?", [water]);
+  expect(found.map((p) => p.title)).toEqual([
+    "Purifying Water During an Emergency",
+    "Distillation For Home Water Treatment",
+  ]);
+  expect(found[0]).toMatchObject({
+    book: "water",
+    page: "/files/purifying.pdf",
+    by: "Washington State Dept of Health",
+    file: "pdf",
+  });
+  expect(found[0].text).toContain("Don't drink floodwater.");
+  expect(search("home water purification", [water]).map((p) => p.page)).not.toContain("/home");
+  expect(search("home water purification", [water]).map((p) => p.page)).not.toContain("/home.html");
+  // Any other book's home page is one of its pages, and can answer
+  const guide: Book = {
+    id: "survival",
+    title: "Survival guide",
+    zim: opener(book(survival, { main: "Water_purification" })),
+  };
+  expect(search("How do I purify water?", [guide])[0].page).toBe("/Water_purification");
+});
+
+test("a collection's list, as Python writes it", () => {
+  expect(
+    database(
+      `var DATABASE = [\n{'ti': 'It\\'s "quoted"', 'dsc': "Caf\\xe9 \\u2014 notes\\n", 'aut': '', 'fp': ['a.pdf'], 'n': 5, ` +
+        `'x': None},\n{'ti': '', 'fp': ['b.pdf']},\n{'ti': 'No files', 'fp': []},\n];`,
+    ),
+  ).toEqual([{ title: `It's "quoted"`, text: "Café — notes", by: "", files: ["a.pdf"] }]);
+  expect(database("not a list")).toEqual([]);
+  expect(database("var DATABASE = [{'ti': 'Cut short', 'fp': ['c.pdf']")).toEqual([
+    { title: "Cut short", text: "", by: "", files: ["c.pdf"] },
+  ]);
 });

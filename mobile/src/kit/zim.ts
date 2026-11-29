@@ -23,6 +23,9 @@ export type Entry = {
 };
 
 const NONE = 0xffffffff;
+
+// A book's entries by title: the i-th one's index and the key it's sorted by
+type TitleList = { size: number; at(i: number): number; key(i: number): Uint8Array; pages: boolean; ns: string };
 const CACHE = 16e6; // bytes of decompressed clusters kept for the next page
 
 const encoder = new TextEncoder();
@@ -85,6 +88,7 @@ export class Zim {
   private readonly mimes: string[] = [];
   private readonly cache = new Map<number, Uint8Array>(); // cluster: its data, most recently used last
   private cached = 0;
+  private titleList?: TitleList | null; // null: the book has none
 
   constructor(readonly src: Source) {
     const v = this.view(0, 80);
@@ -249,9 +253,10 @@ export class Zim {
     return data.subarray(start, end);
   }
 
-  // Pages whose titles start with these words, in title order. Books list their pages by title in
-  // X/listing/titleOrdered/v1; older ones have a title list for every entry.
-  titles(prefix: string, limit = 20): Entry[] {
+  // The book's list of entries by title. Books list their pages by title in X/listing/titleOrdered/v1 (`pages`); older
+  // ones have a title list for every entry, its keys starting with the namespace.
+  private byTitle(): TitleList | undefined {
+    if (this.titleList !== undefined) return this.titleList ?? undefined;
     const listing = this.find("X", "listing/titleOrdered/v1");
     const place = listing && this.locate(listing);
     let size: number;
@@ -269,37 +274,61 @@ export class Zim {
       size = this.count;
       at = (i) => this.view(this.titlePtr + 4 * i, 4).getUint32(0, true);
     } else {
-      return [];
+      this.titleList = null;
+      return undefined;
     }
+    const key = (i: number) => {
+      const r = this.raw(at(i));
+      if (listing) return r.title;
+      const k = new Uint8Array(r.title.length + 1);
+      k[0] = r.key[0];
+      k.set(r.title, 1);
+      return k;
+    };
+    this.titleList = { size, at, key, pages: !!listing, ns: listing ? "" : this.content };
+    return this.titleList;
+  }
+
+  // Where a title would go in the list, by binary search
+  private first(list: TitleList, want: Uint8Array): number {
+    let lo = 0;
+    let hi = list.size;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (compare(list.key(mid), want) < 0) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  // Pages whose titles start with these words, in title order
+  titles(prefix: string, limit = 20): Entry[] {
+    const list = this.byTitle();
+    if (!list) return [];
     const out: Entry[] = [];
     const seen = new Set<number>();
     // Titles are sorted as bytes, so capitals come first: look for the words as typed and with a capital
     for (const words of new Set([prefix, prefix.charAt(0).toUpperCase() + prefix.slice(1)])) {
-      const ns = listing ? "" : this.content;
-      const want = encoder.encode(ns + words);
-      const key = (i: number) => {
-        const r = this.raw(at(i));
-        if (listing) return r.title;
-        const k = new Uint8Array(r.title.length + 1);
-        k[0] = r.key[0];
-        k.set(r.title, 1);
-        return k;
-      };
-      let lo = 0;
-      let hi = size;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (compare(key(mid), want) < 0) lo = mid + 1;
-        else hi = mid;
-      }
-      for (let i = lo; i < size && out.length < limit && startsWith(key(i), want); i++) {
-        const index = at(i);
+      const want = encoder.encode(list.ns + words);
+      for (let i = this.first(list, want); i < list.size && out.length < limit && startsWith(list.key(i), want); i++) {
+        const index = list.at(i);
         if (seen.has(index)) continue;
         seen.add(index);
         const e = this.entry(index);
-        if (listing || e.mime.startsWith("text/html") || e.redirect !== undefined) out.push(e); // a redirect leads to a page
+        if (list.pages || e.mime.startsWith("text/html") || e.redirect !== undefined) out.push(e); // a redirect leads to a page
       }
     }
     return out.sort((a, b) => compare(encoder.encode(a.title), encoder.encode(b.title))).slice(0, limit);
+  }
+
+  // Whether an entry is one of the book's pages, as its list by title has them, rather than a file its pages use: a
+  // template, a script. The search index can hold both. In a book from before that list, every HTML entry is a page.
+  page(entry: Entry): boolean {
+    const list = this.byTitle();
+    if (!list?.pages) return entry.mime.startsWith("text/html");
+    const title = this.raw(entry.index).title;
+    for (let i = this.first(list, title); i < list.size && compare(list.key(i), title) === 0; i++)
+      if (list.at(i) === entry.index) return true;
+    return false;
   }
 }

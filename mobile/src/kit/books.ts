@@ -1,7 +1,7 @@
 // What the reader's page view gets for each address it asks for. Each book has its own origin, zim://<book>/ on iOS and
 // https://<book>.zim.tinfoilkit.invalid/ on Android (where the web view stands in only for https), so its links work as
 // they did on its website and one book can't read another's storage.
-import { File, FileMode } from "expo-file-system";
+import { File, FileMode, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 
 import { unzstd } from "../../modules/kit-files";
@@ -114,6 +114,21 @@ export function extract(zim: Zim, file: string, path: string, dest: string): Ent
   } finally {
     write.close();
   }
+}
+
+// A file a page view can't show (a PDF on Android, an e-book), copied out of the book for iOS's Quick Look or another
+// app to open. `path` as parse() gives it.
+export async function preview(zim: Zim, file: string, path: string, mime = ""): Promise<boolean> {
+  const base =
+    path
+      .split("/")
+      .pop()
+      ?.replace(/[^\w.-]+/g, "_") || "file";
+  const dest = `${decodeURI(Paths.cache.uri.replace(/^file:\/\//, "")).replace(/\/$/, "")}/open/${base}`;
+  const entry = extract(zim, file, path, dest);
+  if (!entry) return false;
+  await new File(`file://${dest}`).preview({ title: entry.title, mimeType: mime || entry.mime });
+  return true;
 }
 
 // Books kept open while they're read, a few at a time

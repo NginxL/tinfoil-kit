@@ -47,6 +47,22 @@ test("an older book: pages in A, pictures in I, the header's title list", () => 
   expect(zim.titles("fev").map((e) => e.title)).toEqual(["Fever"]);
 });
 
+test("a book's pages, as its list by title has them, and the files they're made from", () => {
+  const zim = new Zim(
+    book([
+      ...pages("C"),
+      { ns: "C", path: "home.html", title: "Fever", front: false, body: "<p>{{ title }}</p>" },
+      { ns: "C", path: "app.js", mime: "text/javascript", body: "" },
+    ]),
+  );
+  expect(zim.page(zim.find("C", "Fever")!)).toBe(true);
+  expect(zim.page(zim.find("C", "home.html")!)).toBe(false); // the same title as a page, but not one
+  expect(zim.page(zim.find("C", "app.js")!)).toBe(false);
+  const old = new Zim(book(pages("A"), { old: true }));
+  expect(old.page(old.find("A", "Fever")!)).toBe(true);
+  expect(old.page(old.find("I", "fever.png")!)).toBe(false);
+});
+
 test("the phone's own decoder unpacks the clusters, where it has one", () => {
   const frames: number[][] = [];
   const zim = new Zim(native(book(pages("C"), { main: "Fever" }), frames));
