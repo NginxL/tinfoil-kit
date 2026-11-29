@@ -38,7 +38,7 @@ jobs:
       matrix:
         kind: ${{ fromJSON(inputs.ios) }}
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,11 +120,17 @@ jobs:
           [ "$sha" = "$MAESTRO_SHA256" ] || { echo "maestro.zip isn't the one pinned"; exit 1; }
           unzip -q "$f" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      # Maestro sometimes loses the simulator partway (store run 46301685573, on the iPhone's second slide): then it
+      # starts over once, on a fresh install, and its screens replace the first ones
       - name: Take the screens
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
           KIND: ${{ matrix.kind }}
-        run: maestro --device "$UDID" test --test-output-dir "store-output/$KIND" mobile/store/screens.yaml
+        run: |
+          maestro --device "$UDID" test --test-output-dir "store-output/$KIND" mobile/store/screens.yaml && exit 0
+          xcrun simctl uninstall "$UDID" com.tinfoilkit.app
+          xcrun simctl install "$UDID" mobile/ios/build/Build/Products/Release-iphonesimulator/TinfoilKit.app
+          maestro --device "$UDID" test --test-output-dir "store-output/$KIND" mobile/store/screens.yaml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

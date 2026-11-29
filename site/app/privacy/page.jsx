@@ -75,8 +75,8 @@ export default function Privacy() {
               directions and address search.
             </li>
             <li>
-              Hugging Face (huggingface.co, which hands the download to its own servers): on a phone without an AI
-              built in, the AI, once, when you ask for it.
+              Hugging Face (huggingface.co, which hands the download to its own servers): on a phone without an AI built
+              in, the AI, once, when you ask for it.
             </li>
             <li>
               tinfoilkit.com, at most once a day: a small settings file for the tip jar. The request carries no ID and

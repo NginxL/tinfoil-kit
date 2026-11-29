@@ -16,10 +16,16 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: intro-1
+# A tap on Next can come to nothing on a slow simulator, as the app opens or while a slide's picture moves (store run
+# 46301685573, on the second slide): once more if the slide hasn't moved in 10 s. Next goes no further than the last
+# slide, and its words show only once the slide is in view, so they say which slide it is.
 - tapOn:
     id: "intro-next"
     waitToSettleTimeoutMs: 2000
-# The first tap, as the app opens, can come to nothing on an iPhone: once more if the slide hasn't moved
+- extendedWaitUntil:
+    visible: "Get it now"
+    timeout: 10000
+    optional: true
 - runFlow:
     when:
       visible: "Know what to do"
@@ -39,12 +45,35 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "It all still works"
     timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Get it now"
+    commands:
+      - tapOn:
+          id: "intro-next"
+          waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "It all still works"
+    timeout: 10000
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: intro-3
 - tapOn:
     id: "intro-next"
     waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible:
+      id: "guide-skip-map"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible: "It all still works"
+    commands:
+      - tapOn:
+          id: "intro-next"
+          waitToSettleTimeoutMs: 2000
 
 # The download guide: where you live, then what to download, each with why. No map from it: the map comes later, from
 # its own screen. The essentials: seven books from Kiwix, about 3 GB.
