@@ -46,7 +46,7 @@ class KitFilesModule : Module() {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered", "onAIText", "onDictation")
+    Events("onMetered", "onAIText", "onDictation", "onFix", "onFollowEnd")
 
     OnStartObserving("onMetered") {
       val cm = connectivity() ?: return@OnStartObserving
@@ -160,6 +160,27 @@ class KitFilesModule : Module() {
 
     Function("isSpeaking") {
       voice.speaking()
+    }
+
+    // The phone's GPS while following directions, the screen on or off, with the next turn in a notification: see
+    // Following in Voice.kt. onFollowEnd: End, tapped in the notification.
+    AsyncFunction("follow") { _: String, title: String, text: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      Following.fixes = { sendEvent("onFix", it) }
+      Following.ended = { sendEvent("onFollowEnd") }
+      Following.start(context, title, text)
+    }
+
+    Function("followNote") { title: String, text: String ->
+      val context = appContext.reactContext ?: return@Function
+      Following.note(context, title, text)
+    }
+
+    Function("stopFollowing") {
+      Following.fixes = null
+      Following.ended = null
+      val context = appContext.reactContext ?: return@Function
+      Following.stop(context)
     }
 
     // Talk to type, on the phone alone: see Dictation.kt. onDictation sends all the words so far as they come, and an
@@ -299,6 +320,7 @@ class KitFilesModule : Module() {
       tips.close()
       voice.close()
       dictation.cancel()
+      appContext.reactContext?.let { Following.stop(it) }
     }
 
     // A view's functions run on the main thread

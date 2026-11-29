@@ -1,8 +1,8 @@
 # Directions and search, from the place's road data, which comes with its map: the nearest hospital, found in search and
 # shown on the map, the way there from where you are by car and on foot, then from a start picked in search, and
-# following the way on foot, the phone moved along it, to arriving. The stand-in internet serves the made-up town of the
-# engine's test (src/kit/test-roads.ts) as Alabama's road data, and the phone is set in the town, on its Main Street,
-# before the app starts.
+# following the way on foot, the phone moved along it, to arriving, part of it with the app in the background. The
+# stand-in internet serves the made-up town of the engine's test (src/kit/test-roads.ts) as Alabama's road data, and the
+# phone is set in the town, on its Main Street, before the app starts.
 appId: com.tinfoilkit.app
 ---
 - setLocation:
@@ -165,9 +165,43 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: ".*Turn right onto Oak Street.*"
     timeout: 30000
-- setLocation:
-    latitude: 34.7018
-    longitude: -86.5955
+# Along Oak Street with the app in the background, as with the screen off or another app open: the way follows the
+# phone all the same, and on Android its notification says the next turn as it comes, and opens the app
+- runFlow:
+    label: "In the background, as with the screen off: the way follows the phone"
+    commands:
+      - pressKey: Home
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: directions-background
+      - setLocation:
+          latitude: 34.7018
+          longitude: -86.5955
+- runFlow:
+    when:
+      platform: Android
+    label: "Android's notification says the next turn, and opens the app"
+    commands:
+      - swipe:
+          start: "50%, 0%"
+          end: "50%, 70%"
+      - extendedWaitUntil:
+          visible: ".*Arrive at .*"
+          timeout: 30000
+      - takeScreenshot: directions-notification
+      - tapOn:
+          text: ".*Arrive at .*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          stopApp: false
+          label: "Back in the app, the way followed the phone"
+- extendedWaitUntil:
+    visible:
+      id: "guide-card"
+    timeout: 15000
 - extendedWaitUntil:
     visible: ".*Arrive at .*"
     timeout: 30000

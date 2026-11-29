@@ -19,7 +19,8 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Tinfoil Kit finds kits and phones on your Wi-Fi to copy books and maps from, and shares this phone's when you ask, without the internet.",
-        "NSLocationWhenInUseUsageDescription": "Tinfoil Kit shows where you are on its map when you ask. Your location never leaves this phone.",
+        "NSLocationWhenInUseUsageDescription": "Tinfoil Kit shows where you are on its map, and follows you along directions, when you ask. Your location never leaves this phone.",
+        "UIBackgroundModes": ["location", "audio"],
         "NSCameraUsageDescription": "Tinfoil Kit reads a kit's QR code to connect to it, when you ask. What the camera sees never leaves this phone.",
         "NSMicrophoneUsageDescription": "Tinfoil Kit listens when you tap the microphone, and turns what you say into text on this phone. Your voice never leaves it.",
         "NSSpeechRecognitionUsageDescription": "Tinfoil Kit turns what you say into text on this phone, when you tap the microphone. Your voice never leaves it.",

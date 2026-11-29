@@ -50,6 +50,7 @@ export type State = {
   guide?: "open" | "later" | "done";
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
   quiet?: boolean; // directions show each turn without saying it
+  askedToNotify?: boolean; // Android asked, the first time directions started, to show the next turn in a notification
   items: Record<string, Item>;
   map?: { place: string; file: string }; // the map on this phone, a file in the maps folder
   mapDownload?: MapDownload;
@@ -173,6 +174,9 @@ export function createStore(storage: Storage) {
     },
     setQuiet(quiet: boolean) {
       set({ ...state, quiet });
+    },
+    setAskedToNotify() {
+      set({ ...state, askedToNotify: true });
     },
     setCrashReports(on: boolean) {
       set({ ...state, crashReports: on });

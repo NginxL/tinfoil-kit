@@ -2,7 +2,7 @@ import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode, Ref } from "react";
 
-import type { Found, LonLat, Route, RouteMode } from "../../modules/kit-files";
+import type { Found, LonLat, PhoneFix, Route, RouteMode } from "../../modules/kit-files";
 import { place } from "@/kit/places";
 import { getTrip, setTrip } from "@/kit/roads";
 import { store } from "@/kit/store";
@@ -31,6 +31,9 @@ const mockFly = jest.fn();
 const mockFit = jest.fn();
 const mockSpeak = jest.fn(async (_words: string) => true);
 const mockStopSpeaking = jest.fn();
+// The phone's GPS while following: what it was started with, its notification's words since, and whether it stopped
+type MockFollowing = { mode: string; notes: string[][]; got(f: PhoneFix): void; ended(): void; stopped: boolean };
+let mockFollowing: MockFollowing | undefined;
 const mockSearch = jest.fn<(file: string, words: string, near?: LonLat, limit?: number) => Promise<Found[]>>();
 const mockNearest = jest.fn<(file: string, kind: string, near: LonLat, limit?: number) => Promise<Found[]>>();
 const mockRoute =
@@ -57,6 +60,11 @@ jest.mock("../../modules/kit-files", () => ({
   roadsBuilding: () => 0.42,
   speak: (words: string) => mockSpeak(words),
   stopSpeaking: () => mockStopSpeaking(),
+  followGPS: (mode: string, title: string, text: string, got: (f: PhoneFix) => void, ended: () => void) => {
+    const f: MockFollowing = { mode, notes: [[title, text]], got, ended, stopped: false };
+    mockFollowing = f;
+    return { note: (t: string, x: string) => void f.notes.push([t, x]), stop: () => void (f.stopped = true) };
+  },
 }));
 // The map as a plain view, its sources as words, the camera as where it was sent
 jest.mock("@maplibre/maplibre-react-native", () => {
@@ -129,8 +137,13 @@ const route: Route = {
     step({ type: "arrive", mod: "left", at: 2 }),
   ],
 };
+// A fix from the phone: to MapLibre's listeners, and to following along, while it is
 const fix = (lonlat: LonLat) =>
-  act(() => [...mockListeners].forEach((l) => l({ coords: { longitude: lonlat[0], latitude: lonlat[1] } })));
+  act(() => {
+    [...mockListeners].forEach((l) => l({ coords: { longitude: lonlat[0], latitude: lonlat[1] } }));
+    if (!mockFollowing?.stopped)
+      mockFollowing?.got({ lon: lonlat[0], lat: lonlat[1], accuracy: 5, heading: -1, speed: -1 });
+  });
 
 beforeEach(async () => {
   await act(async () => {
@@ -141,6 +154,7 @@ beforeEach(async () => {
     store.setQuiet(false);
   });
   mockParams = {};
+  mockFollowing = undefined;
 });
 
 test("the map on the phone without directions offers them, then shows their download until they're ready", async () => {
@@ -296,6 +310,8 @@ test("following along: the next turn and what's left, each said as it comes unle
   await user.press(await screen.findByRole("button", { name: "Start" }));
   expect(screen.getByTestId("guide-card")).toBeOnTheScreen();
   expect(mockRoute).toHaveBeenCalledTimes(1); // the way already found
+  // The phone's GPS, which keeps coming with the screen off, with the next turn in Android's notification
+  expect(mockFollowing).toMatchObject({ mode: "car", notes: [["0.3 mi", "Turn right onto Gallatin Street"]] });
   expect(mockCamera).toMatchObject({ trackUserLocation: "course", zoom: 16.5, pitch: 50 });
   expect(screen.queryByTestId("map-search")).toBeNull();
 
@@ -312,6 +328,7 @@ test("following along: the next turn and what's left, each said as it comes unle
   expect(mockSpeak).toHaveBeenLastCalledWith("In 400 feet, Huntsville Hospital will be on the left");
   expect(screen.getByText("400 ft")).toBeOnTheScreen();
   expect(screen.getByText("Arrive at your destination, on the left")).toBeOnTheScreen();
+  expect(mockFollowing?.notes.at(-1)).toEqual(["400 ft", "Arrive at your destination, on the left"]);
 
   // The person moves the map, and has it follow them again
   await act(() => mockCamera.onTrackUserLocationChange?.({ nativeEvent: { trackUserLocation: null } }));
@@ -342,6 +359,7 @@ test("following along: the next turn and what's left, each said as it comes unle
   expect(await screen.findByText("You've arrived")).toBeOnTheScreen();
   expect(screen.getAllByText("Huntsville Hospital").length).toBeGreaterThan(0);
   expect(mockSpeak).not.toHaveBeenCalled();
+  expect(mockFollowing?.stopped).toBe(true); // the GPS, and its notification, done with on arriving
 
   await user.press(screen.getByRole("button", { name: "End" }));
   expect(getTrip()).toEqual({ mode: "car", to: hospital });
@@ -349,3 +367,19 @@ test("following along: the next turn and what's left, each said as it comes unle
   expect(mockCamera.trackUserLocation).toBeUndefined();
   expect(mockFly).toHaveBeenLastCalledWith(expect.objectContaining({ pitch: 0, bearing: 0 }));
 }, 20_000);
+
+test("End in Android's notification ends following along, as the card's End does", async () => {
+  const user = userEvent.setup();
+  await act(() => store.roadsReady("us/alabama", "us-alabama-2026-11-28.bin", "2026-11-28"));
+  await act(() => setTrip({ mode: "foot", to: hospital }));
+  mockRoute.mockClear().mockResolvedValue({ ...route, mode: "foot" });
+  await render(<MapScreen />);
+  await user.press(screen.getByText("Directions"));
+  await fix(at(0, 0));
+  await user.press(await screen.findByRole("button", { name: "Start" }));
+  expect(mockFollowing?.mode).toBe("foot");
+  await act(() => mockFollowing?.ended());
+  expect(getTrip()).toEqual({ mode: "foot", to: hospital });
+  expect(screen.queryByTestId("guide-card")).toBeNull();
+  expect(mockFollowing?.stopped).toBe(true);
+});

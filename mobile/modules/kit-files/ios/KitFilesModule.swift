@@ -24,7 +24,7 @@ public class KitFilesModule: Module {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered", "onAIText", "onDictation")
+    Events("onMetered", "onAIText", "onDictation", "onFix", "onFollowEnd")
 
     OnStartObserving("onMetered") {
       self.paths?.cancel()
@@ -147,6 +147,21 @@ public class KitFilesModule: Module {
 
     Function("isSpeaking") { () -> Bool in
       Voice.shared.speaking
+    }
+
+    // The phone's GPS while following directions, the screen on or off: see Following in Voice.swift. The title and
+    // text are Android's notification's: iOS shows its blue pill.
+    AsyncFunction("follow") { (mode: String, _: String, _: String) -> Bool in
+      Following.shared.start(mode) { [weak self] fix in self?.sendEvent("onFix", fix) }
+      return true
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopFollowing") {
+      Following.shared.stop()
+    }.runOnQueue(.main)
+
+    OnDestroy {
+      DispatchQueue.main.async { Following.shared.stop() }
     }
 
     // Talk to type, on the phone alone, from iOS 26: see Dictation.swift. onDictation sends all the words so far as

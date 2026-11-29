@@ -7,6 +7,11 @@
   <!-- The microphone, for talking to type, when the person asks: see Dictation.kt -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <!-- Directions keep following the phone's GPS with the screen off, the next turn in a notification: see Following in
+       Voice.kt. The location permission is MapLibre's; notifications are asked for the first time directions start -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <queries>
     <intent>
       <action android:name="android.speech.RecognitionService" />
@@ -31,5 +36,11 @@
       android:name="expo.modules.kitfiles.BookCopy"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
+    <!-- Ends with the app, when it's swiped away -->
+    <service
+      android:name="expo.modules.kitfiles.Following"
+      android:exported="false"
+      android:foregroundServiceType="location"
+      android:stopWithTask="true" />
   </application>
 </manifest>

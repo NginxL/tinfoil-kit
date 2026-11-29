@@ -53,6 +53,9 @@ const native = requireOptionalNativeModule<{
   speak?(text: string, language: string): Promise<boolean>; // missing from builds before it
   stopSpeaking?(): void | Promise<void>;
   isSpeaking?(): boolean;
+  follow?(mode: string, title: string, text: string): Promise<boolean>; // missing from builds before it
+  followNote?(title: string, text: string): void; // Android only
+  stopFollowing?(): void | Promise<void>;
   dictationState?(): Promise<string>; // missing from builds before talking to type
   dictationDownload?(): Promise<void>;
   micAccess?(): Promise<boolean>;
@@ -65,6 +68,8 @@ const native = requireOptionalNativeModule<{
     event: "onDictation",
     listener: (e: { words: string; error?: string | null }) => void,
   ): { remove(): void };
+  addListener(event: "onFix", listener: (e: PhoneFix) => void): { remove(): void };
+  addListener(event: "onFollowEnd", listener: () => void): { remove(): void };
 }>("KitFiles");
 
 export type BookOptions = {
@@ -553,6 +558,45 @@ export function stopSpeaking() {
 }
 
 export const isSpeaking = (): boolean => native?.isSpeaking?.() ?? false;
+
+// A fix from the phone's GPS: accuracy in metres, heading in degrees from north and speed in metres a second, each -1
+// when the phone can't tell
+export type PhoneFix = { lon: number; lat: number; accuracy: number; heading: number; speed: number };
+
+export type Following = {
+  note(title: string, text: string): void; // Android's notification: the next turn
+  stop(): void;
+};
+
+// The phone's GPS while the person follows directions, which keeps coming with the screen off or another app open,
+// until stop: iOS shows its blue pill meanwhile, and Android a notification with title and text, which note changes,
+// and End, which calls ended. Undefined in builds before it, and on the web.
+export function followGPS(
+  mode: RouteMode,
+  title: string,
+  text: string,
+  got: (fix: PhoneFix) => void,
+  ended: () => void,
+): Following | undefined {
+  const kit = native;
+  if (!kit?.follow) return undefined;
+  const fixes = kit.addListener("onFix", got);
+  const end = kit.addListener("onFollowEnd", ended);
+  kit.follow(mode, title, text).catch(() => {});
+  let on = true;
+  return {
+    note(t, x) {
+      if (on) kit.followNote?.(t, x);
+    },
+    stop() {
+      if (!on) return;
+      on = false;
+      fixes.remove();
+      end.remove();
+      Promise.resolve(kit.stopFollowing?.()).catch(() => {});
+    },
+  };
+}
 
 // English as the phone's country speaks it, since the app's words are English
 function english(): string {

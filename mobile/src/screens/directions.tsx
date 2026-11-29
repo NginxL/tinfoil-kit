@@ -30,12 +30,14 @@ import type { SearchBarCommands } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  followGPS,
   roadsBuilding,
   roadsNearest,
   roadsRoute,
   roadsSearch,
   speak,
   stopSpeaking,
+  type Following,
   type Found,
   type LonLat,
   type Route,
@@ -423,8 +425,18 @@ function speaker() {
 
 export type Guided = { route: Route; at?: Followed; finding?: boolean };
 
+// What the card says up top, as Android's notification does while following: how far the next turn is and what it is,
+// or that they've arrived, and where
+function upNext({ route, at, finding }: Guided, imperial: boolean, to?: Found) {
+  const s = route.steps[at?.next ?? Math.min(1, route.steps.length - 1)];
+  if (at?.there) return { s, far: "You've arrived", step: to ? foundName(to) : instruction(s) };
+  const far = finding ? "Finding a new way" : distance(at?.toNext ?? route.steps[0].dist, imperial);
+  return { s, far, step: instruction(s) };
+}
+
 // Following along the way: each fix from the phone moves the person along it and says each turn as it comes, and off
-// it, a new way is found from where they are. The screen stays on until they arrive.
+// it, a new way is found from where they are. The phone's GPS keeps coming with the screen off or another app open,
+// where the build has it (followGPS), until they arrive or End; the screen stays on meanwhile unless they turn it off.
 export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined): Guided | undefined {
   const start = trip.guiding && way?.status === "shown" ? way.route : undefined;
   const { to, mode } = trip;
@@ -439,19 +451,24 @@ export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined)
     let wait = 0; // until a new way is asked for again, after one that couldn't be found
     const voice = speaker();
     activateKeepAwakeAsync("guide").catch(() => {});
-    const got = (pos: GeolocationPosition) => {
+    let phone: Following | undefined;
+    let noted = upNext({ route: start }, p.imperial, to);
+    const note = (guided: Guided) => {
+      const next = upNext(guided, p.imperial, to);
+      if (next.far !== noted.far || next.step !== noted.step) phone?.note(next.far, next.step);
+      noted = next;
+    };
+    const got = (fix: Fix) => {
       if (!on || asking) return;
-      const { longitude, latitude, accuracy, heading, speed } = pos.coords;
-      const fix: Fix = { at: [longitude, latitude], accuracy, heading, speed };
       sawHere(fix.at);
       const at = follow(g, fix, p.imperial);
       if (at.say) voice.say(at.say);
       const lost = at.lost && Date.now() >= wait;
       setNow({ start, route: g.route, at, finding: lost });
       if (at.there) {
-        LocationManager.removeListener(got);
+        stop();
         deactivateKeepAwake("guide").catch(() => {});
-      }
+      } else note({ route: g.route, at, finding: lost });
       if (!lost) return;
       asking = true;
       // On the old way a while longer when there's none from here, as off any road
@@ -459,6 +476,7 @@ export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined)
         wait = Date.now() + 10_000;
         if (on) setNow({ start, route: g.route, at });
       };
+      const { heading, speed } = fix;
       const going = heading != null && heading >= 0 && speed != null && speed >= 1;
       roadsRoute(file, fix.at, [to.lon, to.lat], mode, going ? heading : undefined)
         .then((r) => {
@@ -469,10 +487,33 @@ export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined)
         .catch(none)
         .finally(() => void (asking = false));
     };
-    LocationManager.addListener(got);
+    // Without it, MapLibre's fixes, which stop with the screen
+    const map = ({ coords: c }: GeolocationPosition) =>
+      got({ at: [c.longitude, c.latitude], accuracy: c.accuracy, heading: c.heading, speed: c.speed });
+    const stop = () => {
+      phone?.stop();
+      LocationManager.removeListener(map);
+    };
+    phone = followGPS(
+      mode,
+      noted.far,
+      noted.step,
+      (f) => got({ at: [f.lon, f.lat], accuracy: f.accuracy, heading: f.heading, speed: f.speed }),
+      () => setTrip({ to: getTrip().to, mode: getTrip().mode }), // End, in Android's notification
+    );
+    if (!phone) LocationManager.addListener(map);
+    // Android 13 and later show the notification once allowed: asked the first time directions start
+    if (phone && Platform.OS === "android" && Number(Platform.Version) >= 33 && !store.get().askedToNotify) {
+      store.setAskedToNotify();
+      PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
+        .then((r) => {
+          if (r === PermissionsAndroid.RESULTS.GRANTED) phone?.note(noted.far, noted.step);
+        })
+        .catch(() => {});
+    }
     return () => {
       on = false;
-      LocationManager.removeListener(got);
+      stop();
       voice.stop();
       deactivateKeepAwake("guide").catch(() => {});
     };
@@ -756,9 +797,9 @@ export function GuideCard({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { quiet } = useKit();
-  const { route, at, finding } = guided;
+  const { route, at } = guided;
   const bottom = insets.bottom + space.s; // clear of the home indicator or navigation bar, as the trip card is
-  const s = route.steps[at?.next ?? Math.min(1, route.steps.length - 1)];
+  const { s, far, step } = upNext(guided, p.imperial, trip.to);
   const there = !!at?.there;
   const voice = () => {
     if (!quiet) stopSpeaking();
@@ -776,15 +817,9 @@ export function GuideCard({
             <Icon name={there ? "arrive" : stepIcon(s)} color={c.onTint} size={26} />
           </View>
           <View style={styles.text}>
-            <Text style={[styles.far, { color: c.ink }]}>
-              {there
-                ? "You've arrived"
-                : finding
-                  ? "Finding a new way"
-                  : distance(at?.toNext ?? route.steps[0].dist, p.imperial)}
-            </Text>
+            <Text style={[styles.far, { color: c.ink }]}>{far}</Text>
             <Text style={[styles.stepText, { color: c.ink }]} numberOfLines={2}>
-              {there && trip.to ? foundName(trip.to) : instruction(s)}
+              {step}
             </Text>
           </View>
         </View>

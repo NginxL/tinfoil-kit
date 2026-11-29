@@ -1,6 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 
-import { aiStream, dictate } from "./index";
+import { aiStream, dictate, followGPS, type PhoneFix } from "./index";
 
 type Listener = (e: { id: string; text: string }) => void;
 const mockListeners = new Set<Listener>();
@@ -88,4 +88,47 @@ test("talk to type: words only while it listens, then all of them, or why it sto
 
   delete mockNative.dictationStart; // a build from before it
   await expect(dictate(jest.fn(), jest.fn()).started).rejects.toMatchObject({ code: "ERR_DICTATION_NONE" });
+});
+
+test("following along: the phone's fixes and End until stop, which stops its GPS once; none in builds before it", () => {
+  expect(
+    followGPS(
+      "foot",
+      "350 ft",
+      "Turn left onto 2nd Avenue",
+      () => {},
+      () => {},
+    ),
+  ).toBeUndefined();
+  const listening = new Map<string, Set<(e?: PhoneFix) => void>>();
+  const send = (event: string, e?: PhoneFix) => listening.get(event)?.forEach((l) => l(e));
+  const calls: unknown[][] = [];
+  Object.assign(mockNative, {
+    addListener: (event: string, listener: (e?: PhoneFix) => void) => {
+      const these = listening.get(event) ?? new Set();
+      listening.set(event, these.add(listener));
+      return { remove: () => these.delete(listener) };
+    },
+    follow: async (...a: unknown[]) => (calls.push(["follow", ...a]), true),
+    followNote: (...a: unknown[]) => calls.push(["note", ...a]),
+    stopFollowing: async () => void calls.push(["stop"]),
+  });
+  const fixes: PhoneFix[] = [];
+  const ended = jest.fn();
+  const following = followGPS("foot", "350 ft", "Turn left onto 2nd Avenue", (f) => fixes.push(f), ended);
+  const fix: PhoneFix = { lon: -86.6, lat: 34.7, accuracy: 5, heading: -1, speed: 1.2 };
+  send("onFix", fix);
+  send("onFollowEnd");
+  following?.note("200 ft", "Turn right onto Oak Street");
+  following?.stop();
+  following?.stop();
+  following?.note("Too late", "");
+  send("onFix", fix);
+  expect(fixes).toEqual([fix]);
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([
+    ["follow", "foot", "350 ft", "Turn left onto 2nd Avenue"],
+    ["note", "200 ft", "Turn right onto Oak Street"],
+    ["stop"],
+  ]);
 });

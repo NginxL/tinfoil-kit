@@ -48,8 +48,9 @@ export default function Privacy() {
           <ul>
             <li>Your books, the map, your searches, your questions and their answers, unless you report an answer.</li>
             <li>
-              Where you are. The app asks for your location only to show it on the map when you tap the button, and
-              never sends it anywhere.
+              Where you are. The app uses your location only when you ask: to show it on the map, and for directions
+              from where you are, which keep following it with the screen off until you arrive or end them. It never
+              sends it anywhere.
             </li>
             <li>
               What the camera sees. The app uses the camera only to read a kit&apos;s or another phone&apos;s QR code
