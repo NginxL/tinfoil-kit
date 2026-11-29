@@ -85,6 +85,11 @@ def ready(platform, hold=0):
             break
         time.sleep(2)
     sh("adb", "shell", "svc", "data", "disable")
+    # Animations off, as for any Android UI test. While something moves, each look Maestro takes at the screen waits
+    # seconds for it to be still, so a tap takes 20 s. The app then shows its gauges still and fades its slides, as it
+    # does for anyone who asks their phone for less motion; the iPhone's test sees them move.
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        sh("adb", "shell", "settings", "put", "global", scale, "0")
 
     def wifi():
         status = subprocess.run(["adb", "shell", "cmd", "wifi", "status"], capture_output=True, text=True).stdout
@@ -168,11 +173,14 @@ def install(platform, app):
         time.sleep(10)
 
 
+DROPS = ("device offline", "Device server died")  # adb lost the emulator, or Maestro lost its server on it
+
+
 def dropped(out, result):
     """Whether the emulator dropped off adb in the run that left OUT: no step of the test can help that"""
-    if "device offline" in result.get("error", ""):
-        return True
-    return any("device offline" in r.read_text(encoding="utf-8", errors="replace") for r in out.rglob("commands*.json"))
+    said = [result.get("error", "")]
+    said += [r.read_text(encoding="utf-8", errors="replace") for r in out.rglob("commands*.json")]
+    return any(drop in text for drop in DROPS for text in said)
 
 
 def junit(report):
@@ -309,7 +317,9 @@ def recording_problem(platform):
         return "there's no recording"
     lengths = [mp4_seconds(f) for f in files]
     unfinished = [f.name for f, n in zip(files, lengths) if n is None]
-    if unfinished:
+    if platform == "android" and len(unfinished) < len(files):  # one cut off by a drop: the video goes on without it
+        files, lengths = zip(*[(f, n) for f, n in zip(files, lengths) if n is not None])
+    elif unfinished:
         return f"{', '.join(unfinished)} isn't a finished video"
     end = began + lengths[0]
     if platform == "android":  # each part's recording, from when it began

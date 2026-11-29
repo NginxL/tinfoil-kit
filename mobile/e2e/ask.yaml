@@ -5,6 +5,15 @@ appId: com.tinfoilkit.app
 - runFlow:
     file: steps/open.yaml
     label: "Ask: Search finds the best passages"
+# This part is Search's. The iPhone simulator's own AI says it's ready, so the keyboard's key would ask it (and it
+# doesn't answer): no AI is pretended, from the testing menu, until the app restarts.
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ai-none"
+- tapOn:
+    id: "ai-none"
 - tapOn: "Ask"
 - tapOn:
     id: "ask-question"
@@ -26,9 +35,18 @@ appId: com.tinfoilkit.app
 - launchApp:
     stopApp: false
     label: "Another app, then back: Ask is as it was"
+# Back from the Home key, Android puts the question box in focus with the keyboard up, over the passages. A tap beside
+# them puts it away, and does nothing when it isn't up.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: "2%, 40%"
 - scrollUntilVisible:
     element:
       text: "Done in .*"
+    timeout: 60000
 - scrollUntilVisible:
     element:
       text: "Best passages from your library"

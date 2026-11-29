@@ -25,15 +25,21 @@ appId: com.tinfoilkit.app
       - inputText: "Alabama"
       - assertVisible:
           id: "place-us/alabama"
-# After a tap, Maestro waits for the screen to stop changing, and the download's gauge moves until the map is in
+# After a tap, Maestro waits for the screen to stop changing, and the download changes it until the map is in. The
+# iPhone's test waits 2 s at most. On Android each look at a changing screen takes seconds, and the stand-in's download
+# can be over by the time the tap is: Stop is checked there only while it lasts.
 - tapOn:
     id: "place-us/alabama"
     label: "Alabama's map downloads, then draws"
     waitToSettleTimeoutMs: 2000
-- extendedWaitUntil:
-    visible:
-      id: "map-stop"
-    timeout: 10000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "map-stop"
+          timeout: 10000
 # The note under it, while the download lasts: from the stand-in, it can be over in a moment
 - runFlow:
     when:
@@ -125,6 +131,6 @@ appId: com.tinfoilkit.app
     text: "Don.t allow"
     optional: true
 - extendedWaitUntil:
-    visible: "Location is off for Tinfoil Kit. Tap to turn it on in Settings."
+    visible: "Location is off for Tinfoil Kit. Tap to turn it on in the phone.s settings."
     timeout: 15000
 - takeScreenshot: map-location-off

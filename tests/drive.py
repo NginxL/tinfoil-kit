@@ -509,17 +509,36 @@ class Parts:
         return subprocess.run(["adb", *args], stdout=self.log, stderr=self.log).returncode
 
     def film(self):
+        quick = 0  # parts in a row that failed at once
         for n in range(100, 1000):
             if self.done.is_set():
                 return
-            self.starts.append((n, time.time()))
+            began = time.time()
+            self.starts.append((n, began))
             # The phone's screen at half size, a multiple of 16 its encoder takes
             code = self.adb(
                 "shell", "screenrecord", "--size", "576x1280", "--bit-rate", "2000000", f"/sdcard/film-{n}.mp4"
             )
-            if code:
+            if not code or self.done.is_set():
+                quick = 0
+                continue
+            # Mostly the emulator dropping off adb for a moment, which the test goes on after: so does its recording,
+            # from a new part. A recorder that fails at once, three times in a row, won't start at all.
+            quick = quick + 1 if time.time() - began < 10 else 0
+            if quick == 3 or not self.back():
                 self.returncode = code
                 return
+
+    def back(self):
+        """After a drop: whether the emulator answers again within a minute. Then the recorder is stopped if it's still
+        going, which finishes the part it was on."""
+        try:
+            subprocess.run(["adb", "wait-for-device"], stdout=self.log, stderr=self.log, timeout=60)
+        except subprocess.TimeoutExpired:
+            return False
+        self.adb("shell", "pkill", "-INT", "screenrecord")
+        time.sleep(1)
+        return True
 
     def poll(self):
         return None if self.thread.is_alive() else (self.returncode or 0)
@@ -845,7 +864,9 @@ def make_videos(folder):
 
 def make_video(steps):
     """One recording's video, as make_videos says"""
-    parts = sorted(steps.parent.glob(f"{steps.stem}-[0-9]*.mp4"))
+    # A part the emulator dropped off adb in the middle of can be left unfinished, with no video to read: it's left out,
+    # and the part before it shows until the next begins
+    parts = [p for p in sorted(steps.parent.glob(f"{steps.stem}-[0-9]*.mp4")) if ffprobe_seconds(p)]
     if parts:  # an Android phone's, in parts: joined as they were recorded, each at the time it began
         timing = steps.with_suffix(".starts")
         text = timing.read_text(encoding="utf-8") if timing.exists() else ""
@@ -878,8 +899,9 @@ def make_video(steps):
     shots, guessed = recorded_frames(raw, steps.parent / f"{name}-frames") if phone else ([], 0)
     frames = [t for t, _ in shots] or sorted(packet_times(raw))
     length = max(length, frames[-1] + 0.1) if shots else length  # a container can end before its last frame
-    # The captions are placed by the clock, from the video's first frame
-    marks = [(min(max(0.0, float(t) - began), length), text) for t, text in rows[1:] if text]
+    # The captions are placed by the clock, from the video's first frame. A phone's come in two lots, each in order:
+    # the lines its test printed as it went (a part tried again), then the steps from Maestro's reports.
+    marks = sorted((min(max(0.0, float(t) - began), length), text) for t, text in rows[1:] if text)
     # A phone's test can spend minutes on a busy runner starting Maestro on the phone, with nothing to see: its
     # video starts a few seconds before the first step
     cut = max(0.0, marks[0][0] - 3) if shots and marks else 0.0

@@ -67,7 +67,7 @@ appId: com.tinfoilkit.app
     visible: "Alabama: Stopped: Failed on purpose, from the testing menu. Tap to try again."
     timeout: 60000
 - takeScreenshot: failing-map
-# Both off: tried again, the book and the map download
+# Both off: tried again, the book and the map download. Settings still has the testing menu open: it's closed after.
 - tapOn: "Settings"
 - scrollUntilVisible:
     centerElement: true
@@ -75,6 +75,10 @@ appId: com.tinfoilkit.app
       id: "fake-failing"
 - tapOn:
     id: "fake-failing"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
 - tapOn: "Library"
 - tapOn:
     id: "getting-medlineplus.gov_en_all"

@@ -1,10 +1,21 @@
-# Settings, at its own screen. A tab tapped as the map draws can go unnoticed on iOS: then it's tapped again.
+# Settings, at the top of its screen. A tab tapped as the map draws can go unnoticed on iOS, and Settings stays scrolled
+# where it was left: so when This phone isn't on screen, Settings is tapped again and scrolled up to it, then to the top,
+# clear of iOS's see-through bar.
 appId: com.tinfoilkit.app
 ---
 - tapOn: "Settings"
 - runFlow:
     when:
-      notVisible: "Use mobile data"
+      notVisible:
+        id: "this-phone"
     commands:
       - tapOn: "Settings"
+      - scrollUntilVisible:
+          element:
+            id: "this-phone"
+          direction: UP
+          timeout: 60000
+      - swipe:
+          start: "50%, 40%"
+          end: "50%, 80%"
 - assertVisible: "Use mobile data"
