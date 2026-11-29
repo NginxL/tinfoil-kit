@@ -221,7 +221,23 @@ jobs:
       - name: Test the app
         run: |
           python3 mobile/e2e/internet.py 19100 "$RUNNER_TEMP/zim" "$RUNNER_TEMP/protomaps" > "$RUNNER_TEMP/internet.log" 2>&1 &
+          # MapLibre's own log, for the whole run, as the emulator's keeps only its last minutes; again after a drop. Picked
+          # out on the emulator, so Maestro's busy log doesn't cross adb too.
+          (while :; do
+            adb wait-for-device
+            adb shell 'logcat -v time | grep --line-buffered -iE "mbgl|maplibre|mlrn"'
+            sleep 5
+          done) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
+      # The map's log on every run, for what a screen can't say: why a place's names, icons or dot don't draw
+      - name: Show the map's log
+        if: ${{ !cancelled() }}
+        run: |
+          awk '!seen[$0]++' "$RUNNER_TEMP/maplibre.log" > "$RUNNER_TEMP/maplibre-once.log" || true
+          echo "== MapLibre's log: $(wc -l < "$RUNNER_TEMP/maplibre-once.log") lines. Its warnings and errors:"
+          grep -E "^[0-9-]+ [0-9:.]+ [WEF]/" "$RUNNER_TEMP/maplibre-once.log" | head -n 80 || true
+          echo "== Its first lines"
+          head -n 60 "$RUNNER_TEMP/maplibre-once.log" || true
       # What was on screen when a test failed, what the app asked of the stand-in internet, and the app's log
       - name: Show what went wrong
         if: ${{ !cancelled() }} # and when a part passed only on a fresh install: how it failed the first time
