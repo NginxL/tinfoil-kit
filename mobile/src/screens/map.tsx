@@ -14,7 +14,7 @@ import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet,
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Card, Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
+import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
@@ -22,7 +22,7 @@ import { findPlaces, place, type Place } from "@/kit/places";
 import { type Box } from "@/kit/pmtiles";
 import { MAP, mapLine, timeLeft } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
-import { page, space, useColors } from "@/theme";
+import { column, radius, space, useColors } from "@/theme";
 
 export function MapScreen() {
   const { map, mapDownload } = useKit();
@@ -86,6 +86,10 @@ function Picker({
           headerSearchBarOptions: {
             placeholder: "Search places",
             hideWhenScrolling: false,
+            textColor: c.ink, // the phone's own would be dark on a dark field
+            hintTextColor: c.mute,
+            headerIconColor: c.mute,
+            tintColor: c.accent,
             onChangeText: (e) => setTyped(e.nativeEvent.text),
           },
         }}
@@ -94,12 +98,13 @@ function Picker({
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[column, styles.list]}
         data={groups}
         keyExtractor={(g) => g.name}
         initialNumToRender={2}
         ListHeaderComponent={
           <>
-            <NoInternet style={styles.band} />
+            <NoInternet />
             {download ? (
               <Downloading d={download} />
             ) : (
@@ -109,7 +114,6 @@ function Picker({
                   "Its map has every street, path and building, and the rest of the world in less detail. " +
                   "It works without the internet once it's on your phone."
                 }
-                style={styles.top}
               >
                 {mine && newer(mine.file, newest) ? (
                   <>
@@ -157,29 +161,38 @@ function Picker({
 
 // As a book's download looks in the Library, with a way to stop it
 function Downloading({ d }: { d: MapDownload }) {
-  const c = useColors();
   const offline = useOffline();
   const failed = d.status === "failed";
   const paused = !failed && (offline || d.waiting === "internet");
   return (
-    <View style={styles.downloading}>
-      <Card testID="map-download" onPress={failed ? () => store.getMap(d.place, d.from) : undefined}>
-        <Kicker text={failed ? "Stopped" : paused ? "Paused" : "Downloading"} night={paused} />
-        <Text style={[styles.title, { color: c.ink }]}>{place(d.place)?.name ?? d.place}</Text>
-        <Text style={[styles.detail, { color: c.mute }]}>{mapLine(d, timeLeft(MAP, d.received, d.total))}</Text>
-        {failed ? null : (
-          <Progress
-            value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
-            moving={!d.waiting && d.status !== "queued"}
-            paused={paused}
-          />
-        )}
-      </Card>
-      <Button testID="map-stop" plain title="Stop" onPress={() => store.stopMap()} />
-      <Text style={[styles.footer, { color: c.mute }]}>
-        The map downloads only while the app is open, and keeps your screen on until it&apos;s done.
-      </Text>
-    </View>
+    <>
+      <Group footer="The map downloads only while the app is open, and keeps your screen on until it's done.">
+        <Row
+          testID="map-download"
+          above={
+            <Kicker
+              text={failed ? "Stopped" : paused ? "Paused" : "Downloading"}
+              tone={failed ? "stopped" : paused ? "paused" : undefined}
+            />
+          }
+          title={place(d.place)?.name ?? d.place}
+          detail={mapLine(d, timeLeft(MAP, d.received, d.total))}
+          below={
+            failed ? null : (
+              <Progress
+                value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
+                moving={!d.waiting && d.status !== "queued"}
+                paused={paused}
+              />
+            )
+          }
+          onPress={failed ? () => store.getMap(d.place, d.from) : undefined}
+        />
+      </Group>
+      <View style={styles.stop}>
+        <Button testID="map-stop" plain title="Stop" onPress={() => store.stopMap()} />
+      </View>
+    </>
   );
 }
 
@@ -262,7 +275,7 @@ function Shown({
             accessibilityRole="button"
             accessibilityHint="Pick another place"
             onPress={onChange}
-            style={[styles.chip, page(c), { backgroundColor: c.cell }]}
+            style={[styles.chip, styles.float, { backgroundColor: c.cell }]}
           >
             <Text style={[styles.chipText, { color: c.ink }]}>{name}</Text>
             <Icon name="down" color={c.accent} size={14} />
@@ -273,30 +286,33 @@ function Shown({
             accessibilityLabel="Show where I am"
             onPress={locate}
             hitSlop={space.s}
-            style={[styles.round, page(c), { backgroundColor: c.cell }]}
+            style={[styles.round, styles.float, { backgroundColor: c.cell }]}
           >
             <Icon name="locate" color={c.accent} size={18} />
           </Pressable>
         </View>
         {me === "finding" ? (
-          <View style={[styles.note, page(c), { backgroundColor: c.cell }]}>
+          <View style={[styles.note, styles.float, { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>Finding where you are</Text>
           </View>
         ) : null}
         {me === "outside" ? (
-          <Pressable onPress={onChange} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
+          <Pressable onPress={onChange} style={[styles.note, styles.float, { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>You&apos;re outside {name}&apos;s map. Tap to pick another place.</Text>
           </Pressable>
         ) : null}
         {me === "off" ? (
-          <Pressable onPress={() => Linking.openSettings()} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
+          <Pressable
+            onPress={() => Linking.openSettings()}
+            style={[styles.note, styles.float, { backgroundColor: c.cell }]}
+          >
             <Text style={{ color: c.ink }}>
               Location is off for Tinfoil Kit. Tap to turn it on in the phone&apos;s settings.
             </Text>
           </Pressable>
         ) : null}
         {ok === false && !download ? (
-          <Pressable onPress={() => store.getMap(id)} style={[styles.note, page(c), { backgroundColor: c.cell }]}>
+          <Pressable onPress={() => store.getMap(id)} style={[styles.note, styles.float, { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>This map can&apos;t be shown. Tap to get it again.</Text>
           </Pressable>
         ) : null}
@@ -304,7 +320,7 @@ function Shown({
           <Pressable
             testID="map-download"
             onPress={download.status === "failed" ? () => store.getMap(download.place, download.from) : undefined}
-            style={[styles.note, page(c), { backgroundColor: c.cell }]}
+            style={[styles.note, styles.float, { backgroundColor: c.cell }]}
           >
             <Text style={{ color: c.ink }}>
               {place(download.place)?.name ?? download.place}:{" "}
@@ -319,24 +335,23 @@ function Shown({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  top: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.xl },
-  downloading: { marginHorizontal: space.l, marginBottom: space.xl },
+  list: { paddingTop: space.s, paddingBottom: space.xl },
+  stop: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl },
   day: { fontSize: 13, textAlign: "center" },
-  title: { fontSize: 17, fontWeight: "700" },
-  detail: { fontSize: 14, marginTop: 3 },
-  footer: { fontSize: 13, lineHeight: 18, marginTop: space.xs, marginHorizontal: space.xs },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
-  round: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  // Over the map, as the phone's own maps float their controls: rounded, with a soft shadow
+  float: { borderCurve: "continuous", boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
+    minHeight: 44,
     paddingHorizontal: space.l,
-    paddingVertical: space.s,
+    borderRadius: 22,
   },
   chipText: { fontSize: 15, fontWeight: "600" },
-  note: { paddingHorizontal: space.l, paddingVertical: space.s },
-  band: { marginLeft: space.l, marginRight: space.l + 3 },
-  onMap: { alignSelf: "stretch", marginBottom: 0 },
+  note: { paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.group },
+  onMap: { alignSelf: "stretch", marginHorizontal: 0, marginBottom: 0, boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
 });

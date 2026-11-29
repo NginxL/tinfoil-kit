@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 
 import { Splash } from "@/components/splash";
+import { useHeader } from "@/components/tab-stack";
 import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
@@ -28,13 +29,7 @@ export default function RootLayout() {
   const { welcomed } = useKit();
   const c = useColors();
   const [opening, setOpening] = useState(true);
-  const header = {
-    headerShown: true,
-    headerShadowVisible: false,
-    headerStyle: { backgroundColor: c.background },
-    headerTitleStyle: { color: c.ink },
-    headerTintColor: c.accent,
-  };
+  const header = { ...useHeader(), headerShown: true };
 
   return (
     <>

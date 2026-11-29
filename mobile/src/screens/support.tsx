@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { Label, NoInternet, useOffline } from "@/components/group";
+import { Group, NoInternet, Row, useOffline } from "@/components/group";
 import { give, prices, useJar, type Given } from "@/kit/tips";
-import { page, radius, space, useColors, useStill, type Colors } from "@/theme";
+import { column, space, useColors, useStill, type Colors } from "@/theme";
 
 const STORE = Platform.OS === "ios" ? "Apple" : "Google Play";
 const SIZE = 88;
@@ -43,12 +43,11 @@ function Mark({ tipped }: { tipped: boolean }) {
   );
 }
 
+// As the stores show a price: orange on a gray capsule
 function Price({ text, c }: { text: string; c: Colors }) {
   return (
-    <View
-      style={[styles.price, { backgroundColor: c.accent, borderColor: c.edge, boxShadow: `2px 2px 0px ${c.shadow}` }]}
-    >
-      <Text style={[styles.priceText, { color: c.onAccent }]}>{text}</Text>
+    <View style={[styles.price, { backgroundColor: c.fill }]}>
+      <Text style={[styles.priceText, { color: c.accent }]}>{text}</Text>
     </View>
   );
 }
@@ -100,76 +99,73 @@ export function Support() {
   ];
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
-      <Mark tipped={given === "done" || given === "pending"} />
-      <Text testID="support-title" style={[styles.title, { color: c.ink }]}>
-        {title}
-      </Text>
-      <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
-      <Label text="Leave a tip" />
-      {offline ? (
-        <Text style={[styles.note, { color: c.mute }]}>Tips need the internet.</Text>
-      ) : shown === null ? (
-        <Text testID="tips-unavailable" style={[styles.note, { color: c.mute }]}>
-          Tips can&apos;t be reached right now. Try again later.
+      <View style={styles.top}>
+        <Mark tipped={given === "done" || given === "pending"} />
+        <Text testID="support-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+          {title}
         </Text>
-      ) : (
-        tiers.map((t, i) => {
-          const id = ids[i];
-          const price = shown?.[i];
-          return (
-            <Pressable
-              key={id}
-              testID={`tip-${i + 1}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.title}, ${price ?? "loading"}. ${t.line}`}
-              accessibilityState={{ disabled: !price || !!busy, busy: busy === id }}
-              disabled={!price || !!busy}
-              onPress={() => tip(id)}
-              style={({ pressed }) => [
-                styles.tier,
-                page(c),
-                { backgroundColor: pressed ? c.line : c.cell },
-                pressed && { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: `1px 1px 0px ${c.shadow}` },
-              ]}
-            >
-              <View style={styles.words}>
-                <Text style={[styles.tierTitle, { color: c.ink }]}>{t.title}</Text>
-                <Text style={[styles.tierLine, { color: c.mute }]}>{t.line}</Text>
-              </View>
-              <Price text={busy === id ? "…" : (price ?? "…")} c={c} />
-            </Pressable>
-          );
-        })
-      )}
-      <Text style={[styles.footer, { color: c.mute }]}>
-        {`Tips go through ${STORE}, which takes the payment, so Tinfoil Kit never sees your name or card. They unlock nothing: everything stays free for everyone.`}
-      </Text>
+        <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
+      </View>
+      <Group
+        label="Leave a tip"
+        footer={`Tips go through ${STORE}, which takes the payment, so Tinfoil Kit never sees your name or card. They unlock nothing: everything stays free for everyone.`}
+      >
+        {offline ? (
+          <Row title="Tips need the internet." />
+        ) : shown === null ? (
+          <Row testID="tips-unavailable" title="Tips can't be reached right now. Try again later." />
+        ) : (
+          tiers.map((t, i) => {
+            const id = ids[i];
+            const price = shown?.[i];
+            return (
+              <Pressable
+                key={id}
+                testID={`tip-${i + 1}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${t.title}, ${price ?? "loading"}. ${t.line}`}
+                accessibilityState={{ disabled: !price || !!busy, busy: busy === id }}
+                disabled={!price || !!busy}
+                onPress={() => tip(id)}
+                android_ripple={{ color: c.pressed }}
+                style={({ pressed }) => [
+                  styles.tier,
+                  pressed && Platform.OS !== "android" && { backgroundColor: c.pressed },
+                ]}
+              >
+                <View style={styles.words}>
+                  <Text style={[styles.tierTitle, { color: c.ink }]}>{t.title}</Text>
+                  <Text style={[styles.tierLine, { color: c.mute }]}>{t.line}</Text>
+                </View>
+                <Price text={busy === id ? "…" : (price ?? "…")} c={c} />
+              </Pressable>
+            );
+          })
+        )}
+      </Group>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl },
+  page: { paddingTop: space.s, paddingBottom: space.xl },
+  top: { alignItems: "center", marginHorizontal: space.xl, marginBottom: space.xl },
   mark: { width: SIZE, height: SIZE, marginTop: space.s, marginBottom: space.m },
   layer: { position: "absolute", width: SIZE, height: SIZE },
-  title: { fontSize: 26, fontWeight: "800", letterSpacing: -0.3 },
-  lede: { fontSize: 16, lineHeight: 22, marginTop: space.s, marginBottom: space.xl },
-  note: { fontSize: 15, lineHeight: 21, marginTop: space.s, marginBottom: space.m },
+  title: { fontSize: 26, fontWeight: Platform.OS === "android" ? "400" : "700", textAlign: "center" },
+  lede: { fontSize: 16, lineHeight: 22, marginTop: space.s, textAlign: "center" },
   tier: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.m,
-    padding: space.m + 2,
-    marginTop: space.s,
-    marginBottom: space.s,
-    marginRight: 3,
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
   },
   words: { flex: 1 },
-  tierTitle: { fontSize: 17, fontWeight: "700" },
-  tierLine: { fontSize: 14, lineHeight: 19, marginTop: 3 },
-  price: { borderWidth: 1.5, borderRadius: radius.cell, paddingHorizontal: space.m, paddingVertical: 7, minWidth: 72 },
-  priceText: { fontSize: 16, fontWeight: "800", textAlign: "center" },
-  footer: { fontSize: 13, lineHeight: 18, marginTop: space.l, marginHorizontal: space.xs },
+  tierTitle: { fontSize: Platform.OS === "android" ? 16 : 17, fontWeight: "600" },
+  tierLine: { fontSize: Platform.OS === "android" ? 14 : 15, lineHeight: 20, marginTop: 2 },
+  price: { borderRadius: 999, paddingHorizontal: space.l, paddingVertical: 6, minWidth: 72 },
+  priceText: { fontSize: 15, fontWeight: "700", textAlign: "center", fontVariant: ["tabular-nums"] },
 });

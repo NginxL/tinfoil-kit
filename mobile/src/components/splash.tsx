@@ -2,7 +2,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, Easing, Image, StyleSheet } from "react-native";
 
-import { useColors } from "@/theme";
+import { usePaper } from "@/theme";
 
 // The phone shows assets/splash-icon.png at this width, centered (app.json), until the app draws. The opening starts
 // from the same picture, in two layers: the globe with its dot, and the hat.
@@ -33,7 +33,7 @@ const ease = (value: Animated.Value, toValue: number, duration: number, easing =
 // The opening: once the app is ready, the globe tips its tinfoil hat, its dot sends out two rings, and the app shows
 // through. For people who ask their phone for less motion, it only fades. Touches go through it to the app.
 export function Splash({ ready, onDone }: { ready: boolean; onDone: () => void }) {
-  const c = useColors();
+  const c = usePaper(); // the first slides' paper, which the phone's own opening screen shows too (app.json)
   const [tip] = useState(() => new Animated.Value(0)); // not useAnimatedValue, which the web preview lacks
   const [ring1] = useState(() => new Animated.Value(0));
   const [ring2] = useState(() => new Animated.Value(0));

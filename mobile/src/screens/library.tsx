@@ -1,11 +1,11 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
 import { router, Stack } from "expo-router";
 import { shareAsync } from "expo-sharing";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, type AlertButton } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, type AlertButton } from "react-native";
 
 import { useMetered } from "../../modules/kit-files";
 import { Button } from "@/components/button";
-import { Card, Kicker, Label, NoInternet, Prep, useOffline } from "@/components/group";
+import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { bytesOf, catalog, starter } from "@/kit/catalog";
@@ -14,7 +14,7 @@ import { size } from "@/kit/format";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { useJar } from "@/kit/tips";
-import { space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -106,7 +106,6 @@ function TipCard() {
       testID="tip-card"
       title="Tinfoil Kit is free"
       text="No ads and no accounts. If it's helped you, a tip keeps it going."
-      style={styles.tips}
     >
       <Button testID="leave-a-tip" title="Leave a tip" onPress={() => router.push("/support")} />
       <Button testID="no-tip" plain title="Not now" onPress={() => store.skipTipCard()} />
@@ -114,7 +113,7 @@ function TipCard() {
   );
 }
 
-// The books on this phone and the ones on their way, each a page of the manual
+// The books on their way, then the ones on this phone, as the phone's own lists
 export function Library() {
   const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
   const jar = useJar();
@@ -129,7 +128,7 @@ export function Library() {
   const waiting = !onWifi && !cellular;
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -149,53 +148,60 @@ export function Library() {
       />
       <NoInternet />
       {mine.length === 0 && !noTryIt ? <TryIt /> : null}
-      {getting.map(([id, it]) => {
-        const paused = offline && it.status !== "failed" && it.status !== "checking"; // until the internet's back
-        return (
-          <Card
-            key={id}
-            testID={`getting-${id}`}
-            onPress={it.status === "failed" ? () => store.retry(id) : undefined}
-            onLongPress={() => offer(id, it)}
-          >
-            <Kicker text={it.status === "failed" ? "Stopped" : paused ? "Paused" : "Downloading"} night={paused} />
-            <Text style={[styles.title, { color: c.ink }]}>{byId.get(id)!.title}</Text>
-            <Text style={[styles.detail, { color: c.mute }]}>
-              {statusLine(it, onWifi, cellular, timeLeft(id, it.received, it.total), offline)}
-            </Text>
-            {it.status === "failed" ? null : (
-              <Progress
-                value={it.status === "downloading" && it.total && it.received ? percent(it) : undefined}
-                moving={!waiting && it.status !== "queued"}
-                paused={paused}
+      {getting.length > 0 ? (
+        <Group>
+          {getting.map(([id, it]) => {
+            const failed = it.status === "failed";
+            const paused = offline && !failed && it.status !== "checking"; // until the internet's back
+            return (
+              <Row
+                key={id}
+                testID={`getting-${id}`}
+                above={
+                  <Kicker
+                    text={failed ? "Stopped" : paused ? "Paused" : "Downloading"}
+                    tone={failed ? "stopped" : paused ? "paused" : undefined}
+                  />
+                }
+                title={byId.get(id)!.title}
+                detail={statusLine(it, onWifi, cellular, timeLeft(id, it.received, it.total), offline)}
+                below={
+                  failed ? null : (
+                    <Progress
+                      value={it.status === "downloading" && it.total && it.received ? percent(it) : undefined}
+                      moving={!waiting && it.status !== "queued"}
+                      paused={paused}
+                    />
+                  )
+                }
+                onPress={failed ? () => store.retry(id) : undefined}
+                onLongPress={() => offer(id, it)}
               />
-            )}
-          </Card>
-        );
-      })}
-      {ready.length > 0 ? <Label text="On this phone" /> : null}
-      {ready.map(([id, it]) => (
-        <Card
-          key={id}
-          testID={`ready-${id}`}
-          onPress={() => router.push({ pathname: "/book/[id]", params: { id } })}
-          onLongPress={() => offer(id, it)}
-        >
-          <Text style={[styles.title, { color: c.ink }]}>{byId.get(id)!.title}</Text>
-          <Text style={[styles.detail, { color: it.copy === "differs" ? c.accentText : c.mute }]}>
-            {statusLine(it, onWifi, cellular)}
-          </Text>
-        </Card>
-      ))}
+            );
+          })}
+        </Group>
+      ) : null}
+      {ready.length > 0 ? (
+        <Group label="On this phone" footer="Touch and hold a book to send it to another phone or remove it.">
+          {ready.map(([id, it]) => (
+            <Row
+              key={id}
+              testID={`ready-${id}`}
+              icon="book"
+              title={byId.get(id)!.title}
+              detail={statusLine(it, onWifi, cellular)}
+              warn={it.copy === "differs"}
+              go
+              onPress={() => router.push({ pathname: "/book/[id]", params: { id } })}
+              onLongPress={() => offer(id, it)}
+            />
+          ))}
+        </Group>
+      ) : null}
       {mine.length === 0 && noTryIt ? (
         <Prep title="Nothing yet" text="Books you get in Settings show up here, ready without the internet.">
           <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
         </Prep>
-      ) : null}
-      {ready.length > 0 ? (
-        <Text style={[styles.footer, { color: c.mute }]}>
-          Touch and hold a book to send it to another phone or remove it.
-        </Text>
       ) : null}
       {jar.library && !offline && ready.length > 0 && !tipped && !noTipCard ? <TipCard /> : null}
     </ScrollView>
@@ -203,10 +209,6 @@ export function Library() {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.xl },
+  page: { paddingTop: space.s, paddingBottom: space.xl },
   headerButton: { padding: space.xs },
-  title: { fontSize: 17, fontWeight: "700" },
-  detail: { fontSize: 14, marginTop: 3 },
-  footer: { fontSize: 13, lineHeight: 18, marginTop: space.s, marginHorizontal: space.xs },
-  tips: { marginTop: space.xl },
 });

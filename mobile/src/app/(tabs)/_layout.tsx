@@ -1,4 +1,5 @@
 import { NativeTabs } from "expo-router/native-tabs";
+import { Platform } from "react-native";
 
 import { useColors } from "@/theme";
 
@@ -6,7 +7,14 @@ import { useColors } from "@/theme";
 export default function TabsLayout() {
   const c = useColors();
   return (
-    <NativeTabs tintColor={c.accent}>
+    // Android's bar is Material 3's, its chosen tab on a pale orange; iOS draws its own
+    <NativeTabs
+      tintColor={c.accent}
+      backgroundColor={Platform.OS === "android" ? c.bar : undefined}
+      indicatorColor={c.indicator}
+      iconColor={Platform.OS === "android" ? { default: c.mute, selected: c.accent } : undefined}
+      labelStyle={Platform.OS === "android" ? { default: { color: c.mute }, selected: { color: c.ink } } : undefined}
+    >
       <NativeTabs.Trigger name="(ask)">
         <NativeTabs.Trigger.Icon
           sf={{ default: "bubble.left.and.text.bubble.right", selected: "bubble.left.and.text.bubble.right.fill" }}

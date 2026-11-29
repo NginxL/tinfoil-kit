@@ -1,9 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
-import { Found, Group, Label, NoInternet, Prep, Row } from "@/components/group";
+import { Found, Group, NoInternet, Prep, Row } from "@/components/group";
 import { aiAnswer, aiDownload, aiState, type AIState } from "@/kit/ai";
 import { plain, prompt } from "@/kit/answer";
 import { openBook } from "@/kit/books";
@@ -12,7 +12,7 @@ import { libraryPath } from "@/kit/downloads";
 import { search, type Passage } from "@/kit/search";
 import { useKit } from "@/kit/store";
 import { TryIt } from "@/screens/library";
-import { space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -126,27 +126,24 @@ export function Ask() {
 
   const done = found && !busy;
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
-      <NoInternet style={styles.band} />
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[column, styles.page]}
+    >
+      <NoInternet />
       {books.length > 0 ? null : coming ? (
         <Prep
           testID="books-coming"
           title="Your books are on their way"
           text="Search reads them once they're in. The Library shows how they're going."
-          style={styles.prep}
         >
           <Button testID="open-library" title="Open the Library" onPress={() => router.navigate("/library")} />
         </Prep>
       ) : mine.length === 0 && !noTryIt ? (
-        <View style={styles.prep}>
-          <TryIt />
-        </View>
+        <TryIt />
       ) : (
-        <Prep
-          title="No books yet"
-          text="Search reads the books on this phone. Get some in Settings."
-          style={styles.prep}
-        >
+        <Prep title="No books yet" text="Search reads the books on this phone. Get some in Settings.">
           <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
         </Prep>
       )}
@@ -159,6 +156,8 @@ export function Ask() {
           onSubmitEditing={() => run(ai === "ready")}
           placeholder="Ask anything. e.g. How do I make water safe to drink without a filter?"
           placeholderTextColor={c.mute}
+          selectionColor={c.accent}
+          cursorColor={c.accent}
           multiline
           submitBehavior="blurAndSubmit"
           returnKeyType="search"
@@ -187,26 +186,32 @@ export function Ask() {
       </View>
       {busy ? (
         <Group>
-          <Row title={busy === "searching" ? "Searching your books" : "The AI is reading your books"} />
+          <Row
+            title={busy === "searching" ? "Searching your books" : "The AI is reading your books"}
+            right={<ActivityIndicator color={c.mute} />}
+          />
         </Group>
       ) : null}
       {found && (found.answer || found.failed) ? (
-        <View style={styles.found}>
-          <Label text="Answer" />
+        <Group
+          label="Answer"
+          footer={
+            "Answers come from the AI built into this phone reading your books. They can be wrong. Check the " +
+            "sources, and follow trained medical help whenever you can reach it."
+          }
+        >
           <Found source={found.answer ? "The phone's AI · from your books" : undefined} icon="phone">
             <Text style={[styles.answer, { color: c.ink }]} testID="ask-answer">
               {found.answer ?? "The phone's AI didn't answer this one. The passages below are from your books."}
             </Text>
           </Found>
-          <Text style={[styles.footer, { color: c.mute }]}>
-            Answers come from the AI built into this phone reading your books. They can be wrong. Check the sources, and
-            follow trained medical help whenever you can reach it.
-          </Text>
-        </View>
+        </Group>
       ) : null}
       {found && (done || busy === "answering") && found.passages.length > 0 ? (
-        <View style={styles.found}>
-          <Label text={found.answer ? "Sources from your library" : "Best passages from your library"} />
+        <Group
+          label={found.answer ? "Sources from your library" : "Best passages from your library"}
+          footer={done ? `Done in ${found.seconds}s.` : undefined}
+        >
           {found.passages.map((p, i) => (
             <Found
               key={`${p.book}${p.page}`}
@@ -217,11 +222,10 @@ export function Ask() {
               <Text style={[styles.title, { color: c.ink }]}>
                 {i + 1}. {p.title}
               </Text>
-              <Text style={[styles.text, { color: c.ink }]}>{p.text}</Text>
+              <Text style={[styles.text, { color: c.mute }]}>{p.text}</Text>
             </Found>
           ))}
-          {done ? <Text style={[styles.footer, { color: c.mute }]}>{`Done in ${found.seconds}s.`}</Text> : null}
-        </View>
+        </Group>
       ) : null}
       {done && found.passages.length > 0 && ai === "ready" && !found.answer && !found.failed ? (
         <View style={styles.buttons}>
@@ -243,14 +247,11 @@ export function Ask() {
 }
 
 const styles = StyleSheet.create({
-  band: { marginLeft: space.l, marginRight: space.l + 3 },
+  page: { paddingTop: space.s, paddingBottom: space.xl },
   question: { minHeight: 88, fontSize: 17, padding: space.l, paddingTop: space.m, textAlignVertical: "top" },
-  buttons: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl, gap: space.s },
-  hint: { fontSize: 13, lineHeight: 18, marginHorizontal: space.xs },
-  prep: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.xl },
-  found: { marginHorizontal: space.l, marginBottom: space.xl },
-  footer: { fontSize: 13, lineHeight: 18, marginHorizontal: space.xs },
-  answer: { fontSize: 17, lineHeight: 24, fontWeight: "500" },
-  title: { fontSize: 17, fontWeight: "700" },
+  buttons: { marginHorizontal: space.l, marginTop: -space.s, marginBottom: space.xl, gap: space.s },
+  hint: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l },
+  answer: { fontSize: 17, lineHeight: 24 },
+  title: { fontSize: 17, fontWeight: "600" },
   text: { fontSize: 15, lineHeight: 21, marginTop: space.xs },
 });

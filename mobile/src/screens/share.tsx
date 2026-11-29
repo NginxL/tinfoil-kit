@@ -12,7 +12,7 @@ import { size } from "@/kit/format";
 import { mapsPath } from "@/kit/maps";
 import { shared, type Here, type Shared } from "@/kit/share";
 import { store, useKit } from "@/kit/store";
-import { space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 const LOOK = 1000; // ms between looks at how the sharing is going
 
@@ -87,7 +87,7 @@ export function Share() {
   const nothing = books.length === 0 && !kitMap;
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
       <Stack.Screen options={{ title: "Share with a phone", headerLargeTitle: false }} />
       {state?.stopped === "tries" ? (
         <Group footer="Someone typed a wrong code 10 times, so this phone stopped sharing.">

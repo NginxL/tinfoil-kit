@@ -27,7 +27,7 @@ import { libraryPath } from "@/kit/downloads";
 import { Fulltext } from "@/kit/fulltext";
 import { useKit } from "@/kit/store";
 import type { Entry, Zim } from "@/kit/zim";
-import { radius, space, useColors, useStill } from "@/theme";
+import { column, radius, space, useColors, useStill } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 const encoder = new TextEncoder();
@@ -131,7 +131,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
 
   if (!zim || !file || !BookView) {
     return (
-      <View style={[styles.empty, { backgroundColor: c.background }]}>
+      <View style={[styles.empty, { backgroundColor: c.plain }]}>
         <Stack.Screen options={{ title: name, headerBackTitle: back }} />
         <Text style={[styles.emptyText, { color: c.mute }]}>
           {book.error ?? "Books open in the Tinfoil Kit app on a phone."}
@@ -193,7 +193,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
   }
 
   return (
-    <View style={[styles.page, { backgroundColor: c.background }]}>
+    <View style={[styles.page, { backgroundColor: c.plain }]}>
       <Stack.Screen
         options={{
           title: page?.title || name,
@@ -232,7 +232,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
             testID="book-opening"
             accessible
             accessibilityLabel={`Opening ${name}`}
-            style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: c.background }]}
+            style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: c.plain }]}
           >
             <Text style={[styles.coverTitle, { color: c.ink }]}>{name}</Text>
             <View style={styles.coverBar}>
@@ -246,7 +246,7 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
       <View
         style={[
           styles.toolbar,
-          { borderTopColor: c.edge, backgroundColor: c.background, paddingBottom: Math.max(insets.bottom, space.s) },
+          { borderTopColor: c.line, backgroundColor: c.plain, paddingBottom: Math.max(insets.bottom, space.s) },
         ]}
       >
         <Tool
@@ -278,10 +278,12 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
               onChangeText={setQuery}
               placeholder={`Search ${name}`}
               placeholderTextColor={c.mute}
+              selectionColor={c.accent}
+              cursorColor={c.accent}
               returnKeyType="search"
               autoCorrect={false}
               clearButtonMode="while-editing"
-              style={[styles.searchField, { backgroundColor: c.cell, borderColor: c.edge, color: c.ink }]}
+              style={[styles.searchField, { backgroundColor: c.fill, color: c.ink }]}
             />
             <Pressable
               accessibilityRole="button"
@@ -294,7 +296,10 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
               <Text style={[styles.cancel, { color: c.accent }]}>Cancel</Text>
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom }}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[column, { paddingBottom: insets.bottom }]}
+          >
             {found.length > 0 ? (
               <Group label="Titles">
                 {found.map((e) => (
@@ -407,21 +412,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     paddingTop: space.s,
-    borderTopWidth: 1.5,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   tool: { padding: space.s, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  searchBar: { flexDirection: "row", alignItems: "center", gap: space.m, padding: space.l },
+  searchBar: { ...column, flexDirection: "row", alignItems: "center", gap: space.m, padding: space.l },
   searchField: {
     flex: 1,
     fontSize: 17,
-    borderWidth: 1.5,
-    borderRadius: radius.cell,
+    minHeight: 40,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
     paddingHorizontal: space.m,
     paddingVertical: space.s,
   },
   cancel: { fontSize: 17 },
   cover: { alignItems: "center", justifyContent: "center", padding: space.xl },
-  coverTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3, textAlign: "center" },
+  coverTitle: { fontSize: 22, fontWeight: "700", textAlign: "center" },
   coverBar: { width: "60%", maxWidth: 240 },
   loading: { position: "absolute", top: 0, left: 0, right: 0, height: 3, overflow: "hidden", pointerEvents: "none" },
   loadingBar: { height: 3 },

@@ -1,10 +1,14 @@
 import { useNetworkState } from "expo-network";
-import { Children, Fragment, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
-import { mono, page, radius, space, useColors } from "@/theme";
+import { radius, space, useColors } from "@/theme";
+
+// Each platform's own lists: iOS's grouped sections, one rounded card with lines between its rows, and Android's
+// (Material 3), each row a card of its own, close to the next. The web preview takes iOS's.
+const android = Platform.OS === "android";
 
 // No internet, as the phone says, or as the testing menu pretends. Not known yet counts as online.
 export function useOffline(): boolean {
@@ -12,68 +16,33 @@ export function useOffline(): boolean {
   return useFakes().offline === true || reachable === false;
 }
 
-// At the top of each tab while there's no internet: ink, as on the last of the first slides, so the change is plain,
-// and what still works
+// At the top of each tab while there's no internet: what's changed, and what still works
 export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
   const c = useColors();
   const offline = useOffline();
   if (!offline) return null;
   return (
-    <View testID="no-internet" style={[styles.band, { backgroundColor: c.night }, style]}>
-      <Icon name="offline" color={c.onNight} size={20} />
+    <View testID="no-internet" style={[styles.band, { backgroundColor: c.cell }, style]}>
+      <Icon name="offline" color={c.accent} size={20} />
       <View style={styles.text}>
-        <Text style={[styles.bandTitle, { color: c.onNight }]}>No internet</Text>
-        <Text style={[styles.bandText, { color: c.nightMute }]}>Everything on this phone still works.</Text>
+        <Text style={[styles.bandTitle, { color: c.ink }]}>No internet</Text>
+        <Text style={[styles.bandText, { color: c.mute }]}>Everything on this phone still works.</Text>
       </View>
     </View>
   );
 }
 
-// A small label above a card, in the website's monospace manner
+// A section's heading, above its rows
 export function Label({ text }: { text: string }) {
   const c = useColors();
-  return <Text style={[styles.label, { color: c.mute }]}>{text}</Text>;
-}
-
-// A page of the manual: paper outlined in ink, with a hard shadow
-export function Card({
-  children,
-  testID,
-  onPress,
-  onLongPress,
-}: {
-  children: ReactNode;
-  testID?: string;
-  onPress?(): void;
-  onLongPress?(): void;
-}) {
-  const c = useColors();
-  if (!onPress && !onLongPress)
-    return (
-      <View testID={testID} style={[styles.card, page(c), { backgroundColor: c.cell }]}>
-        {children}
-      </View>
-    );
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={({ pressed }) => [
-        styles.card,
-        page(c),
-        { backgroundColor: pressed ? c.line : c.cell },
-        pressed && { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: `1px 1px 0px ${c.shadow}` },
-      ]}
-    >
-      {children}
-    </Pressable>
+    <Text accessibilityRole="header" style={[styles.label, { color: android ? c.accent : c.mute }]}>
+      {text}
+    </Text>
   );
 }
 
-// Getting ready while there's internet, as on the second of the first slides: a page under an orange strip that says
-// so, with what to do on it
+// Something to do while there's internet, such as getting the try-it kit: a card with what it is and its buttons
 export function Prep({
   title,
   text,
@@ -89,21 +58,17 @@ export function Prep({
 }) {
   const c = useColors();
   return (
-    <View testID={testID} style={[styles.prep, page(c), { backgroundColor: c.cell }, style]}>
-      <View style={[styles.strip, { backgroundColor: c.accent, borderBottomColor: c.edge }]}>
-        <Icon name="wifi" color={c.onAccent} size={14} />
-        <Text style={[styles.stripText, { color: c.onAccent }]}>While you have internet</Text>
-      </View>
-      <View style={styles.prepBody}>
-        <Text style={[styles.prepTitle, { color: c.ink }]}>{title}</Text>
-        {text ? <Text style={[styles.prepText, { color: c.mute }]}>{text}</Text> : null}
-        {children ? <View style={styles.prepMore}>{children}</View> : null}
-      </View>
+    <View testID={testID} style={[styles.prep, { backgroundColor: c.cell }, style]}>
+      <Text accessibilityRole="header" style={[styles.prepTitle, { color: c.ink }]}>
+        {title}
+      </Text>
+      {text ? <Text style={[styles.prepText, { color: c.mute }]}>{text}</Text> : null}
+      {children ? <View style={styles.prepMore}>{children}</View> : null}
     </View>
   );
 }
 
-// What Ask found, as on the last of the first slides: a page with an orange shadow, and where it's from above it
+// What Ask found, a row of its section: where it's from above it, then the passage
 export function Found({
   source,
   icon = "book",
@@ -118,71 +83,76 @@ export function Found({
   testID?: string;
 }) {
   const c = useColors();
-  const look = { borderColor: c.edge, backgroundColor: c.cell, boxShadow: `4px 4px 0px ${c.accent}` };
   const inside = (
-    <>
+    <View style={styles.found}>
       {source ? (
         <View style={styles.source}>
-          <Icon name={icon} color={c.mute} size={13} />
+          <Icon name={icon} color={c.accent} size={13} />
           <Text style={[styles.sourceText, { color: c.mute }]}>{source}</Text>
         </View>
       ) : null}
       {children}
-    </>
+    </View>
   );
-  if (!onPress)
-    return (
-      <View testID={testID} style={[styles.found, look]}>
-        {inside}
-      </View>
-    );
+  if (!onPress) return <View testID={testID}>{inside}</View>;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.found,
-        look,
-        pressed && {
-          backgroundColor: c.line,
-          transform: [{ translateX: 2 }, { translateY: 2 }],
-          boxShadow: `2px 2px 0px ${c.accent}`,
-        },
-      ]}
+      android_ripple={{ color: c.pressed }}
+      style={({ pressed }) => (pressed && !android ? { backgroundColor: c.pressed } : null)}
     >
       {inside}
     </Pressable>
   );
 }
 
-// An orange tag for what's happening now: Downloading, Stopped. In ink for what waits for the internet: Paused.
-export function Kicker({ text, night }: { text: string; night?: boolean }) {
+// A download's state above its name: orange while it goes, gray while it waits for the internet, red once it stopped
+export function Kicker({ text, tone }: { text: string; tone?: "paused" | "stopped" }) {
   const c = useColors();
-  return (
-    <View style={[styles.kicker, { backgroundColor: night ? c.night : c.accent }]}>
-      <Text style={[styles.kickerText, { color: night ? c.onNight : c.onAccent }]}>{text}</Text>
-    </View>
-  );
+  const color = tone === "paused" ? c.mute : tone === "stopped" ? c.danger : c.accent;
+  return <Text style={[styles.kicker, { color }]}>{text}</Text>;
 }
 
-// Rows on one card, with a label above and a note below, in the manner of a phone's settings
+// Rows in a section, with a heading above and a note below, in the manner of the phone's own settings
 export function Group({ label, footer, children }: { label?: string; footer?: string; children: ReactNode }) {
   const c = useColors();
   const rows = Children.toArray(children).filter(Boolean);
+  const corner = (i: number, top: boolean) => ((top ? i === 0 : i === rows.length - 1) ? radius.group : radius.between);
   return (
     <View style={styles.group}>
       {label ? <Label text={label} /> : null}
-      <View style={[page(c), { backgroundColor: c.cell }]}>
-        <View style={styles.inside}>
+      {android ? (
+        <View style={styles.cards}>
+          {rows.map((row, i) => (
+            <View
+              key={i}
+              style={{
+                backgroundColor: c.cell,
+                overflow: "hidden", // a touch's ripple stays inside the corners
+                borderTopLeftRadius: corner(i, true),
+                borderTopRightRadius: corner(i, true),
+                borderBottomLeftRadius: corner(i, false),
+                borderBottomRightRadius: corner(i, false),
+              }}
+            >
+              {row}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={[styles.section, { backgroundColor: c.cell }]}>
           {rows.map((row, i) => (
             <Fragment key={i}>
-              {i > 0 ? <View style={[styles.line, { backgroundColor: c.line }]} /> : null}
+              {i > 0 ? (
+                <View style={[styles.line, { backgroundColor: c.line, marginLeft: indent(rows[i - 1]) }]} />
+              ) : null}
               {row}
             </Fragment>
           ))}
         </View>
-      </View>
+      )}
       {footer ? <Text style={[styles.footer, { color: c.mute }]}>{footer}</Text> : null}
     </View>
   );
@@ -192,8 +162,11 @@ type RowProps = {
   title: string;
   detail?: string;
   icon?: keyof typeof icons;
-  accent?: boolean; // an orange tile, for what's happening now
+  accent?: boolean; // in orange, for what's happening now
   danger?: boolean; // in red, for what can't be undone
+  warn?: boolean; // its detail in orange, for something to look at
+  above?: ReactNode; // over the words, such as a download's state
+  go?: boolean; // opens another screen: iOS shows a chevron
   right?: ReactNode;
   below?: ReactNode; // under the words, such as a progress bar
   onPress?: () => void;
@@ -201,21 +174,29 @@ type RowProps = {
   testID?: string;
 };
 
-export function Row({ title, detail, icon, accent, danger, right, below, onPress, onLongPress, testID }: RowProps) {
+export function Row(props: RowProps) {
+  const { title, detail, icon, accent, danger, warn, above, go, right, below, onPress, onLongPress, testID } = props;
   const c = useColors();
   const body = (
     <View style={styles.row}>
       {icon ? (
-        <View style={[styles.tile, { backgroundColor: accent ? c.accent : c.icon }]}>
-          <Icon name={icon} color={accent ? c.onAccent : c.background} size={16} />
-        </View>
+        android ? (
+          <Icon name={icon} color={accent ? c.accent : c.mute} size={24} />
+        ) : (
+          // iOS's settings: a symbol on a rounded tile, gray, or orange for what's happening now
+          <View style={[styles.tile, { backgroundColor: accent ? c.accent : TILE }]}>
+            <Icon name={icon} color="#FFFFFF" size={16} />
+          </View>
+        )
       ) : null}
       <View style={styles.text}>
+        {above}
         <Text style={[styles.title, { color: danger ? c.danger : c.ink }]}>{title}</Text>
-        {detail ? <Text style={[styles.detail, { color: c.mute }]}>{detail}</Text> : null}
+        {detail ? <Text style={[styles.detail, { color: warn ? c.accent : c.mute }]}>{detail}</Text> : null}
         {below}
       </View>
       {right}
+      {go && !android ? <Icon name="forward" color={c.faint} size={14} /> : null}
     </View>
   );
   if (!onPress && !onLongPress) return <View testID={testID}>{body}</View>;
@@ -225,13 +206,19 @@ export function Row({ title, detail, icon, accent, danger, right, below, onPress
       accessibilityRole="button"
       onPress={onPress}
       onLongPress={onLongPress}
-      android_ripple={{ color: c.line }}
-      style={({ pressed }) => (pressed && Platform.OS === "ios" ? { backgroundColor: c.line } : null)}
+      android_ripple={{ color: c.pressed }}
+      style={({ pressed }) => (pressed && !android ? { backgroundColor: c.pressed } : null)}
     >
       {body}
     </Pressable>
   );
 }
+
+const TILE = "#8E8E93"; // iOS's system gray, in light and dark
+
+// A line under a row starts where its words do, past its tile
+const indent = (row: ReactNode) =>
+  isValidElement<{ icon?: unknown }>(row) && row.props.icon ? space.l + 29 + space.m : space.l;
 
 export function Pill({ text }: { text: string }) {
   const c = useColors();
@@ -243,63 +230,61 @@ export function Pill({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  group: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.xl },
-  label: { fontFamily: mono, fontSize: 13, letterSpacing: 0.5, marginHorizontal: space.xs, marginBottom: space.s },
-  footer: { fontSize: 13, marginHorizontal: space.xs, marginTop: space.m, lineHeight: 18 },
-  inside: { borderRadius: radius.cell - 1.5, overflow: "hidden" },
-  card: { padding: space.m + 2, marginBottom: space.m + 2, marginRight: 3 },
-  prep: { marginBottom: space.l, marginRight: 3 },
-  strip: {
-    borderTopLeftRadius: radius.cell - 1.5, // inside the page's outline, which doesn't clip, as that would cut its shadow
-    borderTopRightRadius: radius.cell - 1.5,
+  group: { marginHorizontal: space.l, marginBottom: space.xl },
+  label: Platform.select({
+    android: { fontSize: 14, fontWeight: "500", letterSpacing: 0.1, marginHorizontal: space.l, marginBottom: space.s },
+    default: { fontSize: 13, marginHorizontal: space.l, marginBottom: 6 },
+  }),
+  footer: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l, marginTop: space.s },
+  section: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
+  cards: { gap: 2 },
+  line: { height: StyleSheet.hairlineWidth },
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.s,
-    paddingHorizontal: space.m + 2,
-    paddingVertical: space.s,
-    borderBottomWidth: 1.5,
-  },
-  stripText: { fontFamily: mono, fontSize: 12, letterSpacing: 0.5 },
-  prepBody: { padding: space.m + 2 },
-  prepTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
-  prepText: { fontSize: 15, lineHeight: 21, marginTop: space.s },
-  prepMore: { marginTop: space.l, gap: space.xs },
-  found: {
-    borderWidth: 1.5,
-    borderRadius: radius.cell,
+    gap: space.m,
+    minHeight: android ? 56 : 44,
     paddingHorizontal: space.l,
-    paddingVertical: 14,
-    marginBottom: space.m + 2,
-    marginRight: 4,
+    paddingVertical: android ? space.m : 11,
   },
-  source: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.s },
-  sourceText: { flexShrink: 1, fontFamily: mono, fontSize: 12, letterSpacing: 0.3 },
-  kicker: {
-    alignSelf: "flex-start",
-    borderRadius: radius.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginBottom: 6,
+  tile: {
+    width: 29,
+    height: 29,
+    borderRadius: 7,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  kickerText: { fontSize: 12, fontWeight: "700" },
-  line: { height: StyleSheet.hairlineWidth, marginLeft: space.l },
-  row: { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: 11 },
-  tile: { width: 28, height: 28, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   text: { flex: 1 },
-  title: { fontSize: 16 },
-  detail: { fontSize: 13, marginTop: 2 },
-  pill: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 },
-  pillText: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  title: { fontSize: android ? 16 : 17 },
+  detail: { fontSize: android ? 14 : 15, lineHeight: android ? 20 : 20, marginTop: 2 },
+  prep: {
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    padding: space.l + 4,
+    marginHorizontal: space.l,
+    marginBottom: space.xl,
+  },
+  prepTitle: { fontSize: android ? 22 : 20, fontWeight: android ? "400" : "700" },
+  prepText: { fontSize: 15, lineHeight: 21, marginTop: space.s },
+  prepMore: { marginTop: space.l + 4, gap: space.xs },
+  found: { paddingHorizontal: space.l, paddingVertical: 14 },
+  source: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
+  sourceText: { flexShrink: 1, fontSize: 13 },
+  kicker: { fontSize: 13, fontWeight: "600", marginBottom: 2 },
+  pill: { borderRadius: 999, paddingHorizontal: space.s, paddingVertical: 3 },
+  pillText: { fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
   band: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.m,
-    borderRadius: radius.cell,
-    paddingHorizontal: 14,
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    paddingHorizontal: space.l,
     paddingVertical: space.m,
+    marginHorizontal: space.l,
     marginBottom: space.l,
-    marginRight: 3,
   },
-  bandTitle: { fontSize: 16, fontWeight: "700" },
-  bandText: { fontSize: 14, marginTop: 2 },
+  bandTitle: { fontSize: android ? 16 : 17, fontWeight: "600" },
+  bandText: { fontSize: android ? 14 : 15, marginTop: 2 },
 });

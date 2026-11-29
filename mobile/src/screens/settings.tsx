@@ -11,7 +11,7 @@ import { size } from "@/kit/format";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
 import { wipeAll } from "@/kit/wipe";
-import { mono, page, space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 function freeSpace(): string {
   try {
@@ -34,7 +34,6 @@ const openTesting = tapper(() => router.push("/settings/testing"));
 
 const NEARBY = Platform.OS === "ios" ? "AirDrop" : "Quick Share";
 
-// A book another phone sent, or one saved on this one, from the phone's own file picker
 function wipe() {
   Alert.alert(
     "Wipe all data?",
@@ -46,6 +45,7 @@ function wipe() {
   );
 }
 
+// A book another phone sent, or one saved on this one, from the phone's own file picker
 async function pick() {
   const got = await getDocumentAsync({ type: "*/*", copyToCacheDirectory: false }).catch(() => undefined);
   const file = got && !got.canceled ? got.assets[0] : undefined;
@@ -53,21 +53,22 @@ async function pick() {
   if (said) Alert.alert(...said);
 }
 
-// Settings comes in two parts, each headed like a chapter of the manual: getting ready while there's internet, in
-// orange, and what works when it's down, in ink, as on the first slides. With no internet, that part comes first.
+// Settings comes in two parts, each under a heading of its own: getting ready while there's internet, and what works
+// when it's down, as on the first slides. With no internet, that part comes first.
 function Chapter({ online, title, lede, testID }: { online: boolean; title: string; lede: string; testID: string }) {
   const c = useColors();
-  const on = online ? c.onAccent : c.onNight;
   return (
-    <View testID={testID} style={[styles.chapter, page(c), { backgroundColor: online ? c.accent : c.night }]}>
+    <View testID={testID} style={styles.chapter}>
       <View style={styles.kick}>
-        <Icon name={online ? "wifi" : "offline"} color={on} size={14} />
-        <Text style={[styles.kickText, { color: on }]}>
+        <Icon name={online ? "wifi" : "offline"} color={c.accent} size={13} />
+        <Text style={[styles.kickText, { color: c.accent }]}>
           {online ? "Needs the internet" : "Works without the internet"}
         </Text>
       </View>
-      <Text style={[styles.title, { color: on }]}>{title}</Text>
-      <Text style={[styles.lede, { color: online ? c.onAccent : c.nightMute }]}>{lede}</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+        {title}
+      </Text>
+      <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
     </View>
   );
 }
@@ -154,7 +155,7 @@ export function Settings() {
           icon={home?.phone ? "phone" : "drive"}
           title={home ? home.name : "Copy from a kit or phone"}
           detail={home ? (home.phone ? "Copy its books and map" : "Copy its books and map, or open it") : undefined}
-          right={<Icon name="forward" color={c.mute} />}
+          go
           onPress={() => router.push("/settings/home")}
         />
         <Row
@@ -162,7 +163,7 @@ export function Settings() {
           icon="wifi"
           title="Share with a phone"
           detail="Let another phone copy this one's books and map"
-          right={<Icon name="forward" color={c.mute} />}
+          go
           onPress={() => router.push("/settings/share")}
         />
         <Row
@@ -175,7 +176,8 @@ export function Settings() {
               ? "One sent with AirDrop, or saved in Files"
               : "One sent with Quick Share, or saved in Downloads")
           }
-          right={adding ? <Pill text={`${adding.percent}%`} /> : <Icon name="forward" color={c.mute} />}
+          right={adding ? <Pill text={`${adding.percent}%`} /> : undefined}
+          go={!adding}
           onPress={adding ? undefined : pick}
         />
       </Group>
@@ -183,10 +185,8 @@ export function Settings() {
   );
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
-      <View style={styles.band}>
-        <NoInternet />
-      </View>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
+      <NoInternet />
       <Group>
         {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
         <Pressable testID="this-phone" onPress={openTesting}>
@@ -202,7 +202,7 @@ export function Settings() {
             icon="heart"
             title="Support Tinfoil Kit"
             detail="Leave a tip if it's helped you"
-            right={<Icon name="forward" color={c.mute} />}
+            go
             onPress={() => router.push("/support")}
           />
         </Group>
@@ -210,18 +210,16 @@ export function Settings() {
       <Group footer="Takes every book, the map and your settings off this phone.">
         <Row testID="wipe-all" title="Wipe all data" danger onPress={wipe} />
       </Group>
-      <View style={styles.end} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { paddingTop: space.s, paddingBottom: space.xl },
   add: { padding: 2 },
-  end: { height: 24 },
-  band: { paddingHorizontal: space.l },
-  chapter: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.l, padding: space.l },
-  kick: { flexDirection: "row", alignItems: "center", gap: space.s, marginBottom: space.s },
-  kickText: { fontFamily: mono, fontSize: 12, letterSpacing: 0.5 },
-  title: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
-  lede: { fontSize: 15, lineHeight: 21, fontWeight: "500", marginTop: space.xs },
+  chapter: { marginHorizontal: space.l * 2, marginTop: space.s, marginBottom: space.m },
+  kick: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.xs },
+  kickText: { fontSize: 13, fontWeight: "600" },
+  title: Platform.select({ android: { fontSize: 22 }, default: { fontSize: 22, fontWeight: "700" } }),
+  lede: { fontSize: 15, lineHeight: 20, marginTop: space.xs },
 });

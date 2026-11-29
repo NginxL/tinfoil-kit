@@ -8,7 +8,7 @@ import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
 import { readSettings, useJar } from "@/kit/tips";
 import { clearCaches, removeBooks, removeMap } from "@/kit/wipe";
-import { space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 // What each platform's AI can say it is (modules/kit-files), to pretend
 const AI: [Fakes["ai"], string][] = [
@@ -53,7 +53,7 @@ export function Testing() {
   const hidden = { home, shareCode: kit.shareCode && "(hidden)" };
   const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
       <Stack.Screen options={{ title: "Testing", headerLargeTitle: false }} />
       <Group label="This build">
         <Row

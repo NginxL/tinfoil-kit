@@ -34,7 +34,7 @@ import {
 } from "@/kit/home";
 import { spaceLeft } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
-import { space, useColors } from "@/theme";
+import { column, space, useColors } from "@/theme";
 
 const LOOK = 4; // seconds to look for kits on the Wi-Fi
 const Scanner = scannerView(); // the camera, where this build has it
@@ -138,7 +138,11 @@ function Connect() {
   }
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={column}
+    >
       <Group
         label="On this Wi-Fi"
         footer={
@@ -285,7 +289,7 @@ function Copy({ kit }: { kit: HomeKit }) {
   }
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
       {problem ? (
         <Group footer={why(problem)}>
           {problem instanceof KitError && problem.problem === "code" ? (

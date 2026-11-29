@@ -1,80 +1,138 @@
 import { useEffect, useState } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 
-import { radius, useColors, useStill } from "@/theme";
+import { useColors, usePaper, useStill } from "@/theme";
 
-const STRIPE = 14; // one light stripe and one gap
+const STRIPE = 14; // one light stripe and one gap, on the first slides
 
-// A download's gauge. It fills smoothly, and stripes run along it while bytes come in, so a slow download still looks
-// alive; without a number yet (starting, checking), the stripes run the whole way. They stand still while it waits,
-// and for people who ask their phone for less motion. With no internet it's gray: paused until it's back.
-export function Progress({ value, moving, paused }: { value?: number; moving: boolean; paused?: boolean }) {
+// A download's gauge, thin, as the phone's own. It fills smoothly; without a number yet (starting, checking), a short
+// bar runs along it, so a download that's on its way still looks alive. It stands still for people who ask their phone
+// for less motion. With no internet it's gray: paused until it's back. On the first slides it's the manual's: outlined
+// in ink, with stripes that run along it while bytes come in.
+export function Progress({
+  value,
+  moving,
+  paused,
+  inked,
+}: {
+  value?: number;
+  moving: boolean;
+  paused?: boolean;
+  inked?: boolean;
+}) {
   const c = useColors();
+  const p = usePaper();
   const still = useStill();
   const [fill] = useState(() => new Animated.Value(value ?? 100)); // not useAnimatedValue, which the web preview lacks
   const [run] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(0);
+  const unknown = value === undefined;
 
   useEffect(() => {
-    Animated.timing(fill, {
+    const filling = Animated.timing(fill, {
       toValue: value ?? 100,
       duration: 600,
       easing: Easing.out(Easing.quad),
       useNativeDriver: false,
-    }).start();
+    });
+    filling.start();
+    return () => filling.stop();
   }, [fill, value]);
 
+  // The stripes run while it moves; the short bar runs only while there's no number
+  const runs = moving && !paused && !still && (inked || unknown);
   useEffect(() => {
-    if (!moving || paused || still) {
+    if (!runs) {
       run.setValue(0);
       return;
     }
     const loop = Animated.loop(
-      Animated.timing(run, { toValue: 1, duration: 700, easing: Easing.linear, useNativeDriver: true }),
+      Animated.timing(run, {
+        toValue: 1,
+        duration: inked ? 700 : 1100,
+        easing: inked ? Easing.linear : Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }),
     );
     loop.start();
     return () => loop.stop();
-  }, [run, moving, paused, still]);
+  }, [run, runs, inked]);
 
-  const stripes = Math.ceil(width / STRIPE) + 2;
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityValue={value === undefined ? undefined : { min: 0, max: 100, now: value }}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      style={[styles.track, { borderColor: c.edge, backgroundColor: c.background }]}
-    >
-      <Animated.View
-        style={[
-          styles.fill,
-          {
-            backgroundColor: paused ? c.paused : value === undefined ? c.line : c.accent,
-            width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }),
-          },
-        ]}
-      >
+  const a11y = {
+    accessible: true,
+    accessibilityRole: "progressbar" as const,
+    accessibilityValue: unknown ? undefined : { min: 0, max: 100, now: value },
+    onLayout: (e: { nativeEvent: { layout: { width: number } } }) => setWidth(e.nativeEvent.layout.width),
+  };
+
+  if (inked) {
+    const stripes = Math.ceil(width / STRIPE) + 2;
+    return (
+      <View {...a11y} style={[styles.inkedTrack, { borderColor: p.edge, backgroundColor: p.background }]}>
         <Animated.View
           style={[
-            styles.stripes,
-            { transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-STRIPE, 0] }) }] },
+            styles.inkedFill,
+            {
+              backgroundColor: paused ? p.paused : unknown ? p.line : p.accent,
+              width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }),
+            },
           ]}
         >
-          {Array.from({ length: stripes }, (_, i) => (
-            <View
-              key={i}
-              style={[styles.stripe, { backgroundColor: value === undefined ? c.accent : "rgba(255,255,255,0.3)" }]}
-            />
-          ))}
+          <Animated.View
+            style={[
+              styles.stripes,
+              { transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-STRIPE, 0] }) }] },
+            ]}
+          >
+            {Array.from({ length: stripes }, (_, i) => (
+              <View
+                key={i}
+                style={[styles.stripe, { backgroundColor: unknown ? p.accent : "rgba(255,255,255,0.3)" }]}
+              />
+            ))}
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </View>
+    );
+  }
+
+  return (
+    <View {...a11y} style={[styles.track, { backgroundColor: c.fill }]}>
+      {unknown ? (
+        runs ? (
+          <Animated.View
+            style={[
+              styles.fill,
+              {
+                backgroundColor: c.accent,
+                width: width / 3,
+                transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [-width / 3, width] }) }],
+              },
+            ]}
+          />
+        ) : moving && !paused ? (
+          <View style={[styles.fill, { backgroundColor: c.accent, opacity: 0.35 }]} /> // on its way, standing still
+        ) : null
+      ) : (
+        <Animated.View
+          style={[
+            styles.fill,
+            {
+              backgroundColor: paused ? c.paused : c.accent,
+              width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }),
+            },
+          ]}
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  track: { height: 10, borderWidth: 1.5, borderRadius: radius.pill, overflow: "hidden", marginTop: 10 },
-  fill: { height: "100%", overflow: "hidden" },
+  track: { height: 4, borderRadius: 2, overflow: "hidden", marginTop: 10 },
+  fill: { height: "100%", borderRadius: 2 },
+  inkedFill: { height: "100%", overflow: "hidden" },
+  inkedTrack: { height: 10, borderWidth: 1.5, borderRadius: 2, overflow: "hidden", marginTop: 10 },
   stripes: { position: "absolute", top: -4, bottom: -4, left: 0, flexDirection: "row" },
   stripe: { width: STRIPE / 2, marginRight: STRIPE / 2, transform: [{ skewX: "-40deg" }] },
 });

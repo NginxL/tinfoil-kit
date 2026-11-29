@@ -1,9 +1,91 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, useColorScheme } from "react-native";
+import { AccessibilityInfo, Platform, useColorScheme, type ViewStyle } from "react-native";
 
-// The kit page's paper, ink and signal orange (kit/tools/portal.html), as pages of a field manual: cards outlined in
-// ink with a hard shadow, small labels in the website's monospace manner, orange the only accent.
-const light = {
+// The phone's own colors, light and dark: iOS's grouped lists (UIKit's system colors) and, on Android, Material 3's
+// surfaces, toned warm to sit with the kit's signal orange, which is the one accent.
+const ios = {
+  background: "#F2F2F7", // a grouped list's, behind its sections
+  cell: "#FFFFFF", // a section's
+  plain: "#FFFFFF", // behind what isn't a list: a book's pages
+  ink: "#000000",
+  mute: "#3C3C4399",
+  faint: "#3C3C434D", // a row's chevron
+  line: "#C6C6C8",
+  fill: "#7676801F", // a search field's, a gauge's track
+  pressed: "#D1D1D6", // a row while it's touched
+  accent: "#D9531E",
+  onAccent: "#FFFFFF",
+  danger: "#FF3B30", // what can't be undone: Wipe all data
+  paused: "#C7C7CC", // a download's gauge while it waits for the internet
+  bar: "#F2F2F7", // the tab bar's, on Android
+  indicator: "#FDDBD0", // behind the chosen tab's icon, on Android
+};
+
+export type Colors = typeof ios;
+
+const iosDark: Colors = {
+  background: "#000000",
+  cell: "#1C1C1E",
+  plain: "#000000",
+  ink: "#FFFFFF",
+  mute: "#EBEBF599",
+  faint: "#EBEBF54D",
+  line: "#38383A",
+  fill: "#7676803D",
+  pressed: "#3A3A3C",
+  accent: "#E4672F",
+  onAccent: "#FFFFFF",
+  danger: "#FF453A",
+  paused: "#48484A",
+  bar: "#000000",
+  indicator: "#5B4138",
+};
+
+const android: Colors = {
+  background: "#F3EDEA",
+  cell: "#FFFFFF",
+  plain: "#FEF8F6",
+  ink: "#201A19",
+  mute: "#504440",
+  faint: "#817470",
+  line: "#D2C3BF",
+  fill: "#E8E1DE",
+  pressed: "#201A191F",
+  accent: "#D9531E",
+  onAccent: "#FFFFFF",
+  danger: "#BA1A1A",
+  paused: "#B4A7A3",
+  bar: "#F3EDEA",
+  indicator: "#FDDBD0",
+};
+
+const androidDark: Colors = {
+  background: "#171210",
+  cell: "#2E2927",
+  plain: "#171210",
+  ink: "#E8E1DE",
+  mute: "#D2C3BF",
+  faint: "#9B8E89",
+  line: "#504440",
+  fill: "#393432",
+  pressed: "#E8E1DE1F",
+  accent: "#E4672F",
+  onAccent: "#FFFFFF",
+  danger: "#FFB4AB",
+  paused: "#5E5350",
+  bar: "#231F1D",
+  indicator: "#5B4138",
+};
+
+export function useColors(): Colors {
+  const dark = useColorScheme() === "dark";
+  if (Platform.OS === "android") return dark ? androidDark : android;
+  return dark ? iosDark : ios;
+}
+
+// The first slides keep the kit page's paper, ink and signal orange (kit/tools/portal.html), as pages of a field
+// manual: cards outlined in ink with a hard shadow, small labels in the website's monospace manner.
+const paper = {
   background: "#F3F0E6",
   cell: "#FFFDF7",
   ink: "#1C1F1A",
@@ -16,14 +98,15 @@ const light = {
   edge: "#1C1F1A", // a card's outline
   shadow: "#1C1F1A",
   panel: "#E9E4D6", // the first slide's picture, behind the questions
-  night: "#1C1F1A", // what works with no internet: the last slide, the "No internet" band
+  night: "#1C1F1A", // what works with no internet: the last slide
   onNight: "#F3F0E6",
   nightMute: "#C9C5B8",
-  paused: "#BDB8A8", // a download's gauge while it waits for the internet
-  danger: "#C4261D", // what can't be undone: Wipe all data
+  paused: "#BDB8A8",
 };
 
-const dark: typeof light = {
+export type Paper = typeof paper;
+
+const paperDark: Paper = {
   background: "#1C1F1A",
   cell: "#262A23",
   ink: "#F3F0E6",
@@ -40,23 +123,34 @@ const dark: typeof light = {
   onNight: "#F3F0E6",
   nightMute: "#A9A596",
   paused: "#4A4F44",
-  danger: "#FF6B5E",
 };
 
-export type Colors = typeof light;
+export function usePaper(): Paper {
+  return useColorScheme() === "dark" ? paperDark : paper;
+}
 
-export function useColors(): Colors {
-  return useColorScheme() === "dark" ? dark : light;
+// A card's ink outline and hard shadow, on the first slides
+export function page(c: Paper) {
+  return { borderWidth: 1.5, borderColor: c.edge, borderRadius: 4, boxShadow: `3px 3px 0px ${c.shadow}` };
 }
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };
-export const radius = { cell: 4, pill: 2 };
+
+const ios26 = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
+
+// Each platform's own corners: iOS's sections and buttons (rounder from iOS 26), Material 3's on Android
+export const radius = {
+  group: Platform.OS === "android" ? 20 : ios26 ? 24 : 10,
+  between: 4, // between an Android group's rows
+  button: Platform.OS === "android" || ios26 ? 999 : 12,
+  field: Platform.OS === "android" ? 28 : 10,
+};
+
 export const mono = Platform.select({ ios: "Menlo", default: "monospace" });
 
-// A card's ink outline and hard shadow
-export function page(c: Colors) {
-  return { borderWidth: 1.5, borderColor: c.edge, borderRadius: radius.cell, boxShadow: `3px 3px 0px ${c.shadow}` };
-}
+// What a screen holds: the phone's width, and on an iPad a column down the middle. The map and a book's pages fill it.
+export const COLUMN = 700;
+export const column: ViewStyle = { width: "100%", maxWidth: COLUMN, alignSelf: "center" };
 
 // People who ask their phone for less motion get fades in place of moves
 export function useStill(): boolean {

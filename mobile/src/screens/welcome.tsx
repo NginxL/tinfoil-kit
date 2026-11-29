@@ -20,7 +20,7 @@ import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { useOpened } from "@/components/splash";
 import { store } from "@/kit/store";
-import { mono, page, radius, space, useColors, useStill } from "@/theme";
+import { column, COLUMN, mono, page, space, usePaper, useStill } from "@/theme";
 
 // The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
 // while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
@@ -48,7 +48,7 @@ const fades = (x: Animated.Value, from: number, to: number) =>
   x.interpolate({ inputRange: [from, to], outputRange: [0, 1], extrapolate: "clamp" });
 
 export function Welcome() {
-  const c = useColors();
+  const c = usePaper();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const still = useStill();
@@ -58,7 +58,10 @@ export function Welcome() {
   const slides = useRef<ScrollViewInstance>(null);
   const aim = useRef(0); // the slide the last tap on Next went for, so a quick second tap goes one further
   const panel = Math.round(height * 0.47);
-  const picture = { x, width, top: insets.top, area: panel - insets.top, still };
+  // On an iPad the slides' pictures and words sit in a column down the middle, as the app's screens do
+  const wide = Math.min(width, COLUMN);
+  const side = Math.max(28, (width - COLUMN) / 2 + 28);
+  const picture = { x, width, wide, top: insets.top, area: panel - insets.top, still };
 
   const last = SLIDES.length - 1;
   const at = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
@@ -104,7 +107,7 @@ export function Welcome() {
             importantForAccessibility={i === shown ? "auto" : "no-hide-descendants"}
           >
             <View
-              style={[styles.picture, { height: panel }]}
+              style={[styles.picture, { height: panel, width: wide }]}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
@@ -115,6 +118,7 @@ export function Welcome() {
             <Animated.View
               style={[
                 styles.words,
+                column,
                 {
                   opacity: x.interpolate({
                     inputRange: [(i - 0.7) * width, i * width, (i + 0.7) * width],
@@ -137,15 +141,19 @@ export function Welcome() {
           </View>
         ))}
       </Animated.ScrollView>
-      <View style={[styles.foot, { paddingBottom: insets.bottom + space.xl }]} pointerEvents="box-none">
+      <View
+        style={[styles.foot, { left: side, right: side, paddingBottom: insets.bottom + space.xl }]}
+        pointerEvents="box-none"
+      >
         <Dots shown={shown} />
-        <Button testID="intro-next" title={shown === last ? "Get started" : "Next"} onPress={next} />
+        <Button inked testID="intro-next" title={shown === last ? "Get started" : "Next"} onPress={next} />
       </View>
     </View>
   );
 }
 
-type Picture = { x: Animated.Value; width: number; top: number; area: number; still: boolean };
+// width: the screen's, which the slides move by; wide: the column the picture is laid out in
+type Picture = { x: Animated.Value; width: number; wide: number; top: number; area: number; still: boolean };
 
 // Slide one: what people ask when the internet's down, dropping in one at a time once the opening is over, and
 // drifting at their own speeds as the slide moves away
@@ -156,8 +164,8 @@ const QUESTIONS: { icon: keyof typeof icons; text: string; left: number; top: nu
 ];
 const DRIFT = [0.45, 0.25, 0.08];
 
-function Questions({ x, width, top, area, still, start }: Picture & { start: boolean }) {
-  const c = useColors();
+function Questions({ x, width, wide, top, area, still, start }: Picture & { start: boolean }) {
+  const c = usePaper();
   const [drops] = useState(() => QUESTIONS.map(() => new Animated.Value(0)));
 
   useEffect(() => {
@@ -184,9 +192,9 @@ function Questions({ x, width, top, area, still, start }: Picture & { start: boo
           page(c),
           {
             backgroundColor: c.cell,
-            left: width * q.left,
+            left: wide * q.left,
             top: top + area * q.top,
-            width: width * q.wide,
+            width: wide * q.wide,
             opacity: d.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
             transform: [
               {
@@ -227,11 +235,11 @@ function downloadsAt(step: number) {
   });
 }
 
-function Downloads({ x, width, top, area, still, active }: Picture & { active: boolean }) {
-  const c = useColors();
+function Downloads({ x, width, wide, top, area, still, active }: Picture & { active: boolean }) {
+  const c = usePaper();
   const [step, setStep] = useState(-1);
   const [pulse] = useState(() => new Animated.Value(1));
-  const phone = Math.min(width * 0.74, 310);
+  const phone = Math.min(wide * 0.74, 310);
 
   useEffect(() => {
     if (!active || still) return;
@@ -280,7 +288,7 @@ function Downloads({ x, width, top, area, still, active }: Picture & { active: b
         style={[
           styles.phone,
           {
-            left: (width - phone) / 2,
+            left: (wide - phone) / 2,
             top: top + area * 0.3,
             width: phone,
             borderColor: c.ink,
@@ -311,7 +319,7 @@ function Downloads({ x, width, top, area, still, active }: Picture & { active: b
                 {d.label}
               </Text>
             </View>
-            <Progress value={d.value} moving={d.moving} />
+            <Progress inked value={d.value} moving={d.moving} />
           </View>
         ))}
       </Animated.View>
@@ -324,7 +332,7 @@ function Downloads({ x, width, top, area, still, active }: Picture & { active: b
 const QUESTION = "“How do I make water safe to drink?”";
 
 function Answer({ x, width, top, area, still, active }: Picture & { active: boolean }) {
-  const c = useColors();
+  const c = usePaper();
   const [typed, setTyped] = useState(0);
   const [rise] = useState(() => new Animated.Value(0));
 
@@ -395,7 +403,7 @@ function Answer({ x, width, top, area, still, active }: Picture & { active: bool
 
 // Which slide is showing: a bar for it, an outline for each of the others
 function Dots({ shown }: { shown: number }) {
-  const c = useColors();
+  const c = usePaper();
   const [at] = useState(() => SLIDES.map((_, i) => new Animated.Value(i === 0 ? 1 : 0)));
   useEffect(() => {
     const run = Animated.parallel(
@@ -426,15 +434,15 @@ function Dots({ shown }: { shown: number }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   panel: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: 1.5 },
-  picture: { overflow: "hidden" },
+  picture: { overflow: "hidden", alignSelf: "center" },
   words: { paddingHorizontal: 28, paddingTop: 30 },
   kick: { flexDirection: "row", alignItems: "center", gap: space.s },
   kickText: { fontFamily: mono, fontSize: 13, letterSpacing: 0.6 },
   title: { fontSize: 34, lineHeight: 38, fontWeight: "800", letterSpacing: -0.6, marginTop: space.m },
   lede: { fontSize: 17, lineHeight: 25, marginTop: space.m, opacity: 0.85 },
-  foot: { position: "absolute", left: 28, right: 28, bottom: 0, gap: 22 },
+  foot: { position: "absolute", bottom: 0, gap: 22 },
   dots: { flexDirection: "row", justifyContent: "center", gap: space.s },
-  dot: { height: 8, borderRadius: radius.pill, borderWidth: 1.5 },
+  dot: { height: 8, borderRadius: 2, borderWidth: 1.5 },
   question: {
     position: "absolute",
     flexDirection: "row",
@@ -464,7 +472,7 @@ const styles = StyleSheet.create({
   heard: { fontSize: 26, lineHeight: 30, fontWeight: "800", letterSpacing: -0.3, marginTop: space.l },
   unsaid: { color: "transparent" },
   answer: {
-    borderRadius: radius.cell,
+    borderRadius: 4,
     paddingHorizontal: space.l,
     paddingVertical: 14,
     marginTop: space.xl,
