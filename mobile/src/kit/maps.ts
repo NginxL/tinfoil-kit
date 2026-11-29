@@ -434,6 +434,23 @@ export function latest(builds: unknown): string {
   return keys[keys.length - 1];
 }
 
+// The day of Protomaps' newest world map, as its files name it (20261128), asked once while the app is open
+let newest: Promise<string> | undefined;
+export function newestDay(): Promise<string> {
+  newest ??= fetch(BUILDS).then(async (res) => {
+    if (!res.ok) throw new Error(`Protomaps said ${res.status}`);
+    return latest(await res.json()).replace(/\.pmtiles$/, "");
+  });
+  newest.catch(() => (newest = undefined)); // asked again next time
+  return newest;
+}
+
+// Whether a map newer than the one on the phone is out: what "Get the newest map" waits for
+export function newer(file: string, newest: string | undefined): boolean {
+  const day = /-(\d{8})\.pmtiles$/.exec(file)?.[1];
+  return !!day && !!newest && /^\d{8}$/.test(newest) && newest > day;
+}
+
 function code(e: unknown): string {
   return typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
 }

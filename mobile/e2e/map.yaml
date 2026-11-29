@@ -101,15 +101,21 @@ appId: com.tinfoilkit.app
     visible: "You're outside Alabama's map. Tap to pick another place."
     timeout: 30000
 - takeScreenshot: map-outside
-# The place's name opens the places again, with the newest map of it to get
+# The place's name opens the places on a screen of their own. The phone's map is from the stand-in's newest world map,
+# so there's no newer one to get. The back button goes back to the map.
 - tapOn:
     id: "map-place"
-    label: "The place's name: the places again, and the newest map"
-- assertVisible: ".*Get the newest map of Alabama.*" # iOS reads the button with its icon's name
-- assertVisible: "Yours is from .*"
+    label: "The place's name: the places on their own screen, and no newer map than the phone's"
+- extendedWaitUntil:
+    visible: "Yours is from .*, the newest there is."
+    timeout: 15000
+- assertNotVisible: ".*Get the newest map.*"
 - assertVisible: ".*On your phone.*"
 - takeScreenshot: map-change
-- tapOn: "Cancel"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Map"
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 30000

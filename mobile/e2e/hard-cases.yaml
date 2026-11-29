@@ -14,6 +14,13 @@ appId: com.tinfoilkit.app
       id: "fake-full"
 - tapOn:
     id: "fake-full"
+# The map off the phone, for a new one to need the room
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Remove the map"
+- tapOn: "Remove the map"
+- tapOn: "Remove"
 - runFlow:
     file: steps/back.yaml
     env:
@@ -33,12 +40,10 @@ appId: com.tinfoilkit.app
 - takeScreenshot: full-book
 - tapOn: "Map"
 - tapOn:
-    id: "map-place"
-- tapOn:
-    id: "map-update"
+    id: "place-us/alabama"
     label: "A full phone: so does a new map"
 - extendedWaitUntil:
-    visible: "Alabama: Stopped: Not enough free space for its .*"
+    visible: ".*Stopped: Not enough free space for its .*"
     timeout: 60000
 - takeScreenshot: full-map
 # Downloads that fail, with the phone no longer full
@@ -64,7 +69,7 @@ appId: com.tinfoilkit.app
     id: "map-download"
     label: "So does the map"
 - extendedWaitUntil:
-    visible: "Alabama: Stopped: Failed on purpose, from the testing menu. Tap to try again."
+    visible: ".*Stopped: Failed on purpose, from the testing menu. Tap to try again."
     timeout: 60000
 - takeScreenshot: failing-map
 # Both off: tried again, the book and the map download. Settings still has the testing menu open: it's closed after.

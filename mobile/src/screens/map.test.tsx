@@ -6,9 +6,10 @@ import { Linking } from "react-native";
 import { place } from "@/kit/places";
 import { store } from "@/kit/store";
 
-import { MapScreen } from "./map";
+import { MapPlaces, MapScreen } from "./map";
 
 type Options = {
+  title?: string;
   headerShown?: boolean;
   headerSearchBarOptions?: { onChangeText(e: { nativeEvent: { text: string } }): void };
   headerRight?: () => ReactElement<{ onPress(): void }>;
@@ -24,6 +25,9 @@ type MockMapProps = {
 let mockGranted = true; // what the person answers when asked for their location
 let mockListener: ((at: MockFix) => void) | undefined; // waiting for the phone's next fix
 const mockFly = jest.fn();
+const mockPush = jest.fn();
+const mockBack = jest.fn();
+let mockNewest = "20261127"; // the day of Protomaps' newest world map
 
 // The stack's header, as the screen sets it; the map as a plain view that says which file it shows, the camera as
 // where it was sent, and the person's dot as a word
@@ -33,7 +37,12 @@ jest.mock("expo-network", () => ({
   useNetworkState: () => ({ isInternetReachable: true }),
 }));
 jest.mock("expo-router", () => ({
+  router: { push: (to: string) => mockPush(to), back: () => mockBack() },
   Stack: { Screen: ({ options }: { options: Options }) => ((mockOptions = options), null) },
+}));
+jest.mock("@/kit/maps", () => ({
+  ...jest.requireActual<object>("@/kit/maps"),
+  newestDay: async () => mockNewest,
 }));
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { createElement, Fragment, useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
@@ -62,7 +71,7 @@ jest.mock(
 
 test("pick where you live, watch its map come, then see it, and pick another", async () => {
   const user = userEvent.setup();
-  await render(<MapScreen />);
+  const shown = await render(<MapScreen />);
   expect(screen.getByText(/^Where do you live\?/)).toBeOnTheScreen();
   expect(screen.getByText("Alabama")).toBeOnTheScreen();
 
@@ -91,25 +100,32 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   expect(store.get().mapDownload).toMatchObject({ place: "us/rhode-island", status: "queued" });
   await act(() => store.stopMap());
 
+  // The place's name opens the places on a screen of their own, which the back button or a pick goes back from
   await user.press(screen.getByRole("button", { name: "Rhode Island" }));
-  expect(screen.getByText("On your phone")).toBeOnTheScreen();
-  await act(() => mockOptions.headerRight!().props.onPress()); // Cancel
-  expect(screen.getByTestId("map")).toBeOnTheScreen();
-
-  await user.press(screen.getByRole("button", { name: "Rhode Island" }));
-  expect(screen.getByText("Yours is from November 27, 2026.")).toBeOnTheScreen();
-  await user.press(screen.getByText("Rhode Island")); // its own place: back to its map, and nothing downloads
+  expect(mockPush).toHaveBeenCalledWith("/map/places");
+  let places = await render(<MapPlaces />);
+  expect(mockOptions.title).toBe("Your map");
+  expect(places.getByText("On your phone")).toBeOnTheScreen();
+  // The newest there is: nothing newer to get
+  expect(await places.findByText("Yours is from November 27, 2026, the newest there is.")).toBeOnTheScreen();
+  expect(places.queryByText("Get the newest map of Rhode Island")).toBeNull();
+  await user.press(places.getByText("Rhode Island")); // its own place: back to its map, and nothing downloads
+  expect(mockBack).toHaveBeenCalledTimes(1);
   expect(store.get().mapDownload).toBeUndefined();
-  expect(screen.getByTestId("map")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "Rhode Island" }));
-  await user.press(screen.getByText("Get the newest map of Rhode Island"));
+
+  mockNewest = "20261128"; // a day newer than the phone's
+  places = await render(<MapPlaces />);
+  const update = await places.findByText("Get the newest map of Rhode Island"); // once Protomaps has said
+  expect(places.getByText("Yours is from November 27, 2026.")).toBeOnTheScreen();
+  await user.press(update);
   expect(store.get().mapDownload).toMatchObject({ place: "us/rhode-island", status: "queued" });
+  expect(mockBack).toHaveBeenCalledTimes(2);
   await act(() => store.stopMap());
 
-  await user.press(screen.getByRole("button", { name: "Rhode Island" }));
-  await user.press(screen.getByText("Alabama"));
+  await user.press(places.getByText("Alabama"));
   expect(store.get().mapDownload).toMatchObject({ place: "us/alabama" });
-  expect(screen.getByText("Alabama: Starting")).toBeOnTheScreen(); // over Rhode Island's map, until Alabama's is here
+  expect(shown.getByText("Alabama: Starting")).toBeTruthy(); // over Rhode Island's map, until Alabama's is here
+  mockNewest = "20261127";
 }, 20_000); // the whole of it, step by step: longer than a test's usual 5 seconds on a busy runner
 
 test("where you are: asked for once, then the map goes there, or says you're outside its place", async () => {
@@ -140,5 +156,5 @@ test("where you are: asked for once, then the map goes there, or says you're out
   await act(() => mockListener!({ coords: { longitude: -0.12, latitude: 51.5 } })); // London
   expect(mockFly).toHaveBeenLastCalledWith({ center: [-0.12, 51.5], zoom: 7 });
   await user.press(screen.getByText("You're outside Rhode Island's map. Tap to pick another place."));
-  expect(screen.getByText(/^Where do you live\?/)).toBeOnTheScreen();
+  expect(mockPush).toHaveBeenCalledWith("/map/places");
 });

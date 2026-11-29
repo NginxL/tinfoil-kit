@@ -8,7 +8,7 @@ import {
   type CameraRef,
   type GeolocationPosition,
 } from "@maplibre/maplibre-react-native";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,7 +17,7 @@ import { Button } from "@/components/button";
 import { Card, Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
-import { mapDay, mapsPath, mapStyle, WORLD } from "@/kit/maps";
+import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
 import { findPlaces, place, type Place } from "@/kit/places";
 import { type Box } from "@/kit/pmtiles";
 import { MAP, mapLine, timeLeft } from "@/kit/status";
@@ -26,10 +26,32 @@ import { page, space, useColors } from "@/theme";
 
 export function MapScreen() {
   const { map, mapDownload } = useKit();
-  const [picking, setPicking] = useState(false);
-  if (map && !picking)
-    return <Shown id={map.place} file={map.file} download={mapDownload} onChange={() => setPicking(true)} />;
-  return <Picker mine={map} download={mapDownload} onDone={map ? () => setPicking(false) : undefined} />;
+  if (map)
+    return <Shown id={map.place} file={map.file} download={mapDownload} onChange={() => router.push("/map/places")} />;
+  return <Picker download={mapDownload} />;
+}
+
+// Another place, or the newest map of this one: a screen of its own over the map, which a pick goes back to
+export function MapPlaces() {
+  const { map, mapDownload } = useKit();
+  return <Picker mine={map} download={mapDownload} onDone={() => router.back()} />;
+}
+
+// Protomaps' newest world map's day, while there's internet: "Get the newest map" waits for one newer than the phone's
+function useNewest(): string | undefined {
+  const offline = useOffline();
+  const [day, setDay] = useState<string>();
+  useEffect(() => {
+    if (offline) return;
+    let on = true;
+    newestDay()
+      .then((d) => on && setDay(d))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [offline]);
+  return offline ? undefined : day;
 }
 
 function Picker({
@@ -42,6 +64,7 @@ function Picker({
   onDone?: () => void;
 }) {
   const c = useColors();
+  const newest = useNewest();
   const [typed, setTyped] = useState("");
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>();
@@ -59,18 +82,12 @@ function Picker({
       <Stack.Screen
         options={{
           headerShown: true,
+          ...(mine && { title: "Your map", headerLargeTitle: false }),
           headerSearchBarOptions: {
             placeholder: "Search places",
             hideWhenScrolling: false,
             onChangeText: (e) => setTyped(e.nativeEvent.text),
           },
-          headerRight: onDone
-            ? () => (
-                <Pressable accessibilityRole="button" onPress={onDone} hitSlop={space.s}>
-                  <Text style={[styles.headerButton, { color: c.accent }]}>Cancel</Text>
-                </Pressable>
-              )
-            : undefined,
         }}
       />
       <FlatList
@@ -94,7 +111,7 @@ function Picker({
                 }
                 style={styles.top}
               >
-                {mine ? (
+                {mine && newer(mine.file, newest) ? (
                   <>
                     <Button
                       testID="map-update"
@@ -106,6 +123,10 @@ function Picker({
                     />
                     {day ? <Text style={[styles.day, { color: c.mute }]}>{`Yours is from ${day}.`}</Text> : null}
                   </>
+                ) : mine && day ? (
+                  <Text style={[styles.day, { color: c.mute }]}>
+                    {newest ? `Yours is from ${day}, the newest there is.` : `Yours is from ${day}.`}
+                  </Text>
                 ) : null}
               </Prep>
             )}
@@ -304,7 +325,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "700" },
   detail: { fontSize: 14, marginTop: 3 },
   footer: { fontSize: 13, lineHeight: 18, marginTop: space.xs, marginHorizontal: space.xs },
-  headerButton: { fontSize: 17 },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
   round: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
