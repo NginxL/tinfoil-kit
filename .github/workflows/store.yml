@@ -7,6 +7,14 @@ name: store screenshots
 # cache keys and paths must stay the same as the phone app workflow's.
 on:
   workflow_dispatch:
+    inputs:
+      ios:
+        description: The iOS devices to take screens on, as a JSON list
+        default: '["iPhone", "iPad"]'
+      android:
+        description: Take the Android phone's screens
+        type: boolean
+        default: true
 permissions:
   contents: read
 env:
@@ -16,10 +24,11 @@ env:
   MAESTRO_CLI_NO_ANALYTICS: "1"
 jobs:
   ios:
+    if: inputs.ios != '[]'
     strategy:
       fail-fast: false
       matrix:
-        kind: [iPhone, iPad]
+        kind: ${{ fromJSON(inputs.ios) }}
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -113,8 +122,10 @@ jobs:
           KIND: ${{ matrix.kind }}
         run: &print |
           python3 -c 'import base64, os, pathlib, re
-          shots = {p.name: p for p in sorted(pathlib.Path("store-output").rglob("*.png"), key=os.path.getmtime)
-                   if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
+          pngs = sorted(pathlib.Path("store-output").rglob("*.png"), key=os.path.getmtime)
+          shots = {p.name: p for p in pngs if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
+          # and the screen when a step failed, which Maestro saves under a name of its own
+          shots.update({"failed.png": p for p in pngs if not re.fullmatch(r"[a-z0-9-]+\.png", p.name)})
           for name, png in shots.items():
               data = base64.b64encode(png.read_bytes()).decode()
               print("== store", os.environ["KIND"] + "/" + name, png.stat().st_size, flush=True)
@@ -129,6 +140,7 @@ jobs:
           if-no-files-found: ignore
 
   android:
+    if: inputs.android
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

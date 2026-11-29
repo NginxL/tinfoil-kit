@@ -46,12 +46,15 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "get-try-it"
     waitToSettleTimeoutMs: 2000
+# By the cards' ids: on an iPhone each card is one button, its words one label ("Downloading, Water treatment, ...")
 - extendedWaitUntil:
-    visible: "Downloading"
+    visible:
+      id: "getting-.*"
     timeout: 30000
 - takeScreenshot: downloading
 - extendedWaitUntil:
-    notVisible: "Downloading"
+    notVisible:
+      id: "getting-.*"
     timeout: 1500000
 - extendedWaitUntil:
     visible:
