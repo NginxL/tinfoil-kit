@@ -28,6 +28,7 @@ export const icons = {
   place: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
   aid: { ios: "cross.case", android: "medical_services", web: "medical_services" },
   heart: { ios: "heart.fill", android: "favorite", web: "favorite" },
+  people: { ios: "person.2.fill", android: "groups", web: "groups" },
   ai: { ios: "sparkles", android: "auto_awesome", web: "auto_awesome" },
   drop: { ios: "drop.fill", android: "water_drop", web: "water_drop" },
   bandage: { ios: "bandage.fill", android: "healing", web: "healing" },

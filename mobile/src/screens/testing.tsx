@@ -35,8 +35,8 @@ const DICTATION: [Fakes["dictation"], string][] = [
 // The tip jar's store and version, to pretend
 const TIPS: [Fakes["tips"], string][] = [
   [undefined, "As they are"],
-  ["work", "A pretend store: tips go through"],
-  ["fail", "A pretend store: tips fail"],
+  ["work", "A pretend store: tips and backing go through"],
+  ["fail", "A pretend store: tips and backing fail"],
 ];
 const VERSIONS: [Fakes["tipVersion"], string][] = [
   [undefined, "This phone's own version"],
@@ -105,7 +105,7 @@ export function Testing() {
       </Group>
       <Group
         label="Tips"
-        footer={`Version ${jar.version}: ${jar.tiers[0].title} and the rest, in Settings${jar.library ? " and on the Library" : ""}. The website's settings were read ${kit.tips ? new Date(kit.tips.at).toLocaleString() : "never"}.`}
+        footer={`Version ${jar.version}: ${[...jar.ids, jar.backer].join(", ")}, in Settings${jar.library ? " and on the Library" : ""}. The website's settings were read ${kit.tips ? new Date(kit.tips.at).toLocaleString() : "never"}.${kit.backer ? ` This phone backed with ${kit.backer.product}${kit.backer.sent ? ", and sent its spot" : ""}.` : ""}`}
       >
         {TIPS.map(([value, title]) => (
           <Row
@@ -138,10 +138,23 @@ export function Testing() {
           }
         />
         <Row
+          title="Pretend supporters"
+          detail="The Supporters page partly full of made-up backers"
+          right={
+            <Switch
+              testID="fake-supporters"
+              value={!!fakes.supporters}
+              onValueChange={(supporters) => fake({ supporters: supporters || undefined })}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
+        <Row
           testID="read-settings"
           title="Read the website's settings now"
           onPress={() => readSettings(Date.now(), true)}
         />
+        <Row testID="forget-backer" title="Forget this phone's backer purchase" onPress={() => store.forgetBacker()} />
       </Group>
       <Group label="Pretend">
         <Row

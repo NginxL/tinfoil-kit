@@ -128,6 +128,7 @@ abstract class BillingClient {
   abstract fun queryProductDetailsAsync(params: QueryProductDetailsParams, listener: ProductDetailsResponseListener)
   abstract fun launchBillingFlow(activity: Activity, params: BillingFlowParams): BillingResult
   abstract fun consumeAsync(params: ConsumeParams, listener: ConsumeResponseListener)
+  abstract fun acknowledgePurchase(params: AcknowledgePurchaseParams, listener: AcknowledgePurchaseResponseListener)
   abstract fun queryPurchasesAsync(params: QueryPurchasesParams, listener: PurchasesResponseListener)
   companion object { fun newBuilder(context: Context) = Builder() }
 }
@@ -138,8 +139,17 @@ interface BillingClientStateListener {
 interface PurchasesUpdatedListener { fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) }
 fun interface ProductDetailsResponseListener { fun onProductDetailsResponse(result: BillingResult, found: QueryProductDetailsResult) }
 fun interface ConsumeResponseListener { fun onConsumeResponse(result: BillingResult, token: String) }
+fun interface AcknowledgePurchaseResponseListener { fun onAcknowledgePurchaseResponse(result: BillingResult) }
 fun interface PurchasesResponseListener { fun onQueryPurchasesResponse(result: BillingResult, purchases: List<Purchase>) }
-class Purchase(val purchaseState: Int, val purchaseToken: String) {
+class Purchase(
+  val purchaseState: Int,
+  val purchaseToken: String,
+  val products: List<String>,
+  val isAcknowledged: Boolean,
+  val purchaseTime: Long,
+  val originalJson: String,
+  val signature: String,
+) {
   annotation class PurchaseState { companion object { const val PURCHASED = 1; const val PENDING = 2 } }
 }
 class ProductDetails(val productId: String, val oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetails?) {
@@ -172,6 +182,10 @@ class QueryPurchasesParams {
 }
 class ConsumeParams {
   class Builder { fun setPurchaseToken(token: String) = this; fun build() = ConsumeParams() }
+  companion object { fun newBuilder() = Builder() }
+}
+class AcknowledgePurchaseParams {
+  class Builder { fun setPurchaseToken(token: String) = this; fun build() = AcknowledgePurchaseParams() }
   companion object { fun newBuilder() = Builder() }
 }
 EOF

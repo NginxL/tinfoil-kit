@@ -3,7 +3,7 @@ import { beforeEach, expect, jest, test } from "@jest/globals";
 import site from "../../../site/public/phone.json";
 import { fake } from "./qa";
 import { store } from "./store";
-import { BUILT, give, jar, parse, prices, readSettings, share, STYLES, versionOf, type Tips } from "./tips";
+import { BUILT, give, jar, parse, prices, readSettings, share, TIERS, versionOf, type Tips } from "./tips";
 
 const mockPrices = jest.fn<(ids: string[]) => Promise<{ id: string; price: string }[]>>();
 const mockTip = jest.fn<(id: string) => Promise<string>>();
@@ -11,9 +11,10 @@ jest.mock("../../modules/kit-files", () => ({
   tipPrices: (ids: string[]) => mockPrices(ids),
   tip: (id: string) => mockTip(id),
   settleTips: () => {},
+  backed: async () => undefined,
 }));
 
-const TEST: Tips = { test: "t", a: { style: "pays", library: false }, b: { style: "supply", library: true } };
+const TEST: Tips = { test: "t", a: { library: false }, b: { library: true } };
 
 beforeEach(() => {
   fake({ tips: undefined, tipVersion: undefined, tipCard: undefined });
@@ -21,12 +22,12 @@ beforeEach(() => {
 
 test("reads the website's switch, and ignores what it doesn't understand", () => {
   expect(parse({ tips: TEST })).toEqual(TEST);
-  expect(parse({ tips: { a: { style: "supply", library: true } } })).toEqual({ a: { style: "supply", library: true } });
-  expect(parse({ tips: { a: { style: "pays" } } })).toEqual({ a: { style: "pays", library: false } });
+  expect(parse({ tips: { a: { library: true } } })).toEqual({ a: { library: true } });
+  expect(parse({ tips: { a: {} } })).toEqual({ a: { library: false } });
+  expect(parse({ tips: { a: { style: "pays", library: "yes" } } })).toEqual({ a: { library: false } }); // an older file's words
   // a second version only counts with a test's name, which splits the phones
   expect(parse({ tips: { a: TEST.a, b: TEST.b } })).toEqual({ a: TEST.a });
-  expect(parse({ tips: { a: { style: "hats", library: true } } })).toBeUndefined();
-  expect(parse({ tips: { a: { style: "toString" } } })).toBeUndefined();
+  expect(parse({ tips: { a: "hats" } })).toBeUndefined();
   expect(parse({ tips: {} })).toBeUndefined();
   expect(parse("hello")).toBeUndefined();
   expect(parse(null)).toBeUndefined();
@@ -50,19 +51,14 @@ test("a test splits phones about half and half, each always the same way, and a 
   expect(versionOf({ a: TEST.a }, "anything")).toBe("a");
 });
 
-test("each version tips with its own store products, in its own words", () => {
+test("each version tips and backs with its own store products", () => {
   const seed = Array.from({ length: 50 }, (_, i) => `s${i}`).find((s) => versionOf(TEST, s) === "b")!;
   const b = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { ...TEST, at: 1 } });
-  expect(b).toEqual({
-    version: "b",
-    style: "supply",
-    library: true,
-    ids: ["tip.b.1", "tip.b.2", "tip.b.3"],
-    tiers: STYLES.supply,
-  });
+  expect(b).toEqual({ version: "b", library: true, ids: ["tip.b.1", "tip.b.2"], backer: "backer.b" });
   const a = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { a: TEST.a, at: 1 } });
-  expect(a.ids).toEqual(["tip.a.1", "tip.a.2", "tip.a.3"]);
-  expect(a.tiers.map((t) => t.title)).toEqual(["Keep the lights on", "Buy me a coffee", "Fund the next update"]);
+  expect(a.ids).toEqual(["tip.a.1", "tip.a.2"]);
+  expect(a.backer).toBe("backer.a");
+  expect(TIERS.map((t) => t.title)).toEqual(["Tip the dev", "Support continued development"]);
   // the testing menu picks a version, and the Library card, whatever the website says
   const faked = jar({ welcomed: true, cellular: false, items: {}, tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
   expect(faked.version).toBe("b");
@@ -96,18 +92,19 @@ test("reads the switch at most once a day, without cookies, and keeps the last g
   expect(store.get().tips).toEqual({ a: TEST.b, at: 2000 });
 });
 
-test("shows the store's prices only when it has every tip", async () => {
-  const ids = ["tip.a.1", "tip.a.2", "tip.a.3"];
+test("shows the store's prices only when it has every product", async () => {
+  const ids = ["tip.a.1", "tip.a.2", "backer.a"];
   mockPrices.mockResolvedValueOnce([
-    { id: "tip.a.3", price: "$10.00" },
+    { id: "backer.a", price: "$25.00" },
     { id: "tip.a.1", price: "$1.00" },
-    { id: "tip.a.2", price: "$5.00" },
+    { id: "tip.a.2", price: "$10.00" },
   ]);
-  expect(await prices(ids)).toEqual(["$1.00", "$5.00", "$10.00"]);
+  expect(await prices(ids)).toEqual(["$1.00", "$10.00", "$25.00"]);
   mockPrices.mockResolvedValueOnce([{ id: "tip.a.1", price: "$1.00" }]);
   expect(await prices(ids)).toBeUndefined();
   fake({ tips: "work" });
-  expect(await prices(ids)).toEqual(["$1.00", "$5.00", "$10.00"]);
+  expect(await prices(ids)).toEqual(["$1.00", "$10.00", "$25.00"]);
+  expect(await prices(["tip.b.1", "tip.b.2", "backer.b"])).toEqual(["$1.00", "$10.00", "$100.00"]);
 });
 
 test("a tip that goes through is remembered, so the Library stops offering; one waiting or cancelled isn't", async () => {

@@ -13,9 +13,10 @@ export type Fakes = {
   full?: boolean; // the phone has hardly any room left
   failing?: boolean; // every download fails as it starts
   offline?: boolean; // the app looks as it does with no internet, though downloads go on
-  tips?: "work" | "fail"; // a pretend store, whose tips go through, or fail
+  tips?: "work" | "fail"; // a pretend store, whose tips and backing go through, or fail
   tipCard?: boolean; // the Library's tip card, on or off, whatever the website says
   tipVersion?: "a" | "b"; // a test's version, whichever this phone is in
+  supporters?: boolean; // the Supporters page partly full of made-up backers
   locked?: boolean; // a kit at home takes no access code, as after 100 wrong ones; phones it let in still copy
   differs?: boolean; // each copy of a book, checked against Kiwix's, isn't the same, as a changed one wouldn't be
   dictation?: "ready" | "download" | "none" | "denied" | "failing"; // talk to type, with pretend words (speech.ts)

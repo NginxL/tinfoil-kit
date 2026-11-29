@@ -1,6 +1,7 @@
-# The tip jar: a card at the end of the Library when the website's switch turns it on, and Support Tinfoil Kit at the
-# top of Settings, with three tips in each version's words, thanks when one goes through, and a tip that doesn't. A
-# simulator or an emulator has no store products, so the testing menu's pretend store stands in, until the app restarts.
+# The tip jar and founding backers: a card at the end of the Library when the website's switch turns it on, and Support
+# Tinfoil Kit at the top of Settings, with two tips and the backer's tier at each version's price, thanks when a tip goes
+# through, and one that doesn't; then backing, the backer's form, and the Supporters page. A simulator or an emulator
+# has no store products, so the testing menu's pretend store stands in, until the app restarts.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -42,15 +43,18 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "leave-a-tip"
     label: "The website's switch on: the Library's card leads to the tips"
-# Each tip shows its price once the store gives it, and can't be tapped before
+# Each tip shows its price once the store gives it, and can't be tapped before, and the backer's tier its own
 - extendedWaitUntil:
-    visible: ".*Keep the lights on, \\$1\\.00.*"
+    visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 10000
 - assertVisible: "Tinfoil Kit is free"
-- assertVisible: ".*Buy me a coffee.*"
-- scrollUntilVisible: # the third tip, near the foot of a small screen
+- assertVisible: ".*Support continued development, \\$10\\.00.*"
+- scrollUntilVisible: # the backer's tier, below the tips
+    centerElement: true
     element:
-      text: ".*Fund the next update.*"
+      text: "Become a founding backer for \\$25\\.00"
+- assertVisible:
+    id: "example-spot"
 - takeScreenshot: support-a
 - runFlow:
     file: steps/back.yaml
@@ -72,7 +76,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "support"
 - extendedWaitUntil:
-    visible: ".*Keep the lights on, \\$1\\.00.*"
+    visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 10000
 - tapOn:
     id: "tip-1"
@@ -81,7 +85,7 @@ appId: com.tinfoilkit.app
     visible: "Thank you!"
     timeout: 10000
 - takeScreenshot: support-thanks
-# The other half's words: a supply run
+# The other half backs at its own price
 - runFlow:
     file: steps/back.yaml
     env:
@@ -93,19 +97,19 @@ appId: com.tinfoilkit.app
       id: "tip-version-b"
 - tapOn:
     id: "tip-version-b"
-    label: "The other half's words: a supply run"
+    label: "The other half backs at its own price"
 - runFlow:
     file: steps/back.yaml
     env:
       TO: "Settings"
 - runFlow: steps/support.yaml
 - extendedWaitUntil:
-    visible: ".*A can of beans.*"
+    visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 10000
-- assertVisible: ".*A cup of coffee.*"
-- scrollUntilVisible: # the third tip, near the foot of a small screen
+- scrollUntilVisible:
+    centerElement: true
     element:
-      text: ".*A pack of batteries.*"
+      text: "Become a founding backer for \\$100\\.00"
 - takeScreenshot: support-b
 # A tip that doesn't go through
 - runFlow:
@@ -125,12 +129,114 @@ appId: com.tinfoilkit.app
       TO: "Settings"
 - runFlow: steps/support.yaml
 - extendedWaitUntil:
-    visible: ".*A cup of coffee, \\$5\\.00.*"
+    visible: ".*Support continued development, \\$10\\.00.*"
     timeout: 10000
 - tapOn:
     id: "tip-2"
     label: "A tip that doesn't go through says so"
 - extendedWaitUntil:
-    visible: "That tip didn.t go through. Try again in a moment."
+    visible: "That didn.t go through. Try again in a moment."
     timeout: 10000
 - takeScreenshot: support-failed
+# Backing goes through: thanks, the backer's form, and then where the spot stands
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tips-work"
+- tapOn:
+    id: "tips-work"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/support.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "become-backer"
+    timeout: 20000
+- tapOn:
+    id: "become-backer"
+    label: "Backing goes through, and the backer's form opens"
+- extendedWaitUntil:
+    visible:
+      id: "your-spot-title"
+    timeout: 10000
+- assertVisible: "Thank you!"
+- tapOn:
+    id: "card-name"
+- inputText: "Maya R."
+- tapOn:
+    id: "card-idea"
+- inputText: "A lighthouse in a storm"
+- tapOn:
+    id: "card-message"
+- inputText: "Stay ready, stay kind."
+- hideKeyboard
+- takeScreenshot: backer-form
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "send-card"
+- tapOn:
+    id: "send-card"
+    label: "Sent: the spot comes in a new version, once a person has checked it"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Your spot comes in a new version of the app, once a person has checked it."
+    timeout: 20000
+- assertNotVisible:
+    id: "your-spot"
+- takeScreenshot: support-backed
+# The Supporters page, with the testing menu's pretend backers: this phone's pretend purchase is No. 12 among them
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "fake-supporters"
+- tapOn:
+    id: "fake-supporters"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "supporters"
+    direction: UP
+    timeout: 60000
+- tapOn:
+    id: "supporters"
+    label: "The Supporters: the first 10 biggest, the spots still open, and this phone's own"
+- extendedWaitUntil:
+    visible: "You're backer No. 12"
+    timeout: 10000
+- assertVisible: ".*backer number 1, First 10,.*"
+- takeScreenshot: supporters
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: ".*backer number 12, First 100, you,.*"
+- takeScreenshot: supporters-yours
+# Back as it was, for the parts after this one
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "forget-backer"
+- tapOn:
+    id: "forget-backer"

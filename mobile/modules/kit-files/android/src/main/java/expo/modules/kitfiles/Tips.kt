@@ -2,6 +2,7 @@ package expo.modules.kitfiles
 
 import android.app.Activity
 import android.content.Context
+import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingClientStateListener
@@ -14,19 +15,24 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-// Tips through Google Play: one-time products that unlock nothing. Google refunds a purchase the app hasn't consumed
-// within three days, and nobody can buy the same product again until it's consumed, so each tip is consumed as soon as
-// it goes through, and any left over (a pending payment that went through with the app closed) when the app starts.
+// Tips through Google Play. Google refunds a purchase the app hasn't consumed or acknowledged within three days. The
+// tips unlock nothing, and nobody can buy the same product again until it's consumed, so each is consumed as soon as it
+// goes through. The founding backer's tier (products named backer.*) is acknowledged and never consumed, so Google
+// keeps it for the person's account and the phone finds it again after a reinstall; its purchase JSON and Google's
+// signature prove it to whoever reads the backer's card, offline, against the app's public key in Play Console.
+// Purchases left over (a pending payment that went through with the app closed) are settled when the app starts.
 class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
   private var client: BillingClient? = null
-  private var waiting: CompletableDeferred<String>? = null
+  private var waiting: CompletableDeferred<Pair<String, Purchase?>>? = null
 
   @Synchronized
   private fun billing(): BillingClient = client ?: BillingClient
@@ -77,25 +83,38 @@ class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
     d.oneTimePurchaseOfferDetails?.let { mapOf("id" to d.productId, "price" to it.formattedPrice) }
   }
 
-  // A tip, through Google Play's own sheet: "done", "pending" (a payment that goes through later) or "cancelled"
-  suspend fun tip(id: String, activity: Activity?, again: Boolean = true): String {
-    val product = details(listOf(id)).firstOrNull() ?: throw Failure("ERR_TIP_UNAVAILABLE", "Google Play has no such tip")
+  // A tip: "done", "pending" (a payment that goes through later) or "cancelled"
+  suspend fun tip(id: String, activity: Activity?): String = buy(id, activity).first
+
+  // The founding backer's purchase: its state and, once it's done, what proves it
+  suspend fun back(id: String, activity: Activity?): Map<String, String> {
+    val (state, bought) = buy(id, activity)
+    return bought?.let(::proof).orEmpty() + ("state" to state)
+  }
+
+  // The founding backer's purchase this Google account owns, if any
+  suspend fun backed(ids: List<String>): Map<String, String> = owned(ids)?.let { settle(it); proof(it) }.orEmpty()
+
+  // A purchase through Google Play's own sheet, with the purchase once it's paid for
+  private suspend fun buy(id: String, activity: Activity?, again: Boolean = true): Pair<String, Purchase?> {
+    val product = details(listOf(id)).firstOrNull() ?: throw Failure("ERR_TIP_UNAVAILABLE", "Google Play has no such product")
     val on = activity ?: throw Failure("ERR_TIP_FAILED", "The app isn't on screen")
     val item = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product)
     product.oneTimePurchaseOfferDetails?.offerToken?.let { item.setOfferToken(it) }
     val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(item.build())).build()
-    val done = CompletableDeferred<String>()
+    val done = CompletableDeferred<Pair<String, Purchase?>>()
     waiting?.cancel()
     waiting = done
     val started = withContext(Dispatchers.Main) { ready().launchBillingFlow(on, flow) }
     if (started.responseCode == BillingResponseCode.OK) return done.await()
     waiting = null
-    return when (started.responseCode) {
-      BillingResponseCode.USER_CANCELED -> "cancelled"
-      // The last tip of this amount isn't consumed yet: consumed now, and asked once more
-      BillingResponseCode.ITEM_ALREADY_OWNED -> if (again) settle().let { tip(id, activity, false) } else throw refused(started, "ERR_TIP_FAILED")
-      else -> throw refused(started, "ERR_TIP_FAILED")
-    }
+    if (started.responseCode == BillingResponseCode.USER_CANCELED) return "cancelled" to null
+    if (started.responseCode != BillingResponseCode.ITEM_ALREADY_OWNED) throw refused(started, "ERR_TIP_FAILED")
+    // A backer's purchase is theirs already. The last tip of this amount isn't consumed yet: consumed now, and asked once more.
+    if (id.startsWith(BACKER)) owned(listOf(id))?.let { return "done" to it }
+    if (!again) throw refused(started, "ERR_TIP_FAILED")
+    settle()
+    return buy(id, activity, false)
   }
 
   override fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) {
@@ -104,31 +123,60 @@ class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
     when (result.responseCode) {
       BillingResponseCode.OK -> {
         val list = purchases.orEmpty()
-        list.forEach(::consume)
-        done?.complete(if (list.any { it.purchaseState == Purchase.PurchaseState.PURCHASED }) "done" else "pending")
+        list.forEach(::settle)
+        val bought = list.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        done?.complete(if (bought != null) "done" to bought else "pending" to null)
       }
-      BillingResponseCode.USER_CANCELED -> done?.complete("cancelled")
+      BillingResponseCode.USER_CANCELED -> done?.complete("cancelled" to null)
       else -> done?.completeExceptionally(refused(result, "ERR_TIP_FAILED"))
     }
   }
 
-  private fun consume(p: Purchase) {
+  // Once it's paid for: a tip consumed, a backer's purchase acknowledged
+  private fun settle(p: Purchase) {
     if (p.purchaseState != Purchase.PurchaseState.PURCHASED) return
-    client?.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _, _ -> }
+    val c = client ?: return
+    if (p.products.none { it.startsWith(BACKER) }) {
+      c.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _, _ -> }
+    } else if (!p.isAcknowledged) {
+      c.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _ -> }
+    }
   }
 
-  // Tips that went through while the app was closed, consumed
-  suspend fun settle() {
+  private suspend fun purchases(): List<Purchase> {
     val c = ready()
     val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
-    val owned = suspendCancellableCoroutine { cont ->
+    return suspendCancellableCoroutine { cont ->
       c.queryPurchasesAsync(params) { _, list -> if (cont.isActive) cont.resume(list) }
     }
-    owned.forEach(::consume)
+  }
+
+  private suspend fun owned(ids: List<String>): Purchase? = purchases().firstOrNull { p ->
+    p.purchaseState == Purchase.PurchaseState.PURCHASED && p.products.any { it in ids }
+  }
+
+  // Purchases that went through while the app was closed
+  suspend fun settle() = purchases().forEach(::settle)
+
+  // The receipt, and the key that finds the backer's spot among the Supporters: the first 16 hex digits of the SHA-256
+  // of the purchase token, the same for every copy of the purchase
+  private fun proof(p: Purchase): Map<String, String> {
+    val key = MessageDigest.getInstance("SHA-256").digest(p.purchaseToken.toByteArray()).joinToString("") { "%02x".format(it) }
+    return mapOf(
+      "product" to p.products.first(),
+      "date" to p.purchaseTime.toString(),
+      "key" to key.take(16),
+      "receipt" to JSONObject().put("json", p.originalJson).put("signature", p.signature).toString(),
+      "store" to "google",
+    )
   }
 
   fun close() {
     client?.endConnection()
     client = null
+  }
+
+  private companion object {
+    const val BACKER = "backer."
   }
 }

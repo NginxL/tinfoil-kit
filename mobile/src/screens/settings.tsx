@@ -199,6 +199,14 @@ export function Settings() {
           />
         )}
         <Row
+          testID="supporters"
+          icon="people"
+          title="Supporters"
+          detail="Everyone who backed Tinfoil Kit early"
+          go
+          onPress={() => router.push({ pathname: "/supporters", params: { from: "settings" } })}
+        />
+        <Row
           testID="feedback"
           icon="feedback"
           title="Send feedback"

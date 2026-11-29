@@ -1,7 +1,7 @@
 {
   "tips": {
-    "test": "words-1",
-    "a": { "style": "pays", "library": false },
-    "b": { "style": "supply", "library": false }
+    "test": "backer-1",
+    "a": { "library": false },
+    "b": { "library": false }
   }
 }

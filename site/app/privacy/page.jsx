@@ -29,7 +29,10 @@ export default function Privacy() {
 
           <h2>The short version</h2>
           <ul>
-            <li>We don&apos;t collect personal data, and we run no server that keeps any of yours.</li>
+            <li>
+              We collect no personal data unless you send it: feedback, or a founding backer&apos;s name for the
+              Supporters page. We run no server that keeps any of yours.
+            </li>
             <li>
               Books and maps download straight from the people who publish them. As with any download, their servers see
               your IP address and which file you asked for.
@@ -38,7 +41,7 @@ export default function Privacy() {
               When something goes wrong in the phone app, it sends a crash report with nothing that says who you are,
               which you can turn off. Feedback goes only when you send it.
             </li>
-            <li>Tips go through the App Store or Google Play. We never see your name or card.</li>
+            <li>Tips and backing go through the App Store or Google Play. We never see your card.</li>
           </ul>
 
           <h2>The phone app</h2>
@@ -69,8 +72,8 @@ export default function Privacy() {
               world map for the place you pick, and the map&apos;s fonts and icons.
             </li>
             <li>
-              tinfoilkit.com, at most once a day: a small settings file that says which words the tip jar shows. The
-              request carries no ID and no cookies.
+              tinfoilkit.com, at most once a day: a small settings file for the tip jar. The request carries no ID and
+              no cookies.
             </li>
             <li>Sentry (sentry.io, in the US): crash reports, and feedback you send, as below.</li>
           </ul>
@@ -102,11 +105,18 @@ export default function Privacy() {
             AirDrop and Quick Share work as Apple and Google make them.
           </p>
 
-          <h3>Tips</h3>
+          <h3>Tips and founding backers</h3>
           <p>
-            Tips are in-app purchases through the App Store or Google Play, which handle the payment. They unlock
-            nothing. We see the stores&apos; sales reports: how many of each tip, and in which countries, not who. The
-            app picks which words its tip jar shows with a random number that never leaves the phone.
+            Tips and backing are in-app purchases through the App Store or Google Play, which handle the payment. They
+            unlock nothing. We see the stores&apos; sales reports: how many of each, and in which countries, not who.
+            The app picks which price its backer&apos;s spot shows with a random number that never leaves the phone.
+          </p>
+          <p>
+            A founding backer can send a name to show, an idea for their avatar and a message, each optional, for their
+            spot on the Supporters page. They go to Sentry with the store&apos;s receipt, which shows the purchase is
+            theirs: the day they bought and, from Apple, their country and the price. No email and no account. A person
+            checks each one, and what they approve goes into the app and its public code for good: the name, an avatar
+            made from the idea, and the message. A change reaches later versions only.
           </p>
 
           <h3>Crash reports and feedback</h3>
@@ -128,7 +138,9 @@ export default function Privacy() {
           <p>
             Everything the app keeps is on your phone, and deleting the app deletes it. Books stay out of your iCloud
             and Google backups. Crash reports and feedback carry nothing that ties them to you, so we can&apos;t pick
-            out yours; to have feedback you sent deleted, write to us with what it said.
+            out yours; to have feedback you sent deleted, write to us with what it said. To take a founding
+            backer&apos;s spot out, write to us: the next version leaves it out, though earlier versions and the
+            code&apos;s history keep it.
           </p>
 
           <h2>The kit on a computer</h2>

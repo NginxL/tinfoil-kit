@@ -257,8 +257,8 @@ appId: com.tinfoilkit.app
     env:
       TO: "Settings"
 
-# The tip jar in each version's words, from the testing menu's pretend store: App Review wants a picture of each tip.
-# Support Tinfoil Kit is the first row in Settings.
+# The tips and the founding backer's tier at each version's price, from the testing menu's pretend store: App Review
+# wants a picture of each product. Support Tinfoil Kit is the first row in Settings.
 - runFlow: ../e2e/steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -290,12 +290,20 @@ appId: com.tinfoilkit.app
     id: "support"
     optional: true
 - extendedWaitUntil:
-    visible: ".*Keep the lights on, \\$1\\.00.*"
+    visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 20000
     optional: true
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: tips-a
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Become a founding backer for \\$25\\.00"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: backer-a
 - runFlow:
     file: ../e2e/steps/back.yaml
     env:
@@ -323,12 +331,20 @@ appId: com.tinfoilkit.app
     id: "support"
     optional: true
 - extendedWaitUntil:
-    visible: ".*A can of beans, \\$1\\.00.*"
+    visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 20000
     optional: true
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: tips-b
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Become a founding backer for \\$100\\.00"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: backer-b
 - runFlow:
     file: ../e2e/steps/back.yaml
     env:

@@ -1,10 +1,14 @@
+import CryptoKit
 import ExpoModulesCore
 import StoreKit
 import UIKit
 
-// Tips through the App Store: consumable products that unlock nothing, so there's nothing to restore or check later.
-// A tip that goes through outside the purchase sheet (one a parent approves, or a payment that needed fixing) arrives
-// as a transaction update, and finishing it is all there is to do.
+// Tips through the App Store. The tips are consumables that unlock nothing, so there's nothing to restore or check
+// later. The founding backer's tier is a non-consumable, which the App Store keeps for the person's Apple Account, so
+// the phone finds it again after a reinstall; its receipt, the JWS Apple signs, proves the purchase to whoever reads
+// the backer's card, offline, against Apple's root certificate. A purchase that goes through outside the sheet (one a
+// parent approves, or a payment that needed fixing) arrives as a transaction update, and finishing it is all there is
+// to do.
 final class Tips: @unchecked Sendable {
   static let shared = Tips()
   private var updates: Task<Void, Never>?
@@ -27,27 +31,62 @@ final class Tips: @unchecked Sendable {
     }
   }
 
-  // A tip, through the App Store's own sheet: "done", "pending" (waiting for someone's approval) or "cancelled"
   func tip(_ id: String) async throws -> String {
+    try await buy(id)["state"] ?? "cancelled"
+  }
+
+  // The founding backer's purchase: its state and, once it's done, what proves it
+  func back(_ id: String) async throws -> [String: String] {
+    try await buy(id)
+  }
+
+  // The founding backer's purchase this Apple Account owns, if any. To restore, the App Store is asked first, which
+  // can ask the person to sign in; whatever it answers, the phone's own record of what's owned is read after.
+  func backed(_ ids: [String], restore: Bool) async -> [String: String] {
+    if restore { try? await AppStore.sync() }
+    for await owned in Transaction.currentEntitlements {
+      let t = owned.unsafePayloadValue
+      if ids.contains(t.productID) && t.revocationDate == nil { return proof(owned) }
+    }
+    return [:]
+  }
+
+  // A purchase through the App Store's own sheet: "done", "pending" (waiting for someone's approval) or "cancelled",
+  // with the proof once it's done. A tip unlocks nothing, so one the App Store didn't sign is finished all the same;
+  // a backer's receipt says whether Apple signed it, and whoever reads the card checks.
+  private func buy(_ id: String) async throws -> [String: String] {
     guard let product = try? await Product.products(for: [id]).first else {
-      throw Exception(name: "TipUnavailable", description: "The App Store has no such tip", code: "ERR_TIP_UNAVAILABLE")
+      throw Exception(name: "TipUnavailable", description: "The App Store has no such product", code: "ERR_TIP_UNAVAILABLE")
     }
     do {
       switch try await purchase(product) {
       case .success(let result):
-        // A tip unlocks nothing, so one the App Store didn't sign is finished all the same
         await result.unsafePayloadValue.finish()
-        return "done"
+        return proof(result).merging(["state": "done"]) { $1 }
       case .pending:
-        return "pending"
+        return ["state": "pending"]
       case .userCancelled:
-        return "cancelled"
+        return ["state": "cancelled"]
       @unknown default:
-        return "cancelled"
+        return ["state": "cancelled"]
       }
     } catch {
       throw Exception(name: "TipFailed", description: error.localizedDescription, code: "ERR_TIP_FAILED")
     }
+  }
+
+  // The receipt, and the key that finds the backer's spot among the Supporters: the first 16 hex digits of the SHA-256
+  // of the purchase's original transaction ID, the same for every copy of the purchase
+  private func proof(_ result: VerificationResult<Transaction>) -> [String: String] {
+    let t = result.unsafePayloadValue
+    let key = SHA256.hash(data: Data(String(t.originalID).utf8)).map { String(format: "%02x", $0) }.joined()
+    return [
+      "product": t.productID,
+      "date": String(Int64(t.purchaseDate.timeIntervalSince1970 * 1000)),
+      "key": String(key.prefix(16)),
+      "receipt": result.jwsRepresentation,
+      "store": "apple",
+    ]
   }
 
   // From iOS 17 the sheet goes over the app's own window; before, the App Store finds it

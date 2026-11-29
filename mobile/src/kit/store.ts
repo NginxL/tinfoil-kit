@@ -2,6 +2,8 @@
 import { File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 
+import type { Proof } from "../../modules/kit-files";
+import type { Card } from "./backers";
 import type { HomeKit, KitFile, KitMapFrom } from "./home";
 import type { Tips } from "./tips";
 
@@ -38,6 +40,8 @@ export type RoadsDownload = {
   waiting?: "wifi" | "internet" | "map"; // until the phone is on Wi-Fi, online again, or the map's download is done
   error?: string;
 };
+// This phone's founding backer purchase (backers.ts), and the card it sent, when
+export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend"; card?: Card; sent?: number };
 export type State = {
   welcomed: boolean; // past the first slides
   noTryIt?: boolean; // the Library's try-it card put away with Not now
@@ -55,6 +59,7 @@ export type State = {
   tipped?: boolean; // a tip went through, so the Library no longer offers
   noTipCard?: boolean; // the Library's tip card put away with Not now
   crashReports?: boolean; // false once turned off in Settings: on until then (sentry.ts)
+  backer?: Backer;
 };
 
 export type Storage = { read(): Promise<string | null>; write(text: string): Promise<void> };
@@ -131,6 +136,15 @@ export function createStore(storage: Storage) {
     },
     skipTipCard() {
       set({ ...state, noTipCard: true });
+    },
+    setBacker(backer: Backer) {
+      if (state.backer?.key !== backer.key) set({ ...state, backer });
+    },
+    cardSent(card: Card, at: number) {
+      if (state.backer) set({ ...state, backer: { ...state.backer, card, sent: at } });
+    },
+    forgetBacker() {
+      set({ ...state, backer: undefined });
     },
     update,
     retry(id: string) {

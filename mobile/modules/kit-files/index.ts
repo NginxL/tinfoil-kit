@@ -39,6 +39,8 @@ const native = requireOptionalNativeModule<{
   settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
   tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
+  back?(id: string): Promise<Record<string, string>>; // missing from builds before the backer's tier
+  backed?(ids: string[], restore: boolean): Promise<Record<string, string>>;
   roadsBuild?(pbf: string, dir: string): Promise<void>; // missing from builds before directions
   roadsBuilding?(): number;
   stopRoads?(): void;
@@ -371,7 +373,8 @@ export function aiStream(
   return { done, stop: () => kit.aiStop?.(id) };
 }
 
-// Tips (Tips.swift, Tips.kt) that went through with the app closed, finished: Google Play refunds one that isn't
+// Purchases (Tips.swift, Tips.kt) that went through with the app closed, settled: Google Play refunds one that's neither
+// consumed nor acknowledged
 export function settleTips() {
   Promise.resolve(native?.settleTips?.()).catch(() => {}); // no store on this phone: nothing to finish
 }
@@ -388,6 +391,37 @@ export async function tipPrices(ids: string[]): Promise<{ id: string; price: str
 export function tip(id: string): Promise<"done" | "pending" | "cancelled"> {
   if (!native?.tip) return Promise.reject(new Error("Tips work in the phone app"));
   return native.tip(id);
+}
+
+// What proves a founding backer's purchase: the store's receipt, signed by Apple (a JWS) or Google (the purchase's JSON
+// and its signature), when it was bought, and the key that finds the backer's spot among the Supporters
+export type Proof = { product: string; date: number; key: string; receipt: string; store: "apple" | "google" };
+
+function proof(r: Record<string, string>): Proof | undefined {
+  if (!r.product || !r.key || !r.receipt) return undefined;
+  return {
+    product: r.product,
+    date: Number(r.date),
+    key: r.key,
+    receipt: r.receipt,
+    store: r.store === "google" ? "google" : "apple",
+  };
+}
+
+// The founding backer's purchase, through the store's own sheet, which the store keeps for the person's account: as
+// tip() says, and once it's done, what proves it. Its errors' codes are tip()'s.
+export async function back(id: string): Promise<{ state: "done" | "pending" | "cancelled"; proof?: Proof }> {
+  if (!native?.back) throw new Error("Tips work in the phone app");
+  const r = await native.back(id);
+  const state = r.state === "done" || r.state === "pending" ? r.state : "cancelled";
+  return { state, proof: proof(r) };
+}
+
+// The founding backer's purchase the person's store account owns, if any, of these products. To restore, the App
+// Store is asked first, which can ask the person to sign in.
+export async function backed(ids: string[], restore = false): Promise<Proof | undefined> {
+  if (!native?.backed) return undefined;
+  return proof(await native.backed(ids, restore));
 }
 
 // Directions and address search on the phone, by roads.c (Roads.swift, Roads.kt): roads.bin is built once from the

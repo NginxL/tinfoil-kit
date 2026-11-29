@@ -284,6 +284,15 @@ class KitFilesModule : Module() {
       tips.tip(id, appContext.currentActivity)
     }
 
+    AsyncFunction("back") Coroutine { id: String ->
+      tips.back(id, appContext.currentActivity)
+    }
+
+    // Google Play keeps what's owned up to date by itself, so there's nothing to restore first
+    AsyncFunction("backed") Coroutine { ids: List<String>, _: Boolean ->
+      tips.backed(ids)
+    }
+
     OnDestroy {
       ai.close()
       tips.close()
