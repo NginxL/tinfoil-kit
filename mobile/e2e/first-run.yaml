@@ -91,10 +91,11 @@ appId: com.tinfoilkit.app
     file: steps/go.yaml
     env:
       TO: "reading"
-# Every book downloads in the background, is checked and moves to On this phone
+# Every book downloads in the background, is checked and moves to On this phone, with time for lost requests, as in
+# steps/open.yaml
 - extendedWaitUntil:
     notVisible: "Downloading"
-    timeout: 120000
+    timeout: 240000
 - assertVisible: "On this phone"
 - assertNotVisible:
     id: "ready-card"

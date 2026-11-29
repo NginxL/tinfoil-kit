@@ -28,8 +28,10 @@ appId: com.tinfoilkit.app
     file: go.yaml
     env:
       TO: "reading"
+# A request a struggling emulator loses holds its book 30 s, till the app gives up on it, and the book asks again a
+# minute later: time for two of them
 - extendedWaitUntil:
     notVisible: "Downloading"
-    timeout: 120000
+    timeout: 240000
 - assertVisible:
     id: "ready-zimgit-medicine_en"
