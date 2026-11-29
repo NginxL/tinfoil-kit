@@ -78,6 +78,7 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   await act(() => store.updateMap({ waiting: "wifi" }));
   expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 272 MB")).toBeOnTheScreen();
   await act(() => store.updateMap({ status: "failed", waiting: undefined, error: "The map came through damaged." }));
+  expect(screen.getByText("Stopped")).toBeOnTheScreen();
   await user.press(screen.getByText("Stopped: The map came through damaged. Tap to try again."));
   expect(store.get().mapDownload).toEqual({ place: "us/rhode-island", status: "queued", received: 0, total: 0 });
 

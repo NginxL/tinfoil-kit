@@ -98,7 +98,7 @@ test("each book is a page; one downloading says how long is left once it can tel
   stop();
 });
 
-test("with no books, the try-it card offers a small kit to start with; Not now puts it away", async () => {
+test("with no books, the try-it card offers a small kit to start with; Not now puts it away for a card to Settings", async () => {
   await act(async () => store.startOver(false));
   const user = userEvent.setup();
   await render(<Library />);
@@ -114,6 +114,8 @@ test("with no books, the try-it card offers a small kit to start with; Not now p
   expect(store.get().items).toEqual({});
   expect(screen.queryByTestId("try-it")).toBeNull();
   expect(screen.getByText("Nothing yet")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Choose books" }));
+  expect(router.navigate).toHaveBeenCalledWith("/settings");
   await act(async () => store.startOver(false));
 });
 

@@ -8,6 +8,7 @@ import { book } from "@/kit/test-zim";
 import { Ask } from "./ask";
 
 const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockOpened: string[] = [];
 const mockSurvival = book([
   {
@@ -29,7 +30,7 @@ jest.mock("expo-network", () => ({
   useNetworkState: () => ({ isInternetReachable: true }),
 }));
 jest.mock("expo-router", () => ({
-  router: { push: (to: unknown) => mockPush(to) },
+  router: { push: (to: unknown) => mockPush(to), navigate: (to: unknown) => mockNavigate(to) },
   useFocusEffect: (effect: () => () => void) =>
     jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
 }));
@@ -51,6 +52,8 @@ test("a question finds the best passages in the books on this phone, and each op
   const user = userEvent.setup();
   await render(<Ask />);
   expect(screen.getByText("No books yet")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Choose books" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/settings");
 
   const id = starter[0].id;
   await act(async () => {
@@ -62,7 +65,8 @@ test("a question finds the best passages in the books on this phone, and each op
   expect(await screen.findByText("Best passages from your library")).toBeOnTheScreen();
   expect(mockOpened).toContain("/library/survival.zim");
   expect(screen.getByText("1. Water purification")).toBeOnTheScreen();
-  expect(screen.getByText(starter[0].title)).toBeOnTheScreen();
+  expect(screen.getByText(`${starter[0].title} · on this phone`)).toBeOnTheScreen();
+  expect(screen.queryByText("No books yet")).toBeNull();
   expect(screen.getByText(/rolling boil/)).toBeOnTheScreen();
   expect(screen.getByText(/^Done in \d+\.\ds\.$/)).toBeOnTheScreen();
 
@@ -87,6 +91,7 @@ test("on a phone with AI built in, it answers from the passages, citing them", a
   await user.type(screen.getByTestId("ask-question"), "How do I purify water?");
   await user.press(await screen.findByRole("button", { name: "Ask the AI" }));
   expect(await screen.findByText("Boil it for 1 minute [1].")).toBeOnTheScreen();
+  expect(screen.getByText("The phone's AI · from your books")).toBeOnTheScreen();
   expect(screen.getByText("Sources from your library")).toBeOnTheScreen();
   expect(screen.getByText("1. Water purification")).toBeOnTheScreen();
   const [instructions, prompt] = mockAnswer.mock.calls[0];

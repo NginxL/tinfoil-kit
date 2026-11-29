@@ -72,6 +72,90 @@ export function Card({
   );
 }
 
+// Getting ready while there's internet, as on the second of the first slides: a page under an orange strip that says
+// so, with what to do on it
+export function Prep({
+  title,
+  text,
+  children,
+  testID,
+  style,
+}: {
+  title: string;
+  text?: string;
+  children?: ReactNode; // buttons, or a note
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
+  return (
+    <View testID={testID} style={[styles.prep, page(c), { backgroundColor: c.cell }, style]}>
+      <View style={[styles.strip, { backgroundColor: c.accent, borderBottomColor: c.edge }]}>
+        <Icon name="wifi" color={c.onAccent} size={14} />
+        <Text style={[styles.stripText, { color: c.onAccent }]}>While you have internet</Text>
+      </View>
+      <View style={styles.prepBody}>
+        <Text style={[styles.prepTitle, { color: c.ink }]}>{title}</Text>
+        {text ? <Text style={[styles.prepText, { color: c.mute }]}>{text}</Text> : null}
+        {children ? <View style={styles.prepMore}>{children}</View> : null}
+      </View>
+    </View>
+  );
+}
+
+// What Ask found, as on the last of the first slides: a page with an orange shadow, and where it's from above it
+export function Found({
+  source,
+  icon = "book",
+  children,
+  onPress,
+  testID,
+}: {
+  source?: string;
+  icon?: keyof typeof icons;
+  children: ReactNode;
+  onPress?(): void;
+  testID?: string;
+}) {
+  const c = useColors();
+  const look = { borderColor: c.edge, backgroundColor: c.cell, boxShadow: `4px 4px 0px ${c.accent}` };
+  const inside = (
+    <>
+      {source ? (
+        <View style={styles.source}>
+          <Icon name={icon} color={c.mute} size={13} />
+          <Text style={[styles.sourceText, { color: c.mute }]}>{source}</Text>
+        </View>
+      ) : null}
+      {children}
+    </>
+  );
+  if (!onPress)
+    return (
+      <View testID={testID} style={[styles.found, look]}>
+        {inside}
+      </View>
+    );
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.found,
+        look,
+        pressed && {
+          backgroundColor: c.line,
+          transform: [{ translateX: 2 }, { translateY: 2 }],
+          boxShadow: `2px 2px 0px ${c.accent}`,
+        },
+      ]}
+    >
+      {inside}
+    </Pressable>
+  );
+}
+
 // An orange tag for what's happening now: Downloading, Stopped. In ink for what waits for the internet: Paused.
 export function Kicker({ text, night }: { text: string; night?: boolean }) {
   const c = useColors();
@@ -163,6 +247,32 @@ const styles = StyleSheet.create({
   footer: { fontSize: 13, marginHorizontal: space.xs, marginTop: space.m, lineHeight: 18 },
   inside: { borderRadius: radius.cell - 1.5, overflow: "hidden" },
   card: { padding: space.m + 2, marginBottom: space.m + 2, marginRight: 3 },
+  prep: { marginBottom: space.l, marginRight: 3 },
+  strip: {
+    borderTopLeftRadius: radius.cell - 1.5, // inside the page's outline, which doesn't clip, as that would cut its shadow
+    borderTopRightRadius: radius.cell - 1.5,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s,
+    paddingHorizontal: space.m + 2,
+    paddingVertical: space.s,
+    borderBottomWidth: 1.5,
+  },
+  stripText: { fontFamily: mono, fontSize: 12, letterSpacing: 0.5 },
+  prepBody: { padding: space.m + 2 },
+  prepTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  prepText: { fontSize: 15, lineHeight: 21, marginTop: space.s },
+  prepMore: { marginTop: space.l, gap: space.xs },
+  found: {
+    borderWidth: 1.5,
+    borderRadius: radius.cell,
+    paddingHorizontal: space.l,
+    paddingVertical: 14,
+    marginBottom: space.m + 2,
+    marginRight: 4,
+  },
+  source: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: space.s },
+  sourceText: { flexShrink: 1, fontFamily: mono, fontSize: 12, letterSpacing: 0.3 },
   kicker: {
     alignSelf: "flex-start",
     borderRadius: radius.pill,

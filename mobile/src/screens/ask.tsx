@@ -1,9 +1,9 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, Row } from "@/components/group";
+import { Found, Group, Label, NoInternet, Prep, Row } from "@/components/group";
 import { aiAnswer, aiDownload, aiState, type AIState } from "@/kit/ai";
 import { plain, prompt } from "@/kit/answer";
 import { openBook } from "@/kit/books";
@@ -15,7 +15,7 @@ import { space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
-type Found = {
+type Results = {
   question: string;
   passages: Passage[];
   started: number;
@@ -35,7 +35,7 @@ export function Ask() {
   const [aiError, setAIError] = useState<string>();
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState<"searching" | "answering">();
-  const [found, setFound] = useState<Found>();
+  const [found, setFound] = useState<Results>();
   const books = Object.entries(items).filter(([id, it]) => it.status === "ready" && it.file && byId.has(id));
 
   // What the phone's AI can do: again each time Ask shows, and every few seconds while its model downloads
@@ -74,7 +74,7 @@ export function Ask() {
       .finally(() => aiState().then(setAI));
   }
 
-  function answer(f: Found) {
+  function answer(f: Results) {
     setBusy("answering");
     setFound(f);
     const p = prompt(f.question, f.passages);
@@ -155,45 +155,46 @@ export function Ask() {
         </Group>
       ) : null}
       {books.length === 0 ? (
-        <Group>
-          <Row icon="book" title="No books yet" detail="Search reads the books on this phone. Get some in Settings." />
-        </Group>
+        <Prep
+          title="No books yet"
+          text="Search reads the books on this phone. Get some in Settings."
+          style={styles.prep}
+        >
+          <Button testID="choose-books" title="Choose books" onPress={() => router.navigate("/settings")} />
+        </Prep>
       ) : null}
       {found && (found.answer || found.failed) ? (
-        <Group
-          label="Answer"
-          footer={
-            "Answers come from the AI built into this phone reading your books. They can be wrong. Check the sources, " +
-            "and follow trained medical help whenever you can reach it."
-          }
-        >
-          <Text style={[styles.answer, { color: c.ink }]} testID="ask-answer">
-            {found.answer ?? "The phone's AI didn't answer this one. The passages below are from your books."}
+        <View style={styles.found}>
+          <Label text="Answer" />
+          <Found source={found.answer ? "The phone's AI · from your books" : undefined} icon="phone">
+            <Text style={[styles.answer, { color: c.ink }]} testID="ask-answer">
+              {found.answer ?? "The phone's AI didn't answer this one. The passages below are from your books."}
+            </Text>
+          </Found>
+          <Text style={[styles.footer, { color: c.mute }]}>
+            Answers come from the AI built into this phone reading your books. They can be wrong. Check the sources, and
+            follow trained medical help whenever you can reach it.
           </Text>
-        </Group>
+        </View>
       ) : null}
       {found && (done || busy === "answering") && found.passages.length > 0 ? (
-        <Group
-          label={found.answer ? "Sources from your library" : "Best passages from your library"}
-          footer={done ? `Done in ${found.seconds}s.` : undefined}
-        >
+        <View style={styles.found}>
+          <Label text={found.answer ? "Sources from your library" : "Best passages from your library"} />
           {found.passages.map((p, i) => (
-            <Pressable
+            <Found
               key={`${p.book}${p.page}`}
               testID={`passage-${i}`}
-              accessibilityRole="button"
+              source={`${p.bookTitle} · on this phone`}
               onPress={() => router.push({ pathname: "/book/[id]", params: { id: p.book, page: p.page, from: "ask" } })}
-              android_ripple={{ color: c.line }}
-              style={({ pressed }) => [styles.passage, pressed && Platform.OS === "ios" && { backgroundColor: c.line }]}
             >
               <Text style={[styles.title, { color: c.ink }]}>
                 {i + 1}. {p.title}
               </Text>
-              <Text style={[styles.book, { color: c.mute }]}>{p.bookTitle}</Text>
               <Text style={[styles.text, { color: c.ink }]}>{p.text}</Text>
-            </Pressable>
+            </Found>
           ))}
-        </Group>
+          {done ? <Text style={[styles.footer, { color: c.mute }]}>{`Done in ${found.seconds}s.`}</Text> : null}
+        </View>
       ) : null}
       {done && found.passages.length > 0 && ai === "ready" && !found.answer && !found.failed ? (
         <View style={styles.buttons}>
@@ -219,9 +220,10 @@ const styles = StyleSheet.create({
   question: { minHeight: 88, fontSize: 17, padding: space.l, paddingTop: space.m, textAlignVertical: "top" },
   buttons: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl, gap: space.s },
   hint: { fontSize: 13, lineHeight: 18, marginHorizontal: space.xs },
-  answer: { fontSize: 16, lineHeight: 23, padding: space.l },
-  passage: { paddingHorizontal: space.l, paddingVertical: space.m },
-  title: { fontSize: 16, fontWeight: "600" },
-  book: { fontSize: 13, marginTop: 2 },
-  text: { fontSize: 15, lineHeight: 21, marginTop: space.s },
+  prep: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.xl },
+  found: { marginHorizontal: space.l, marginBottom: space.xl },
+  footer: { fontSize: 13, lineHeight: 18, marginHorizontal: space.xs },
+  answer: { fontSize: 17, lineHeight: 24, fontWeight: "500" },
+  title: { fontSize: 17, fontWeight: "700" },
+  text: { fontSize: 15, lineHeight: 21, marginTop: space.xs },
 });

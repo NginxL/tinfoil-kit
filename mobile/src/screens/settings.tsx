@@ -10,7 +10,7 @@ import { catalog, groups } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
-import { page, space, useColors } from "@/theme";
+import { mono, page, space, useColors } from "@/theme";
 
 function freeSpace(): string {
   try {
@@ -40,29 +40,21 @@ async function pick() {
   if (file) Alert.alert(...describe(await addFile(file.uri, file.name, file.size)));
 }
 
-// Settings comes in two parts, each headed like a chapter of the manual: getting ready while there's internet, under an
-// orange rule, and what works when it's down, in ink. With no internet, that part comes first.
+// Settings comes in two parts, each headed like a chapter of the manual: getting ready while there's internet, in
+// orange, and what works when it's down, in ink, as on the first slides. With no internet, that part comes first.
 function Chapter({ online, title, lede, testID }: { online: boolean; title: string; lede: string; testID: string }) {
   const c = useColors();
-  if (online)
-    return (
-      <View testID={testID} style={[styles.chapter, styles.signal, { borderBottomColor: c.accent }]}>
-        <View style={styles.kick}>
-          <Icon name="wifi" color={c.accentText} size={14} />
-          <Text style={[styles.kickText, { color: c.accentText }]}>Needs the internet</Text>
-        </View>
-        <Text style={[styles.title, { color: c.ink }]}>{title}</Text>
-        <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
-      </View>
-    );
+  const on = online ? c.onAccent : c.onNight;
   return (
-    <View testID={testID} style={[styles.chapter, styles.ink, page(c), { backgroundColor: c.ink }]}>
+    <View testID={testID} style={[styles.chapter, page(c), { backgroundColor: online ? c.accent : c.night }]}>
       <View style={styles.kick}>
-        <Icon name="offline" color={c.background} size={14} />
-        <Text style={[styles.kickText, { color: c.background }]}>Works without the internet</Text>
+        <Icon name={online ? "wifi" : "offline"} color={on} size={14} />
+        <Text style={[styles.kickText, { color: on }]}>
+          {online ? "Needs the internet" : "Works without the internet"}
+        </Text>
       </View>
-      <Text style={[styles.title, { color: c.background }]}>{title}</Text>
-      <Text style={[styles.lede, { color: c.background }]}>{lede}</Text>
+      <Text style={[styles.title, { color: on }]}>{title}</Text>
+      <Text style={[styles.lede, { color: online ? c.onAccent : c.nightMute }]}>{lede}</Text>
     </View>
   );
 }
@@ -199,11 +191,9 @@ const styles = StyleSheet.create({
   add: { padding: 2 },
   end: { height: 24 },
   band: { paddingHorizontal: space.l },
-  chapter: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.l },
-  signal: { borderBottomWidth: 4, paddingHorizontal: space.xs, paddingBottom: space.m },
-  ink: { padding: space.l },
-  kick: { flexDirection: "row", alignItems: "center", gap: space.xs, marginBottom: space.xs },
-  kickText: { fontSize: 13, fontWeight: "700" },
-  title: { fontSize: 22, fontWeight: "800" },
-  lede: { fontSize: 14, lineHeight: 20, marginTop: space.xs },
+  chapter: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.l, padding: space.l },
+  kick: { flexDirection: "row", alignItems: "center", gap: space.s, marginBottom: space.s },
+  kickText: { fontFamily: mono, fontSize: 12, letterSpacing: 0.5 },
+  title: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  lede: { fontSize: 15, lineHeight: 21, fontWeight: "500", marginTop: space.xs },
 });

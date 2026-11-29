@@ -13,7 +13,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Group, NoInternet, Row, useOffline } from "@/components/group";
+import { Button } from "@/components/button";
+import { Card, Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, WORLD } from "@/kit/maps";
@@ -85,26 +86,28 @@ function Picker({
             {download ? (
               <Downloading d={download} />
             ) : (
-              <>
-                <Text style={[styles.intro, { color: c.mute }]}>
-                  Where do you live? Its map has every street, path and building, and the rest of the world in less
-                  detail. It works without the internet once it&apos;s on your phone.
-                </Text>
+              <Prep
+                title="Where do you live?"
+                text={
+                  "Its map has every street, path and building, and the rest of the world in less detail. " +
+                  "It works without the internet once it's on your phone."
+                }
+                style={styles.top}
+              >
                 {mine ? (
-                  <Group footer={day ? `Yours is from ${day}.` : undefined}>
-                    <Row
+                  <>
+                    <Button
                       testID="map-update"
-                      icon="download"
-                      accent
                       title={`Get the newest map of ${place(mine.place)?.name ?? mine.place}`}
                       onPress={() => {
                         store.getMap(mine.place);
                         onDone?.();
                       }}
                     />
-                  </Group>
+                    {day ? <Text style={[styles.day, { color: c.mute }]}>{`Yours is from ${day}.`}</Text> : null}
+                  </>
                 ) : null}
-              </>
+              </Prep>
             )}
           </>
         }
@@ -131,33 +134,31 @@ function Picker({
   );
 }
 
+// As a book's download looks in the Library, with a way to stop it
 function Downloading({ d }: { d: MapDownload }) {
-  const failed = d.status === "failed";
+  const c = useColors();
   const offline = useOffline();
+  const failed = d.status === "failed";
+  const paused = !failed && (offline || d.waiting === "internet");
   return (
-    <Group
-      label="Downloading"
-      footer="The map downloads only while the app is open, and keeps your screen on until it's done."
-    >
-      <Row
-        testID="map-download"
-        icon={failed ? "failed" : "download"}
-        accent
-        title={place(d.place)?.name ?? d.place}
-        detail={mapLine(d, timeLeft(MAP, d.received, d.total))}
-        below={
-          failed ? undefined : (
-            <Progress
-              value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
-              moving={!d.waiting && d.status !== "queued"}
-              paused={offline || d.waiting === "internet"}
-            />
-          )
-        }
-        onPress={failed ? () => store.getMap(d.place, d.from) : undefined}
-      />
-      <Row testID="map-stop" title="Stop" onPress={() => store.stopMap()} />
-    </Group>
+    <View style={styles.downloading}>
+      <Card testID="map-download" onPress={failed ? () => store.getMap(d.place, d.from) : undefined}>
+        <Kicker text={failed ? "Stopped" : paused ? "Paused" : "Downloading"} night={paused} />
+        <Text style={[styles.title, { color: c.ink }]}>{place(d.place)?.name ?? d.place}</Text>
+        <Text style={[styles.detail, { color: c.mute }]}>{mapLine(d, timeLeft(MAP, d.received, d.total))}</Text>
+        {failed ? null : (
+          <Progress
+            value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
+            moving={!d.waiting && d.status !== "queued"}
+            paused={paused}
+          />
+        )}
+      </Card>
+      <Button testID="map-stop" plain title="Stop" onPress={() => store.stopMap()} />
+      <Text style={[styles.footer, { color: c.mute }]}>
+        The map downloads only while the app is open, and keeps your screen on until it&apos;s done.
+      </Text>
+    </View>
   );
 }
 
@@ -297,7 +298,12 @@ function Shown({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  intro: { fontSize: 15, lineHeight: 21, marginHorizontal: space.xl, marginBottom: space.xl },
+  top: { marginLeft: space.l, marginRight: space.l + 3, marginBottom: space.xl },
+  downloading: { marginHorizontal: space.l, marginBottom: space.xl },
+  day: { fontSize: 13, textAlign: "center" },
+  title: { fontSize: 17, fontWeight: "700" },
+  detail: { fontSize: 14, marginTop: 3 },
+  footer: { fontSize: 13, lineHeight: 18, marginTop: space.xs, marginHorizontal: space.xs },
   headerButton: { fontSize: 17 },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },
   bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", alignSelf: "stretch" },
