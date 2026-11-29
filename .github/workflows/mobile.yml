@@ -221,22 +221,27 @@ jobs:
       - name: Test the app
         run: |
           python3 mobile/e2e/internet.py 19100 "$RUNNER_TEMP/zim" "$RUNNER_TEMP/protomaps" > "$RUNNER_TEMP/internet.log" 2>&1 &
-          # MapLibre's own log, for the whole run: the emulator's log, made bigger, keeps only its last minutes, so its
-          # lines are picked out on the emulator every 15 s, through any drop (set +e), and the duplicates dropped after.
-          # The first line, logged here, shows the capture works, so an empty log can't pass for a quiet MapLibre.
+          # MapLibre's own log, for the whole run, as the emulator's log, made bigger, keeps only its last minutes: every
+          # 15 s what's new since the last look, without Maestro's busy lines, through any drop (set +e), picked out here,
+          # as the emulator's grep crashes on it. React Native's note on each of MapLibre's views at each launch is left
+          # out. The first line, logged here, shows the capture works, so an empty log can't pass for a quiet MapLibre.
           (set +e
             adb logcat -G 16M
             adb shell log -t Mbgl capture-check
+            since="01-01 00:00:00.000"
             while :; do
-              adb shell 'logcat -d -v time | grep -iE "mbgl|maplibre|mlrn"'
+              now=$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
+              [ -n "$now" ] && adb logcat -d -v time -t "$since" Maestro:S && since=$now
               sleep 15
-            done) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
+            done | grep --line-buffered -iE "mbgl|maplibre|mlrn" | grep --line-buffered -v ViewManagerPropertyUpdater
+          ) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
       # The map's log on every run, for what a screen can't say: why a place's names, icons or dot don't draw
       - name: Show the map's log
         if: ${{ !cancelled() }}
         run: |
-          adb shell 'logcat -d -v time | grep -iE "mbgl|maplibre|mlrn"' >> "$RUNNER_TEMP/maplibre.log" 2> /dev/null || true
+          adb logcat -d -v time Maestro:S 2> /dev/null | grep -iE "mbgl|maplibre|mlrn" | grep -v ViewManagerPropertyUpdater \
+            >> "$RUNNER_TEMP/maplibre.log" || true
           awk '!seen[$0]++' "$RUNNER_TEMP/maplibre.log" > "$RUNNER_TEMP/maplibre-once.log" || true
           echo "== MapLibre's log: $(wc -l < "$RUNNER_TEMP/maplibre-once.log") lines. Its warnings and errors:"
           grep -E "^[0-9-]+ [0-9:.]+ [WEF]/" "$RUNNER_TEMP/maplibre-once.log" | head -n 80 || true
