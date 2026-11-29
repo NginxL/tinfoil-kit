@@ -243,8 +243,16 @@ jobs:
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
+      # On SwANGLE Maestro sometimes can't launch the app at all (store run 46252132644): then it tries once more
       - name: Take the screens
-        run: maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
+        run: |
+          maestro test --test-output-dir store-output/Android mobile/store/screens.yaml && exit 0
+          find store-output/Android -name intro-1.png | grep -q . && exit 1
+          maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
+      # Maestro's own log, which says why a step failed
+      - name: Print Maestro's log
+        if: failure()
+        run: find store-output -name maestro.log -exec tail -n 40 {} \;
       # MapLibre's own log, which says why a map draws wrong, and the app's crash, if it crashed
       - name: Print the map's log and any crash
         if: always()
