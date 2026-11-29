@@ -101,11 +101,15 @@ appId: com.tinfoilkit.app
     id: "tip-7"
     label: "Another amount: $250, which can be given again"
 - extendedWaitUntil:
-    visible: "Your tip keeps Tinfoil Kit free for everyone."
+    visible:
+      id: "tip-7"
+      enabled: true
     timeout: 10000
-- assertVisible:
-    id: "tip-7"
-    enabled: true
+# The thanks, at the top, above the amounts
+- scrollUntilVisible:
+    direction: UP
+    element:
+      text: "Your tip keeps Tinfoil Kit free for everyone."
 # Every year: the amounts yearly, what renewing means, a yearly tip, and another amount every year in its place
 - scrollUntilVisible:
     direction: UP
@@ -258,9 +262,11 @@ appId: com.tinfoilkit.app
 - tapOn:
     text: "Give \\$100\\.00 again"
     label: "A backer gives the same again, as a tip"
-- extendedWaitUntil:
-    visible: "Your tip keeps Tinfoil Kit free for everyone."
-    timeout: 10000
+- scrollUntilVisible:
+    direction: UP
+    element:
+      text: "Your tip keeps Tinfoil Kit free for everyone."
+    timeout: 20000
 # The Supporters page, with the testing menu's pretend backers: this phone's pretend purchase is No. 12 among them
 - runFlow:
     file: steps/back.yaml
