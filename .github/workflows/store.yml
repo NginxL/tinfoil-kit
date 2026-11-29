@@ -122,7 +122,8 @@ jobs:
       - name: Take the screens
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
-        run: maestro --device "$UDID" test --test-output-dir store-output mobile/store/screens.yaml
+          KIND: ${{ matrix.kind }}
+        run: maestro --device "$UDID" test --test-output-dir "store-output/$KIND" mobile/store/screens.yaml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -242,7 +243,7 @@ jobs:
       - name: Install Maestro
         run: *maestro
       - name: Take the screens
-        run: maestro test --test-output-dir store-output mobile/store/screens.yaml
+        run: maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
       # MapLibre's own log, which says why a map draws wrong, and the app's crash, if it crashed
       - name: Print the map's log and any crash
         if: always()
@@ -270,10 +271,12 @@ jobs:
     permissions:
       actions: read
     steps:
+      # Each device's artifact holds a folder of its name. Merged, as one artifact alone would come without a folder.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: store-*
           path: store-output
+          merge-multiple: true
           run-id: ${{ inputs.screens_of || github.run_id }}
           github-token: ${{ github.token }}
       - name: Print the screens for agents
@@ -283,13 +286,16 @@ jobs:
         run: |
           python3 -c 'import base64, os, pathlib, re
           part, parts = int(os.environ["PART"]), int(os.environ["PARTS"])
+          root = pathlib.Path("store-output")
+          devices = {}
+          for png in sorted(root.rglob("*.png"), key=os.path.getmtime):
+              devices.setdefault(png.relative_to(root).parts[0], []).append(png)
           shots = []
-          for folder in sorted(pathlib.Path("store-output").glob("store-*")):
-              pngs = sorted(folder.rglob("*.png"), key=os.path.getmtime)
+          for device, pngs in sorted(devices.items()):
               named = {p.name: p for p in pngs if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
               # and the screen when a step failed, which Maestro saves under a name of its own
               named.update({"failed.png": p for p in pngs if not re.fullmatch(r"[a-z0-9-]+\.png", p.name)})
-              shots += [(folder.name[len("store-") :] + "/" + n, p) for n, p in sorted(named.items())]
+              shots += [(device + "/" + n, p) for n, p in sorted(named.items())]
           total = sum(p.stat().st_size for _, p in shots) or 1
           start = 0
           for name, png in shots:
