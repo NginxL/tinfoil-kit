@@ -163,6 +163,34 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "Map of District of Columbia"
     timeout: 1500000
+# Then its road data, for directions, which the phone prepares once, so the map's screens come without the note over
+# them. If it's still waiting on an iPhone or iPad, the app starts again, which starts the download again. Not on
+# Android's emulator, whose map draws no names after the app starts again.
+- extendedWaitUntil:
+    notVisible:
+      id: "roads-note"
+    timeout: 300000
+    optional: true
+- runFlow:
+    when:
+      platform: iOS
+      visible:
+        id: "roads-note"
+    commands:
+      - stopApp
+      - launchApp
+      - runFlow:
+          file: ../e2e/steps/go.yaml
+          env:
+            TO: "map"
+      - extendedWaitUntil:
+          visible: "Map of District of Columbia"
+          timeout: 60000
+      - extendedWaitUntil:
+          notVisible:
+            id: "roads-note"
+          timeout: 600000
+          optional: true
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: map
@@ -479,8 +507,8 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: map-offline
 
-# The way to the nearest hospital by car, each turn listed, with no internet: from the road data that came with the map,
-# which the phone prepares once. Last, and each step optional, so a slow preparation costs no other screen.
+# The way to the nearest hospital by car, each turn listed, with no internet: from the road data that came after the
+# map. Last, and each step optional, so road data that never came costs no other screen.
 - extendedWaitUntil:
     notVisible:
       id: "roads-note"
