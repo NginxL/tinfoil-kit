@@ -504,6 +504,20 @@ with sync_playwright() as p:
             gate_up() and host.inner_text("#invite").endswith(" " + link) and host.is_visible("#sharePill"),
             host.inner_text("#shareSay"),
         )
+        names = host.eval_on_selector_all("#deviceList li > span", "els => els.map(e => e.firstChild.textContent)")
+        check(
+            "shared: this computer's page lists the phones and laptops that came in, each with Remove",
+            names == ["Chrome on Linux "] * 2 and host.locator("#deviceList button").count() == 2,
+            str(names),
+        )
+        host.screenshot(path=os.path.join(SHOTS, "shot_share_devices.png"), full_page=True)
+        host.click("#deviceList li:first-child button")
+        host.wait_for_function("document.getElementById('shareSay').textContent.startsWith('Removed')", timeout=15000)
+        check(
+            "shared: Remove signs one out and makes a new code, and the other stays in",
+            host.locator("#deviceList li").count() == 1 and not host.inner_text("#invite").endswith(" " + link),
+            host.inner_text("#shareSay"),
+        )
         host.close()
     b.close()
 

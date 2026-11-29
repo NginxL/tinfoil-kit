@@ -697,8 +697,45 @@
         margin-bottom: 16px;
       }
       #shareOff .note,
-      #shareControls .note {
+      #shareControls .note,
+      #shareDevices .note {
         margin: 10px 0 0;
+      }
+      #shareLocked {
+        border-color: var(--signal);
+      }
+      #shareDevices .label {
+        margin: 26px 0 6px;
+      }
+      #share #deviceList {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--ink);
+      }
+      #deviceList li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--mute);
+      }
+      #deviceList li:first-child {
+        border-top: 0;
+      }
+      #deviceList span {
+        flex: 1;
+        min-width: 0;
+      }
+      #deviceList small {
+        display: block;
+        font: 12px var(--mono);
+        color: var(--ink2);
+      }
+      #deviceList button {
+        min-height: 36px;
+        padding: 0 14px;
+        font-size: 15px;
       }
       #shareSay:empty {
         display: none;
@@ -1543,6 +1580,13 @@
 
       <section id="share">
         <h2>Share with family and friends <span id="shareState" class="share-state">Off</span></h2>
+        <div id="shareLocked" class="card" hidden>
+          <p>
+            The kit stopped taking access codes after 100 wrong ones in a row. Phones and laptops that are in still
+            work.
+          </p>
+          <button id="letInBtn" type="button">Let new devices in</button>
+        </div>
         <div id="shareOn" class="card" hidden>
           <p>
             The kit is shared on this network. To let someone in, text them this message. Its link opens the kit on
@@ -1591,6 +1635,13 @@
             <input id="shareEdits" type="checkbox" />
             <span>Let family edit notes and pins. Otherwise they can only read them.</span>
           </label>
+        </div>
+        <div id="shareDevices" hidden>
+          <p class="label">Phones and laptops that are in</p>
+          <ul id="deviceList"></ul>
+          <p class="note">
+            Remove signs one out and makes a new code, so it can't come back in with the old one. The others stay in.
+          </p>
         </div>
         <p id="shareNotHere" class="note" hidden>
           Only the computer the kit runs on can turn sharing off or change the code.
@@ -3097,6 +3148,29 @@
           );
         }
 
+        // When a phone or laptop came in and when it was last seen, for Share's list, as ./kit share says it
+        // (seenWords in setup.go): added Nov 26, last seen today.
+        function seenWords(added, seen, now) {
+          var mon = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),
+            yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+          function same(a, b) {
+            return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+          }
+          function day(iso) {
+            var t = new Date(iso);
+            if (isNaN(t)) return "?";
+            if (same(t, now)) return "today";
+            if (same(t, yesterday)) return "yesterday";
+            return (
+              mon[t.getMonth()] +
+              " " +
+              t.getDate() +
+              (t.getFullYear() === now.getFullYear() ? "" : ", " + t.getFullYear())
+            );
+          }
+          return "added " + day(added) + ", last seen " + day(seen);
+        }
+
         // Make a copy: what a preset takes on a drive, worked out as ./kit copy does (copyFill and copyChoose in
         // copy.go), so the page shows each one's size as the person picks. ./kit copy decides, when it's made.
         function copySize(n) {
@@ -3145,6 +3219,7 @@
 
         return {
           invite: invite,
+          seenWords: seenWords,
           keywords: keywords,
           terms: terms,
           decode: decode,
@@ -3659,6 +3734,27 @@
             $("shareNotHere").hidden = !GATE;
             $("shareSay").textContent = (s && s.note) || "";
             $("shareEdits").checked = Boolean(s && s.edits);
+            // who's in, and Remove for each, on this computer only
+            $("shareLocked").hidden = !(s && s.locked) || Boolean(GATE);
+            $("shareDevices").hidden = $("shareControls").hidden || !(s && s.devices);
+            $("deviceList").innerHTML =
+              s && s.devices && s.devices.length
+                ? s.devices
+                    .map(function (d) {
+                      return (
+                        "<li><span>" +
+                        esc(d.name) +
+                        " <small>" +
+                        esc(Kit.seenWords(d.added, d.seen, new Date())) +
+                        '</small></span><button type="button" class="secondary" data-remove="' +
+                        esc(d.id) +
+                        '" aria-label="Remove ' +
+                        esc(d.name) +
+                        '">Remove</button></li>'
+                      );
+                    })
+                    .join("")
+                : '<li class="note">None yet. Each one shows here once it has typed the code or opened the link.</li>';
             if (!on) return;
             $("shareAddr").textContent = s.address;
             $("shareCode").textContent = s.code;
@@ -3707,6 +3803,7 @@
             ["shareOnBtn", { on: true }, "inviteCopy"],
             ["shareOffBtn", { on: false }, "shareOnBtn"],
             ["newCodeBtn", { newCode: true }, "newCodeBtn"],
+            ["letInBtn", { letIn: true }, "inviteCopy"],
           ].forEach(function (a) {
             $(a[0]).addEventListener("click", function () {
               setShare(a[1], a[2]);
@@ -3714,6 +3811,10 @@
           });
           $("shareEdits").addEventListener("change", function () {
             setShare({ edits: $("shareEdits").checked }, "shareEdits");
+          });
+          $("deviceList").addEventListener("click", function (e) {
+            var b = e.target.closest("button[data-remove]");
+            if (b) setShare({ remove: b.dataset.remove }, "inviteCopy"); // the new code's message, for anyone new
           });
           // The status panel and More: one open at a time, and a click elsewhere or Escape closes it
           var pops = [

@@ -27,6 +27,20 @@ const check = (name, ok, detail) => {
       "You can use my Tinfoil Kit: an AI, a library and maps that work without the internet. Join my Wi-Fi, then open http://192.168.1.20:8000/?code=48217736",
     Kit.invite("http://192.168.1.20:8000", "4821 7736"),
   );
+  // Share's list of phones and laptops says when each came in and was last seen, as ./kit share does (seenWords)
+  const now = new Date(2026, 10, 28, 15),
+    at = (y, mo, d, h) => new Date(y, mo, d, h).toISOString(),
+    seen = [
+      Kit.seenWords(at(2026, 10, 28, 9), at(2026, 10, 28, 14), now),
+      Kit.seenWords(at(2026, 10, 20, 9), at(2026, 10, 27, 23), now),
+      Kit.seenWords(at(2025, 11, 30, 9), at(2026, 1, 3, 9), now),
+    ];
+  check(
+    "Share's list: added and last seen, today, yesterday or the day",
+    seen.join("; ") ===
+      "added today, last seen today; added Nov 20, last seen yesterday; added Dec 30, 2025, last seen Feb 3",
+    seen.join("; "),
+  );
   // Make a copy: the sizes the page shows for each preset match what ./kit copy takes (copyFill in copy.go)
   const parts = [
     { id: "programs", bytes: 3e9 },

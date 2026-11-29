@@ -2025,8 +2025,9 @@ func init() {
 			flagArg("--restore", "switch back on the ones skipped for a smaller computer"),
 			flagArg("--json", "print it all as JSON")}},
 		{name: "share", help: "let phones and laptops on your home network use the kit, with an access code", run: cmdShare, args: []cliArg{
-			posArg("action", "?", "", "on", "off", "new-code", "edits"),
-			posArg("edits", "?", "after edits: on lets family change the notes and pins, off lets them only read them", "on", "off"),
+			posArg("action", "?", "", "on", "off", "new-code", "edits", "remove", "let-in"),
+			posArg("what", "?", "after edits: on lets family change the notes and pins, off lets them only read them; "+
+				"after remove: the ID of the phone or laptop to sign out, which ./kit share lists"),
 			valueArg("--code", "", "the access code to use (6 to 64 letters or digits) instead of a random one"),
 			flagArg("--qr", "draw the QR code even when not printing to a terminal")}},
 		{name: "autostart", help: "start the kit whenever this computer starts, for a home server", run: cmdAutostart, args: []cliArg{onOff}},

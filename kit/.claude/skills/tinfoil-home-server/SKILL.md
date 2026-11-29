@@ -18,14 +18,16 @@ On the computer that stays on (a Linux box, a Mac mini, or a laptop on its charg
 In the kit's app folder (`.\kit.cmd` for `./kit` in PowerShell on Windows):
 
     ./kit share on          # share it: prints the address, the access code and a QR code
-    ./kit share             # show them again
+    ./kit share             # show them again, and list the phones and laptops that are in, each with an ID
+    ./kit share remove ID   # sign one of them out; the kit gets a new code, and the others stay in
+    ./kit share let-in      # after 100 wrong codes in a row the kit stops taking codes: this lets new devices in again
     ./kit share new-code    # a new code, which signs every device out (--code CODE picks it: 6 to 64 letters or digits)
     ./kit share off         # only this computer can open it again
     ./kit share edits on    # let phones and laptops change the notes and pins too (off: they only read them)
     ./kit autostart on      # start it now, and whenever the computer starts
     ./kit autostart off     # stop it starting by itself
 
-On the computer the kit runs on, Share with family (under More on the kit page) does the same with buttons: Turn on sharing, New code, Turn off sharing, and a Let family edit notes and pins box. Either way the running kit starts or stops sharing at once, and it stays that way at the next start. Phones and laptops that come in with the code can't change it.
+On the computer the kit runs on, Share with family (under More on the kit page) does the same with buttons: Turn on sharing, New code, Turn off sharing, a Let family edit notes and pins box, the phones and laptops that are in with Remove beside each, and Let new devices in when the kit has stopped taking codes. Either way the running kit starts or stops sharing at once, and it stays that way at the next start. Phones and laptops that come in with the code can't change it.
 
 `bash "Open Tinfoil Kit.command" --share` (`& ".\Open Tinfoil Kit for Windows.bat" --share` on Windows) shares it just this once.
 
@@ -41,6 +43,6 @@ On the computer the kit runs on, Share with family (under More on the kit page) 
 
 - Every device sees the same notes (Notes) and map pins, and anyone with the code can read them. Only the computer the kit runs on can change them, until the person lets family edit (`./kit share edits on`).
 - It's plain HTTP inside the home network: share it on the person's own Wi-Fi or hotspot, never a public one.
-- Only devices with home network addresses get in, and each gets 10 wrong codes per 10 minutes. Anyone with the code, or a link from Share with family, gets in from the home network: `./kit share new-code` turns old links off and signs every device out.
+- Only devices with home network addresses get in, and each gets 10 wrong codes per 10 minutes. After 100 wrong codes in a row from anywhere, no code works until `./kit share let-in`, while devices that are in stay in. Anyone with the code, or a link from Share with family, gets in from the home network and gets a key of its own: `./kit share remove ID` signs one out, and `./kit share new-code` turns old links off and signs every device out.
 - The gate listens on port 8000 (`share_port` in data/kit.json). Every server behind it listens only on 127.0.0.1.
-- Programs can use the AI's OpenAI-compatible API with the code as the key: `Authorization: Bearer CODE` at http://ADDRESS:8000/ai/v1.
+- Programs can use the AI's OpenAI-compatible API with the code as the key: `Authorization: Bearer CODE` at http://ADDRESS:8000/ai/v1. They aren't listed, and a new code stops them.

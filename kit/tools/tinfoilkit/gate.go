@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,10 +40,30 @@ import (
 
 // ----------------------------------------------------------------------------- the access code and the address
 
+// access is data/.kit/share.json: the access code, and each phone and laptop that typed it.
 type access struct {
-	Code string `json:"code"`
-	Key  string `json:"key"`
+	Code    string   `json:"code"`
+	Key     string   `json:"key"`               // signed the one cookie every device had before each got a key of its own
+	Wrong   int      `json:"wrong,omitempty"`   // wrong codes in a row, from any device: at lockAfter, no code works
+	Old     []string `json:"old,omitempty"`     // the SHA-256 of the last few codes: a device that sends one isn't guessing
+	Devices []device `json:"devices,omitempty"` // the phones and laptops that are in
 }
+
+// device is a phone or laptop that typed the code and got a key of its own: its browser's cookie, or the app's.
+type device struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`  // Safari on iPhone
+	Key   string `json:"key"`   // the SHA-256 of its key, which only the device has
+	Added string `json:"added"` // RFC 3339, UTC
+	Seen  string `json:"seen"`  // to the hour
+}
+
+const (
+	keyPrefix  = "tk_"
+	lockAfter  = 100 // wrong codes in a row before no code works, as HomeKit allows for a setup code
+	maxDevices = 200 // past these, the one seen longest ago goes
+	oldCodes   = 5
+)
 
 // shareData is the folder with the kit's records (.kit): the top of a kit from before the three folders, which keeps
 // .kit there, else its data folder.
@@ -60,17 +81,20 @@ func saveAccess(kit string, a access) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
+	data, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return err
+	}
 	tmp := strings.TrimSuffix(p, ".json") + ".tmp"
-	data := fmt.Sprintf("{\"code\": %s, \"key\": %s}\n", jsonString(a.Code), jsonString(a.Key))
-	if err := os.WriteFile(tmp, []byte(data), 0o600); err != nil {
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
 	_ = os.Chmod(tmp, 0o600) // exFAT keeps no permissions
 	return os.Rename(tmp, p)
 }
 
-// loadAccess gives the access code, and the key that signs the cookie a device gets once it has typed the code.
-// They live in data/.kit/, never kit.json: people share kit.json files.
+// loadAccess gives the access code and the devices that are in. They live in data/.kit/, never kit.json: people
+// share kit.json files.
 func loadAccess(kit string, create bool) (access, error) {
 	var a access
 	if data, err := os.ReadFile(accessFile(kit)); err == nil && json.Unmarshal(data, &a) == nil && a.Code != "" && a.Key != "" {
@@ -81,6 +105,162 @@ func loadAccess(kit string, create bool) (access, error) {
 	}
 	a = access{Code: newCode(), Key: randomHex(32)}
 	return a, saveAccess(kit, a)
+}
+
+var accessMu sync.Mutex
+
+// changeAccess changes share.json as it is now, one change at a time: the running kit and ./kit share both change
+// it. A lock file beside it holds other programs off; one that a program left behind stops counting after a few
+// seconds. change says whether it changed anything.
+func changeAccess(kit string, change func(a *access) bool) (access, error) {
+	accessMu.Lock()
+	defer accessMu.Unlock()
+	lock := strings.TrimSuffix(accessFile(kit), ".json") + ".lock"
+	_ = os.MkdirAll(filepath.Dir(lock), 0o755)
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+			f.Close()
+			defer os.Remove(lock)
+			break
+		}
+		if st, err := os.Stat(lock); err == nil && time.Since(st.ModTime()) > 5*time.Second {
+			os.Remove(lock)
+		}
+	}
+	a, err := loadAccess(kit, true)
+	if err != nil || !change(&a) {
+		return a, err
+	}
+	return a, saveAccess(kit, a)
+}
+
+// setCode makes code the access code. The old one joins the codes that are out of date, and wrong codes count from
+// nothing again.
+func (a *access) setCode(code string) {
+	if code == a.Code {
+		return
+	}
+	old := []string{sha256Hex(a.Code)}
+	for _, h := range a.Old {
+		if h != sha256Hex(code) && h != old[0] && len(old) < oldCodes {
+			old = append(old, h)
+		}
+	}
+	a.Code, a.Old, a.Wrong = code, old, 0
+}
+
+// remove signs one phone or laptop out and gives the kit a new code, so the device can't come back in with the old
+// one. The others keep their keys. It gives the device's name, or "" if no device has that ID.
+func (a *access) remove(id string) string {
+	for i, d := range a.Devices {
+		if d.ID == id {
+			a.Devices = append(a.Devices[:i:i], a.Devices[i+1:]...)
+			a.setCode(newCode())
+			return d.Name
+		}
+	}
+	return ""
+}
+
+// add keeps a device that typed the code, under the SHA-256 of its new key. Past maxDevices, the one seen longest
+// ago goes.
+func (a *access) add(name, key string) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	id := randomHex(3)
+	for a.device(id) >= 0 {
+		id = randomHex(3)
+	}
+	a.Devices = append(a.Devices, device{ID: id, Name: name, Key: sha256Hex(key), Added: now, Seen: now})
+	for len(a.Devices) > maxDevices {
+		oldest := 0
+		for i, d := range a.Devices {
+			if d.Seen < a.Devices[oldest].Seen {
+				oldest = i
+			}
+		}
+		a.Devices = append(a.Devices[:oldest:oldest], a.Devices[oldest+1:]...)
+	}
+}
+
+// device is the index of the device with this ID, or -1.
+func (a *access) device(id string) int {
+	for i, d := range a.Devices {
+		if d.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func sha256Hex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// newKey is a device's own key: 256 random bits, in the letters a cookie can hold.
+func newKey() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return keyPrefix + base64.RawURLEncoding.EncodeToString(b)
+}
+
+// deviceName is what Share with family calls a browser that came in: Safari on iPhone.
+func deviceName(ua string) string {
+	has := func(s ...string) bool {
+		for _, x := range s {
+			if strings.Contains(ua, x) {
+				return true
+			}
+		}
+		return false
+	}
+	browser, system := "A browser", ""
+	switch {
+	case has("Edg/", "EdgA/", "EdgiOS/"):
+		browser = "Edge"
+	case has("SamsungBrowser/"):
+		browser = "Samsung Internet"
+	case has("Firefox/", "FxiOS/"):
+		browser = "Firefox"
+	case has("OPR/", "OPiOS/"):
+		browser = "Opera"
+	case has("Chrome/", "CriOS/"):
+		browser = "Chrome"
+	case has("Safari/"):
+		browser = "Safari"
+	}
+	switch {
+	case has("iPhone"):
+		system = "iPhone"
+	case has("iPad"):
+		system = "iPad"
+	case has("Android"):
+		system = "Android"
+	case has("Windows"):
+		system = "Windows"
+	case has("CrOS"):
+		system = "Chromebook"
+	case has("Macintosh"): // an iPad's Safari says so too
+		system = "Mac"
+	case has("Linux"):
+		system = "Linux"
+	}
+	if system == "" {
+		return browser
+	}
+	return browser + " on " + system
+}
+
+// appName is the name Tinfoil Kit for iPhone and Android gives itself when it joins: printable, and short.
+func appName(s string) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }), " ")
+	if r := []rune(s); len(r) > 40 {
+		s = string(r[:40])
+	}
+	if s == "" {
+		return "Tinfoil Kit on a phone"
+	}
+	return s
 }
 
 func newCode() string {
@@ -390,8 +570,34 @@ type verdict int
 const (
 	refused verdict = iota
 	allowed
-	tooMany
+	tooMany  // from this address, for a while
+	locked   // from anywhere, until the computer lets new devices in
+	outdated // a code that worked once: not a guess, so it doesn't count
 )
+
+const (
+	wrongWords    = "That code didn't work. Check it and try again."
+	outdatedWords = "That code is out of date. Ask for the new one."
+	linkWords     = "That link's access code is out of date. Ask for the new one."
+	tooManyWords  = "Too many tries. Wait a few minutes, then try again."
+	lockedWords   = "The kit stopped taking access codes after too many wrong ones. On the computer it runs on, Share " +
+		"with family can let new devices in."
+)
+
+// turnedAway is the status and the words for a code that didn't let a device in, typed or in a link.
+func turnedAway(v verdict, link bool) (int, string) {
+	switch {
+	case v == locked:
+		return 429, lockedWords
+	case v == tooMany:
+		return 429, tooManyWords
+	case link:
+		return 401, linkWords
+	case v == outdated:
+		return 401, outdatedWords
+	}
+	return 401, wrongWords
+}
 
 type gate struct {
 	kit     string
@@ -402,11 +608,16 @@ type gate struct {
 	release func() // Windows' keep-awake request
 
 	mu       sync.Mutex
-	failures map[string][]time.Time
+	failures map[string][]time.Time // each address's wrong codes, for tries
 	accSeen  bool
 	accMtime time.Time
+	accSize  int64
 	code     string
-	cookie   string
+	cookie   string               // the one cookie of devices from before each had a key of its own
+	keys     map[string]string    // the SHA-256 of each device's key: its ID
+	seen     map[string]time.Time // when each device was last seen, to the hour
+	old      map[string]bool      // the SHA-256 of codes that are out of date
+	wrong    int                  // wrong codes in a row, with any share.json couldn't keep
 }
 
 func newGate(kit string, port int, ports map[string]int) (*gate, error) {
@@ -485,7 +696,7 @@ func (g *gate) close() {
 	g.release()
 }
 
-// forget makes the gate read the access code again, as it does when the file's time changes: a new code from this
+// forget makes the gate read share.json again, as it does when the file's time or size changes: a change from this
 // program can come within the file system's clock tick.
 func (g *gate) forget() {
 	g.mu.Lock()
@@ -493,26 +704,118 @@ func (g *gate) forget() {
 	g.mu.Unlock()
 }
 
-// access gives the access code and the cookie that proves it, read again whenever ./kit share changes the code.
-func (g *gate) access() (string, string) {
+// load reads share.json again when it changed: ./kit share, or the kit page, changed the code or the devices. Call
+// it with g.mu held.
+func (g *gate) load() {
 	var mtime time.Time
+	var size int64
 	if st, err := os.Stat(accessFile(g.kit)); err == nil {
-		mtime = st.ModTime()
+		mtime, size = st.ModTime(), st.Size()
 	}
+	if g.accSeen && mtime.Equal(g.accMtime) && size == g.accSize {
+		return
+	}
+	a, _ := loadAccess(g.kit, true)
+	key, err := hex.DecodeString(a.Key)
+	if err != nil {
+		key = []byte(a.Key)
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(a.Code))
+	g.code, g.cookie, g.wrong = a.Code, hex.EncodeToString(m.Sum(nil)), a.Wrong
+	g.keys, g.seen, g.old = map[string]string{}, map[string]time.Time{}, map[string]bool{}
+	for _, d := range a.Devices {
+		g.keys[d.Key] = d.ID
+		g.seen[d.ID], _ = time.Parse(time.RFC3339, d.Seen)
+	}
+	for _, h := range a.Old {
+		g.old[h] = true
+	}
+	g.accMtime, g.accSize, g.accSeen = mtime, size, true
+}
+
+// access gives the access code, and the cookie of devices from before each had a key of its own.
+func (g *gate) access() (string, string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.accSeen || !mtime.Equal(g.accMtime) {
-		a, _ := loadAccess(g.kit, true)
-		key, err := hex.DecodeString(a.Key)
-		if err != nil {
-			key = []byte(a.Key)
-		}
-		m := hmac.New(sha256.New, key)
-		m.Write([]byte(a.Code))
-		g.code, g.cookie, g.accMtime, g.accSeen = a.Code, hex.EncodeToString(m.Sum(nil)), mtime, true
-	}
+	g.load()
 	return g.code, g.cookie
 }
+
+// device is the ID of the device whose key this is, or "". It keeps when the device was last seen, to the hour, so
+// share.json isn't written at every request.
+func (g *gate) device(key string) string {
+	g.mu.Lock()
+	g.load()
+	id := g.keys[sha256Hex(key)]
+	stale := id != "" && time.Since(g.seen[id]) > time.Hour
+	if stale {
+		g.seen[id] = time.Now()
+	}
+	g.mu.Unlock()
+	if stale {
+		now := time.Now().UTC().Format(time.RFC3339)
+		_, _ = changeAccess(g.kit, func(a *access) bool {
+			i := a.device(id)
+			if i >= 0 {
+				a.Devices[i].Seen = now
+			}
+			return i >= 0
+		})
+	}
+	return id
+}
+
+// isLocked says whether lockAfter wrong codes in a row came in: then no code works until the computer lets new
+// devices in, and devices with a key still do.
+func (g *gate) isLocked() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.load()
+	return g.wrong >= lockAfter
+}
+
+// countWrong counts a wrong code in share.json, so that stopping the kit doesn't forget it, or a right one, which
+// starts the count again.
+func (g *gate) countWrong(wrong bool) {
+	_, err := changeAccess(g.kit, func(a *access) bool {
+		was := a.Wrong
+		if a.Wrong = 0; wrong {
+			a.Wrong = was + 1
+		}
+		return a.Wrong != was
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err == nil {
+		g.accSeen = false
+	} else if wrong {
+		g.wrong++
+	}
+}
+
+// join gives a device that typed the right code a key of its own, and keeps it in share.json as name. errOutdated
+// means the code changed since the device typed it.
+func (g *gate) join(code, name string) (string, error) {
+	key, same := newKey(), false
+	_, err := changeAccess(g.kit, func(a *access) bool {
+		if same = a.Code == code; same {
+			a.add(name, key)
+			a.Wrong = 0
+		}
+		return same
+	})
+	if err == nil && !same {
+		err = errOutdated
+	}
+	if err != nil {
+		return "", err
+	}
+	g.forget()
+	return key, nil
+}
+
+var errOutdated = errors.New("the access code changed")
 
 func (g *gate) tooMany(ip string) bool {
 	now := time.Now()
@@ -540,30 +843,97 @@ func (g *gate) failed(ip string) {
 	g.failures[ip] = append(g.failures[ip], now)
 }
 
-func (g *gate) codeOK(ip, given, code string) verdict {
-	if g.tooMany(ip) {
+// codeOK checks a code a device typed, or sends with each request: tries from one address in triesWindow, and
+// none from anywhere once lockAfter wrong ones came in a row.
+func (g *gate) codeOK(ip, given string) verdict {
+	given = cleanCode(given)
+	g.mu.Lock()
+	g.load()
+	code, wrong, old := g.code, g.wrong, g.old[sha256Hex(given)]
+	g.mu.Unlock()
+	switch {
+	case wrong >= lockAfter:
+		return locked
+	case g.tooMany(ip):
 		return tooMany
-	}
-	if subtle.ConstantTimeCompare([]byte(cleanCode(given)), []byte(code)) == 1 {
+	case subtle.ConstantTimeCompare([]byte(given), []byte(code)) == 1:
+		if wrong > 0 {
+			g.countWrong(false)
+		}
 		return allowed
+	case old:
+		return outdated
 	}
 	g.failed(ip)
+	g.countWrong(true)
 	return refused
 }
 
-func (g *gate) signedIn(r *http.Request, ip, code, cookie string) verdict {
+// inByCookie is the device's cookie if it lets it in: its own key, or the one cookie from before each device had
+// one, while the code it was made for lasts. Else "".
+func (g *gate) inByCookie(r *http.Request) string {
+	_, legacy := g.access()
 	for _, line := range r.Header.Values("Cookie") {
 		for _, part := range strings.Split(line, ";") {
 			k, v, _ := strings.Cut(strings.TrimSpace(part), "=")
-			if k == cookieName && subtle.ConstantTimeCompare([]byte(v), []byte(cookie)) == 1 {
-				return allowed
+			if k != cookieName {
+				continue
+			}
+			if strings.HasPrefix(v, keyPrefix) && g.device(v) != "" ||
+				!strings.HasPrefix(v, keyPrefix) && subtle.ConstantTimeCompare([]byte(v), []byte(legacy)) == 1 {
+				return v
 			}
 		}
 	}
-	if auth := r.Header.Get("Authorization"); len(auth) >= 7 && strings.EqualFold(auth[:7], "bearer ") {
-		return g.codeOK(ip, auth[7:], code) // for programs: the access code as the API key
+	return ""
+}
+
+// signedIn says whether a device is in: by its cookie, which it gives back, or by what it sends as
+// Authorization: Bearer, the app's key or, for programs, the access code itself.
+func (g *gate) signedIn(r *http.Request, ip string) (verdict, string) {
+	if c := g.inByCookie(r); c != "" {
+		return allowed, c
 	}
-	return refused
+	auth := r.Header.Get("Authorization")
+	if len(auth) < 7 || !strings.EqualFold(auth[:7], "bearer ") {
+		return refused, ""
+	}
+	token := strings.TrimSpace(auth[7:])
+	if !strings.HasPrefix(token, keyPrefix) {
+		return g.codeOK(ip, token), ""
+	}
+	if g.device(token) != "" {
+		return allowed, ""
+	}
+	return refused, "" // a key that was removed, or from before a new code: not a guess
+}
+
+// fromElsewhere says whether another website had this browser send a code, from a hidden form or an image, which
+// could lock the kit with wrong ones. A link opened from anywhere, a message or another site, still works. Browsers
+// from before 2023 don't say.
+func fromElsewhere(r *http.Request, link bool) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "cross-site", "same-site":
+		return !link || r.Header.Get("Sec-Fetch-Mode") != "navigate" || r.Header.Get("Sec-Fetch-Dest") != "document"
+	}
+	return false
+}
+
+// browserIn is the cookie for a browser that typed the right code: a key of its own, or, if share.json can't keep
+// one, the cookie from before.
+func (g *gate) browserIn(r *http.Request, code string) (string, error) {
+	key, err := g.join(code, deviceName(r.UserAgent()))
+	if errors.Is(err, errOutdated) {
+		return "", err
+	}
+	if err != nil {
+		_, key = g.access()
+	}
+	return key, nil
+}
+
+func cookieLine(v string) string {
+	return cookieName + "=" + v + "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
 }
 
 func (g *gate) send(w http.ResponseWriter, r *http.Request, status int, ctype, body string, close bool, extra ...string) {
@@ -586,7 +956,7 @@ func (g *gate) send(w http.ResponseWriter, r *http.Request, status int, ctype, b
 func (g *gate) redirect(w http.ResponseWriter, r *http.Request, where, cookie string) {
 	extra := []string{"Location", where}
 	if cookie != "" {
-		extra = append(extra, "Set-Cookie", cookieName+"="+cookie+"; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+		extra = append(extra, "Set-Cookie", cookieLine(cookie))
 	}
 	g.send(w, r, http.StatusSeeOther, textPlain, "", false, extra...)
 }
@@ -639,25 +1009,34 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		target = r.URL.RequestURI()
 	}
 	upath, query, _ := strings.Cut(strings.SplitN(target, "#", 2)[0], "?")
-	code, cookie := g.access()
 
-	if upath == "/_kit/login" && r.Method == "POST" {
+	if (upath == "/_kit/login" || upath == "/_kit/join") && r.Method == "POST" {
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxForm))
 		if err != nil {
 			g.send(w, r, 413, textPlain, "Too big.\n", true)
 			return
 		}
-		form, _ := url.ParseQuery(string(body))
-		next := ownPath(form.Get("next"))
-		switch g.codeOK(ip, form.Get("code"), code) {
-		case allowed:
-			g.redirect(w, r, next, cookie)
-		case tooMany:
-			g.loginPage(w, r, 429, next, "Too many tries. Wait a few minutes, then try again.")
-		default:
-			g.loginPage(w, r, 401, next, "That code didn't work. Check it and try again.")
+		if fromElsewhere(r, false) {
+			g.send(w, r, 403, textPlain, "Type the access code on the kit's own page.\n", false)
+			return
 		}
+		if upath == "/_kit/join" {
+			g.joinApp(w, r, ip, body)
+			return
+		}
+		form, _ := url.ParseQuery(string(body))
+		next, given := ownPath(form.Get("next")), cleanCode(form.Get("code"))
+		v := g.codeOK(ip, given)
+		if v == allowed {
+			if cookie, err := g.browserIn(r, given); err == nil {
+				g.redirect(w, r, next, cookie)
+				return
+			}
+			v = outdated
+		}
+		status, words := turnedAway(v, false)
+		g.loginPage(w, r, status, next, words)
 		return
 	}
 
@@ -677,29 +1056,48 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			where += "?" + strings.Join(rest, "&")
 		}
 		where = ownPath(where)
-		switch g.codeOK(ip, given[0], code) {
-		case allowed:
-			g.redirect(w, r, where, cookie)
-		case tooMany:
-			g.loginPage(w, r, 429, where, "Too many tries. Wait a few minutes, then try again.")
-		default:
-			g.loginPage(w, r, 401, where, "That link's access code is out of date. Ask for the new one.")
+		if g.inByCookie(r) != "" { // in already: an old link, or the QR code scanned again
+			g.redirect(w, r, where, "")
+			return
 		}
+		if fromElsewhere(r, true) {
+			g.send(w, r, 403, textPlain, "Type the access code on the kit's own page.\n", false)
+			return
+		}
+		v := g.codeOK(ip, given[0])
+		if v == allowed {
+			if cookie, err := g.browserIn(r, cleanCode(given[0])); err == nil {
+				g.redirect(w, r, where, cookie)
+				return
+			}
+			v = outdated
+		}
+		status, words := turnedAway(v, true)
+		g.loginPage(w, r, status, where, words)
 		return
 	}
 
-	switch g.signedIn(r, ip, code, cookie) {
+	v, cookie := g.signedIn(r, ip)
+	switch v {
 	case tooMany:
 		g.send(w, r, 429, "application/json", `{"error": "too many wrong access codes, wait a few minutes"}`, false)
 		return
-	case refused:
+	case locked:
+		g.send(w, r, 429, "application/json", `{"error": `+jsonString(lockedWords)+`, "locked": true}`, false)
+		return
+	case refused, outdated:
 		if r.Method == "GET" && (upath == "/" || strings.Contains(r.Header.Get("Accept"), "text/html")) {
-			g.loginPage(w, r, 401, target, "")
+			problem := ""
+			if g.isLocked() {
+				problem = lockedWords
+			}
+			g.loginPage(w, r, 401, target, problem)
 		} else {
 			g.send(w, r, 401, "application/json", `{"error": "this needs the kit's access code"}`, false)
 		}
 		return
 	}
+	code, _ := g.access()
 	if upath == "/_kit/qr.svg" {
 		if q, err := qrCode(joinURL(g.publicHost(r), code), -1); err == nil {
 			g.send(w, r, 200, "image/svg+xml", qrSVG(q), false)
@@ -742,7 +1140,55 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.send(w, r, 403, "application/json", familyReadOnlyAnswer, false)
 		return
 	}
-	g.proxy(w, r, name, to, name == "library" && upath == "/" && r.Method == "GET", code)
+	inject := name == "library" && upath == "/" && r.Method == "GET"
+	if inject && cookie != "" {
+		// the kit page: the cookie again, for another year, and a key of its own for a device with the cookie from
+		// before
+		if !strings.HasPrefix(cookie, keyPrefix) {
+			if key, err := g.join(code, deviceName(r.UserAgent())); err == nil {
+				cookie = key
+			}
+		}
+		w.Header().Add("Set-Cookie", cookieLine(cookie))
+	}
+	g.proxy(w, r, name, to, inject, code)
+}
+
+// joinApp lets Tinfoil Kit for iPhone and Android in: POST /_kit/join with {"code", "name"} gives it a key of its
+// own, which it then sends as Authorization: Bearer. JSON only, which another website can't send without asking.
+func (g *gate) joinApp(w http.ResponseWriter, r *http.Request, ip string, body []byte) {
+	answer := func(status int, v map[string]any) {
+		b, _ := json.Marshal(v)
+		g.send(w, r, status, "application/json", string(b), false)
+	}
+	var j struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
+	}
+	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") || json.Unmarshal(body, &j) != nil {
+		answer(400, map[string]any{"error": `Send JSON: {"code": "48217736", "name": "Pat's iPhone"}.`})
+		return
+	}
+	given := cleanCode(j.Code)
+	v := g.codeOK(ip, given)
+	if v == allowed {
+		key, err := g.join(given, appName(j.Name))
+		if err == nil {
+			answer(200, map[string]any{"key": key})
+			return
+		}
+		if !errors.Is(err, errOutdated) {
+			answer(503, map[string]any{"error": "The kit couldn't keep this phone's key: " + errText(err) + "."})
+			return
+		}
+		v = outdated
+	}
+	status, words := turnedAway(v, false)
+	no := map[string]any{"error": words}
+	if v == locked {
+		no["locked"] = true
+	}
+	answer(status, no)
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
@@ -1101,12 +1547,36 @@ func (s *sharer) set(on bool) (string, error) {
 
 // newCode gives the kit a new access code, which signs every device out and turns old links off.
 func (s *sharer) newCode() error {
-	a, err := loadAccess(s.kit, true)
-	if err != nil {
-		return err
-	}
-	a.Code = newCode()
-	if err := saveAccess(s.kit, a); err != nil {
+	return s.change(func(a *access) bool {
+		a.setCode(newCode())
+		a.Devices = nil
+		return true
+	})
+}
+
+// remove signs one device out, with a new code so it can't come back in with the old one. It gives the device's
+// name, or "" if there's no device with that ID.
+func (s *sharer) remove(id string) (string, error) {
+	name := ""
+	err := s.change(func(a *access) bool {
+		name = a.remove(id)
+		return name != ""
+	})
+	return name, err
+}
+
+// letIn lets new devices type the code again, after lockAfter wrong ones.
+func (s *sharer) letIn() error {
+	return s.change(func(a *access) bool {
+		was := a.Wrong
+		a.Wrong = 0
+		return was != 0
+	})
+}
+
+// change changes share.json, and tells the gate this program runs, if it does.
+func (s *sharer) change(c func(a *access) bool) error {
+	if _, err := changeAccess(s.kit, c); err != nil {
 		return err
 	}
 	s.mu.Lock()

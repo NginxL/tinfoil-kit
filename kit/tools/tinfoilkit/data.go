@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -597,6 +598,14 @@ func (n *notesServer) share(here bool) map[string]any {
 	if here && sh != nil {
 		s["canChange"] = true
 	}
+	if here { // who's in, for the computer only
+		devices := []map[string]any{}
+		sort.SliceStable(a.Devices, func(i, j int) bool { return a.Devices[i].Seen > a.Devices[j].Seen })
+		for _, d := range a.Devices {
+			devices = append(devices, map[string]any{"id": d.ID, "name": d.Name, "added": d.Added, "seen": d.Seen})
+		}
+		s["devices"], s["locked"] = devices, a.Wrong >= lockAfter
+	}
 	if ips := lanIPs(); len(ips) > 0 { // else this computer isn't on a network yet
 		host := fmt.Sprintf("%s:%d", ips[0], port)
 		s["address"] = "http://" + host
@@ -607,14 +616,18 @@ func (n *notesServer) share(here bool) map[string]any {
 	return s
 }
 
-// setShare turns sharing on or off ({"on": true}), gives the kit a new access code ({"newCode": true}) or lets family
-// edit the notes and pins ({"edits": true}), then answers as GET /share does, with a note for the page if there's one.
+// setShare turns sharing on or off ({"on": true}), gives the kit a new access code ({"newCode": true}), lets family
+// edit the notes and pins ({"edits": true}), signs one device out ({"remove": "a1b2c3"}) or lets new devices type the
+// code again ({"letIn": true}), then answers as GET /share does, with a note for the page if there's one.
 func (n *notesServer) setShare(b map[string]any) (map[string]any, error) {
 	on, hasOn := b["on"].(bool)
 	fresh, _ := b["newCode"].(bool)
 	edits, hasEdits := b["edits"].(bool)
-	if !hasOn && !fresh && !hasEdits {
-		return nil, &turnedDown{400, `Send {"on": true} or {"on": false}, {"newCode": true} or {"edits": true}.`, nil}
+	remove, _ := b["remove"].(string)
+	letIn, _ := b["letIn"].(bool)
+	if !hasOn && !fresh && !hasEdits && remove == "" && !letIn {
+		return nil, &turnedDown{400, `Send {"on": true} or {"on": false}, {"newCode": true}, {"edits": true}, ` +
+			`{"remove": "<the device's id>"} or {"letIn": true}.`, nil}
 	}
 	sh := n.sharing.Load()
 	if sh == nil {
@@ -632,6 +645,22 @@ func (n *notesServer) setShare(b map[string]any) (map[string]any, error) {
 		}
 	}
 	note := ""
+	if remove != "" {
+		name, err := sh.remove(remove)
+		if err != nil {
+			return nil, err
+		}
+		if name == "" {
+			return nil, &turnedDown{404, "That phone or laptop isn't in the list any more.", nil}
+		}
+		note = "Removed " + name + ". Anyone who isn't in yet needs the new message."
+	}
+	if letIn {
+		if err := sh.letIn(); err != nil {
+			return nil, err
+		}
+		note = "Phones and laptops can type the access code again."
+	}
 	if hasOn {
 		var err error
 		if note, err = sh.set(on); err != nil {

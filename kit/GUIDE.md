@@ -64,7 +64,8 @@ loads, or **AI off**, and **Shared** while others can use it. Click it for more.
   code, or scan the QR code. No internet needed, only a Wi-Fi network: your router on a battery backup, a small
   battery-powered travel router, or a phone's hotspot (an iPhone's may not turn on without cell service). Nobody
   without the code gets in. Sharing stays on, every time the kit starts, until you click **Turn off sharing**; **New
-  code** signs every device out. Only the computer the kit runs on can do either. Family can read your notes and
+  code** signs every device out, and **Remove** beside one of the phones and laptops it lists signs that one out.
+  Only the computer the kit runs on can do these. Family can read your notes and
   pins there, and change them once you tick **Let family edit notes and pins**. In the app folder, `./kit share on`
   and `./kit share off` do the same (`.\kit.cmd share on` on Windows), and `bash "Open Tinfoil Kit.command" --share`
   in the `TinfoilKit` folder shares for one run. If macOS asks whether to accept incoming connections, click
@@ -276,7 +277,9 @@ folder: `./kit sync -y && ./kit test`, then `./kit share on` and `./kit autostar
   and sign in again after a restart. Keep it on the computer's own disk.
 - `./kit share new-code` makes a new code (every phone types it again), `./kit share off` stops sharing, and
   `./kit autostart off` stops the kit starting by itself. UNINSTALL does both. `./kit share edits on` lets family
-  change the notes and pins, which only the server can otherwise.
+  change the notes and pins, which only the server can otherwise. `./kit share` lists the phones and laptops that are
+  in, and `./kit share remove ID` signs one out. After 100 wrong codes in a row the kit stops taking codes until
+  `./kit share let-in`.
 - Another program already using port 8000: set `share_port` in `data/kit.json` to a free port.
 - In an outage the router needs power too, even with no internet: keep it and the server on a battery backup.
 

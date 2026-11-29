@@ -5,6 +5,8 @@ Needs python3 and the program (tools/tinfoilkit/build.sh builds it), so it runs 
 usage: python3 tests/share_test.py
 """
 
+import hashlib
+import hmac
 import http.client
 import http.server
 import json
@@ -230,6 +232,42 @@ try:
         f"{r.status} {r.getheader('Location')} {r.getheader('Set-Cookie')}",
     )
     signed = {"Cookie": "other=1; " + cookie, "Accept-Encoding": "gzip", "If-None-Match": '"v1"'}
+    devices = json.loads((kit / "data" / ".kit" / "share.json").read_text()).get("devices", [])
+    check(
+        "gate: the device gets a key of its own, which share.json keeps only as its SHA-256",
+        cookie.startswith("tinfoilkit=tk_")
+        and len(devices) == 2  # with the one that came in just before
+        and devices[-1]["name"] == "A browser"
+        and devices[-1]["key"] == hashlib.sha256(cookie.split("=", 1)[1].encode()).hexdigest()
+        and cookie.split("=", 1)[1] not in (kit / "data" / ".kit" / "share.json").read_text(),
+        f"{cookie} {devices}",
+    )
+    legacy = hmac.new(bytes.fromhex("ab" * 32), b"48217736", hashlib.sha256).hexdigest()
+    r, data, _ = req(
+        "GET", "/", headers={"Cookie": "tinfoilkit=" + legacy, "User-Agent": "Mozilla/5.0 (iPhone) Safari/604.1"}
+    )
+    upgraded = (r.getheader("Set-Cookie") or "").split(";")[0]
+    check(
+        "gate: a device with the cookie from before stays in, and gets a key of its own with the kit page",
+        r.status == 200 and upgraded.startswith("tinfoilkit=tk_") and upgraded != cookie,
+        f"{r.status} {upgraded}",
+    )
+    r, data, _ = req(
+        "POST",
+        "/_kit/join",
+        json.dumps({"code": "48217736", "name": "Pat's iPhone"}),
+        {"Content-Type": "application/json"},
+    )
+    app = json.loads(data or b"{}").get("key", "")
+    r2, data2, _ = req("GET", "/ai/v1/models", headers={"Authorization": "Bearer " + app})
+    names = [d["name"] for d in json.loads((kit / "data" / ".kit" / "share.json").read_text())["devices"]]
+    check(
+        "gate: the phone app joins with the code and its name, and sends its key",
+        r.status == 200 and app.startswith("tk_") and r2.status == 200 and names[-1] == "Pat's iPhone",
+        f"{r.status} {data} {r2.status} {names}",
+    )
+    r, data, _ = req("GET", "/ai/v1/models", headers={"Authorization": "Bearer tk_" + "x" * 43})
+    check("gate: a key the kit doesn't know is turned away", r.status == 401, str(r.status))
 
     Upstream.seen.clear()
     r, data, _ = req("GET", "/?model=Tiny", headers=signed)
@@ -426,6 +464,19 @@ try:
     r, data, _ = req("POST", "/_kit/login", b"code=55556666", form)
     check("gate: the new code works", r.status == 303)
 
+    f = save_access(kit, {"code": "55556666", "key": "cd" * 32, "wrong": 100})
+    os.utime(f, (time.time() + 10, time.time() + 10))
+    r, data, _ = req("POST", "/_kit/login", b"code=55556666", form)
+    r2, data2, _ = req("GET", "/ai/v1/models", headers={"Authorization": "Bearer 55556666"})
+    check(
+        "gate: after 100 wrong codes in a row from anywhere, not even the right one works until the computer lets "
+        "new devices in",
+        r.status == 429 and b"stopped taking access codes" in data and r2.status == 429 and b'"locked": true' in data2,
+        f"{r.status} {r2.status} {data2}",
+    )
+    f = save_access(kit, {"code": "55556666", "key": "cd" * 32})
+    os.utime(f, (time.time() + 15, time.time() + 15))
+
     for _ in range(TRIES):
         req("POST", "/_kit/login", b"code=00000000", form)
     r, data, _ = req("POST", "/_kit/login", b"code=55556666", form)
@@ -527,6 +578,55 @@ try:
     rc, out = kit_cmd("share", "edits", "off")
     check(
         "./kit share edits off", rc == 0 and '"share_edits": false' in mine.read_text() and "only this computer" in out
+    )
+    acc = json.loads((k2 / "data" / ".kit" / "share.json").read_text())
+    when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    acc["devices"] = [
+        {"id": "a1b2c3", "name": "Safari on iPhone", "key": "0" * 64, "added": when, "seen": when},
+        {"id": "d4e5f6", "name": "Chrome on Windows", "key": "1" * 64, "added": when, "seen": when},
+    ]
+    save_access(k2, acc)
+    rc, out = kit_cmd("share")
+    check(
+        "./kit share: lists the phones and laptops that are in, with their IDs",
+        rc == 0
+        and re.search(r"a1b2c3 +Safari on iPhone +added today, last seen today", out)
+        and "share remove ID" in out,
+        out,
+    )
+    rc, out = kit_cmd("share", "remove", "a1b2c3")
+    after = json.loads((k2 / "data" / ".kit" / "share.json").read_text())
+    check(
+        "./kit share remove ID: signs that one out, with a new code; the other stays in",
+        rc == 0
+        and "Removed Safari on iPhone" in out
+        and [d["id"] for d in after["devices"]] == ["d4e5f6"]
+        and after["code"] != acc["code"]
+        and pretty(after["code"]) in out,
+        out,
+    )
+    rc, out = kit_cmd("share", "remove", "nope")
+    check(
+        "./kit share remove: says when no device has that ID", rc != 0 and "No phone or laptop has the ID" in out, out
+    )
+    rc, out = kit_cmd("share", "remove")
+    check("./kit share remove: asks for the ID", rc != 0 and "share remove ID" in out, out)
+    save_access(k2, {**after, "wrong": 100})
+    rc, out = kit_cmd("share")
+    check("./kit share: says when the kit stopped taking codes", "stopped taking access codes" in out, out)
+    rc, out = kit_cmd("share", "let-in")
+    check(
+        "./kit share let-in: codes work again",
+        rc == 0
+        and "can type the access code again" in out
+        and json.loads((k2 / "data" / ".kit" / "share.json").read_text()).get("wrong", 0) == 0,
+        out,
+    )
+    rc, out = kit_cmd("share", "new-code")
+    check(
+        "./kit share new-code: signs every device out",
+        rc == 0 and not json.loads((k2 / "data" / ".kit" / "share.json").read_text()).get("devices"),
+        out,
     )
     rc, out = kit_cmd("share", "off")
     check("./kit share off", rc == 0 and '"share_on_network": false' in mine.read_text())
@@ -666,6 +766,11 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         f"{status} {str(share)[:300]}",
     )
     check("launcher, sharing on: ...and no other web page does", ask_notes("/share", "http://evil.example")[0] == 403)
+    check(
+        "launcher, sharing on: ...and who's in, and that codes work",
+        [d.get("name") for d in share.get("devices", [])] == ["A browser"] and share.get("locked") is False,
+        str(share.get("devices")),
+    )
 
     # ------------------------------------------------------------------------- turning sharing on and off as it runs
     page = f"http://127.0.0.1:{lport}"
@@ -747,12 +852,44 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         status == 200 and answer.get("edits") is False and phone_saves() == 403,
         f"{status} {answer}",
     )
+    r7, _, _ = req(
+        "GET", "/?code=13572468", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile"}
+    )
+    second = {"Cookie": (r7.getheader("Set-Cookie") or "").split(";")[0]}
+    listed = ask_notes("/share", page)[1].get("devices", [])
+    gone = next((d for d in listed if d["name"] == "Chrome on Android"), {})
+    status, answer = put_share({"remove": gone.get("id", "")})
+    r8, _, _ = req("GET", "/data/notes", headers=second)
+    r9, _, _ = req("GET", "/data/notes", headers=signed_in)
+    check(
+        "launcher: Remove signs one device out with a new code, and the others stay in",
+        status == 200
+        and answer.get("note", "").startswith("Removed Chrome on Android")
+        and answer.get("code") != "1357 2468"
+        and [d["name"] for d in answer.get("devices", [])] == ["A browser"]
+        and r8.status == 401
+        and r9.status == 200,
+        f"{status} {answer} {r8.status} {r9.status}",
+    )
+    acc = json.loads((k2 / "data" / ".kit" / "share.json").read_text())
+    save_access(k2, {**acc, "wrong": 100})
+    locked_before = ask_notes("/share", page)[1].get("locked")
+    status, answer = put_share({"letIn": True})
+    check(
+        "launcher: after 100 wrong codes, the page says so, and Let new devices in lets them type the code again",
+        locked_before is True and status == 200 and answer.get("locked") is False and "again" in answer.get("note", ""),
+        f"{locked_before} {status} {answer}",
+    )
     status, answer = put_share({"newCode": True})
     code = json.loads((k2 / "data" / ".kit" / "share.json").read_text())["code"]
     r6, _, _ = req("GET", "/data/notes", headers=signed_in)
     check(
         "launcher: New code: a new code, and every device signed out",
-        status == 200 and answer.get("code") == pretty(code) and code != "13572468" and r6.status == 401,
+        status == 200
+        and answer.get("code") == pretty(code)
+        and code != "13572468"
+        and r6.status == 401
+        and answer.get("devices") == [],
         f"{status} {answer} {r6.status}",
     )
     seen = len(lines)

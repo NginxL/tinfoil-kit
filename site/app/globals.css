@@ -2087,6 +2087,41 @@ pre.code {
 .kd-shareon .kd-btn {
   margin-bottom: 20px;
 }
+.kd-devlabel {
+  margin: 26px 0 6px;
+}
+.kd-devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kd-devices li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--mute);
+}
+.kd-devices li:first-child {
+  border-top: 0;
+}
+.kd-devices span {
+  flex: 1;
+  min-width: 0;
+}
+.kd-devices small {
+  display: block;
+  font: 12px var(--mono);
+  color: var(--ink2);
+}
+.kd-devices .kd-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.kd-devices .kd-note {
+  margin: 0;
+}
 .kd-qr {
   display: block;
   width: 12rem;
@@ -2219,7 +2254,8 @@ pre.code {
   white-space: nowrap;
 }
 .kd-copy input[type="radio"],
-.kd-copy input[type="checkbox"] {
+.kd-copy input[type="checkbox"],
+.kd-check input[type="checkbox"] {
   flex: none;
   width: 20px;
   height: 20px;

@@ -1363,30 +1363,57 @@ func cmdShare(root string, a *cliArgs) {
 	s := loadConfig(root).child("settings")
 	port := int(intOr(s.getOr("share_port", 8000), 8000))
 	on := isTrue(s.get("share_on_network"))
-	action, code := a.str("action"), a.str("code")
+	action, code, what := a.str("action"), a.str("code"), a.str("what")
 	if a.has("code") && !validCode(code) {
 		die("An access code needs 6 to 64 letters or digits.")
 	}
-	if a.has("edits") != (action == "edits") {
+	switch {
+	case action == "edits" && what != "on" && what != "off":
 		die(kitCmd("share edits on") + " lets family change the notes and pins, and " + kitCmd("share edits off") +
 			" lets them only read them.")
+	case action == "remove" && what == "":
+		die(kitCmd("share remove ID") + " signs out the phone or laptop with that ID, which " + kitCmd("share") + " lists.")
+	case what != "" && action != "edits" && action != "remove":
+		die("Only " + kitCmd("share edits") + " and " + kitCmd("share remove") + " take a second word.")
 	}
-	if action == "on" || action == "new-code" {
-		acc, _ := loadAccess(root, true)
-		if action == "new-code" || code != "" {
-			acc.Code = newCode()
-			if code != "" {
-				acc.Code = cleanCode(code)
-			}
-			if err := saveAccess(root, acc); err != nil {
-				die(oserr(err))
-			}
+	change := func(c func(acc *access) bool) {
+		if _, err := changeAccess(root, c); err != nil {
+			die(oserr(err))
 		}
 	}
+	if action == "new-code" || action == "on" && code != "" { // a new code signs every device out
+		next := newCode()
+		if code != "" {
+			next = cleanCode(code)
+		}
+		change(func(acc *access) bool {
+			if acc.Code == next {
+				return false
+			}
+			acc.setCode(next)
+			acc.Devices = nil
+			return true
+		})
+	}
+	removed := ""
+	switch action {
+	case "remove":
+		change(func(acc *access) bool { removed = acc.remove(what); return removed != "" })
+		if removed == "" {
+			die("No phone or laptop has the ID " + what + ". " + kitCmd("share") + " lists them.")
+		}
+	case "let-in":
+		change(func(acc *access) bool { was := acc.Wrong; acc.Wrong = 0; return was != 0 })
+	}
 	switch {
+	case action == "remove":
+		log("Removed " + removed + ", with a new access code so it can't come back in with the old one. The other\n" +
+			"phones and laptops stay in.")
+	case action == "let-in":
+		log("Phones and laptops can type the access code again.")
 	case action == "edits":
-		setSetting(root, "share_edits", a.str("edits") == "on")
-		if a.str("edits") == "on" {
+		setSetting(root, "share_edits", what == "on")
+		if what == "on" {
 			log("Phones and laptops with the access code can change the notes and pins now.")
 		} else {
 			log("Phones and laptops with the access code can read the notes and pins, and only this computer changes them.")
@@ -1434,8 +1461,11 @@ func cmdShare(root string, a *cliArgs) {
 		port = p
 	}
 	log(banner(root, port, a.flag("qr") || isTerminal(os.Stdout)))
-	if action == "" {
+	if action == "" || action == "remove" {
 		log("")
+		sayDevices(root, time.Now())
+	}
+	if action == "" {
 		if familyEdits(dataDir(root)) {
 			log("Phones and laptops can change the notes and pins (" + kitCmd("share edits off") + " stops it).")
 		} else {
@@ -1443,6 +1473,51 @@ func cmdShare(root string, a *cliArgs) {
 		}
 		autostart(root, "status", os.Stdout)
 	}
+}
+
+// sayDevices lists the phones and laptops that are in, and says if the kit stopped taking codes.
+func sayDevices(root string, now time.Time) {
+	acc, _ := loadAccess(root, false)
+	if acc.Wrong >= lockAfter {
+		log(fmt.Sprintf("The kit stopped taking access codes after %d wrong ones in a row. %s lets new\n"+
+			"devices in again; phones and laptops already in still work.", lockAfter, kitCmd("share let-in")))
+	}
+	if len(acc.Devices) == 0 {
+		return
+	}
+	sort.SliceStable(acc.Devices, func(i, j int) bool { return acc.Devices[i].Seen > acc.Devices[j].Seen })
+	log("Phones and laptops that are in (" + kitCmd("share remove ID") + " signs one out):")
+	for _, d := range acc.Devices {
+		log(fmt.Sprintf("  %s  %-24s  %s", d.ID, d.Name, seenWords(d.Added, d.Seen, now)))
+	}
+	log("")
+}
+
+// seenWords is when a device came in and when it was last seen, as Share with family on the kit page says it
+// (Kit.seenWords): added Nov 26, last seen today.
+func seenWords(added, seen string, now time.Time) string {
+	day := func(s string) string {
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			return "?"
+		}
+		t = t.In(now.Location())
+		same := func(a, b time.Time) bool {
+			y1, m1, d1 := a.Date()
+			y2, m2, d2 := b.Date()
+			return y1 == y2 && m1 == m2 && d1 == d2
+		}
+		switch {
+		case same(t, now):
+			return "today"
+		case same(t, now.AddDate(0, 0, -1)):
+			return "yesterday"
+		case t.Year() == now.Year():
+			return t.Format("Jan 2")
+		}
+		return t.Format("Jan 2, 2006")
+	}
+	return "added " + day(added) + ", last seen " + day(seen)
 }
 
 func cmdAutostart(root string, a *cliArgs) {

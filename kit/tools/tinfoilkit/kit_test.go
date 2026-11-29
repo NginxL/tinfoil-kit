@@ -112,7 +112,7 @@ func TestAccessCodes(t *testing.T) {
 	}
 	b, _ := loadAccess(kit, true)
 	data, _ := os.ReadFile(filepath.Join(kit, "data", ".kit", "share.json"))
-	if b != a || !strings.HasPrefix(string(data), `{"code": "`) {
+	if b.Code != a.Code || b.Key != a.Key || !strings.Contains(string(data), `"code": "`+a.Code+`"`) {
 		t.Errorf("the access code is kept in data/.kit, as the kit always has: %s", data)
 	}
 	old := t.TempDir() // a kit from before the three folders keeps .kit at its top
@@ -153,6 +153,12 @@ func TestShareDetails(t *testing.T) {
 	if s["shared"] != true || s["address"] != fmt.Sprintf("http://192.168.1.20:%d", port) || s["code"] != "4821 7736" ||
 		!strings.HasPrefix(qr, "<svg") || s["edits"] != false {
 		t.Errorf("the gate running: its address on the home network, the code, the QR code, and family can't edit: %v", s)
+	}
+	if devices, ok := s["devices"].([]map[string]any); !ok || len(devices) != 0 || s["locked"] != false {
+		t.Errorf("the computer sees who's in (no one yet), and that codes work: %v", s)
+	}
+	if s := n.share(false); s["devices"] != nil || s["locked"] != nil {
+		t.Errorf("a device through the gate doesn't: %v", s)
 	}
 	g := &gate{port: 8000}
 	for host, want := range map[string]string{
@@ -239,6 +245,199 @@ func TestGateLimits(t *testing.T) {
 		if got := ownPath(p); got != want {
 			t.Errorf("where a device goes once in, asked for %q: %q, not %q", p, got, want)
 		}
+	}
+}
+
+// Each phone and laptop gets a key of its own once it's in, which Share with family lists and can take away, and
+// lockAfter wrong codes in a row, from anywhere, stop codes working until the computer lets new devices in.
+func TestDevices(t *testing.T) {
+	iphone := "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
+		"Version/18.1 Mobile/15E148 Safari/604.1"
+	edge := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 " +
+		"Safari/537.36 Edg/131.0.0.0"
+	for ua, want := range map[string]string{
+		iphone: "Safari on iPhone",
+		edge:   "Edge on Windows",
+		"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36": "Chrome on Android",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0":                                  "Firefox on Mac",
+		"Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 " +
+			"Chrome/122.0.0.0 Mobile Safari/537.36": "Samsung Internet on Android",
+		"curl/8.5.0": "A browser",
+	} {
+		if got := deviceName(ua); got != want {
+			t.Errorf("a browser's name: %q, not %q, for %s", got, want, ua)
+		}
+	}
+	if appName("  Pat's\n iPhone\x00 ") != "Pat's iPhone" || appName("\t") != "Tinfoil Kit on a phone" ||
+		len([]rune(appName(strings.Repeat("é", 60)))) != 40 {
+		t.Error("the app's name: printable, one line, 40 letters at most")
+	}
+
+	a := access{Code: "11111111", Key: "ab", Wrong: 7}
+	for _, c := range []string{"22222222", "33333333", "44444444", "55555555", "66666666", "77777777", "33333333"} {
+		a.setCode(c)
+	}
+	h := func(c string) string { return sha256Hex(c + c + c + c + c + c + c + c) }
+	if a.Code != "33333333" || a.Wrong != 0 || strings.Join(a.Old, " ") != strings.Join([]string{h("7"), h("6"), h("5"), h("4"), h("2")}, " ") {
+		t.Errorf("a new code: the last %d before it are out of date, and wrong codes count again: %v", oldCodes, a)
+	}
+	a.add("Safari on iPhone", "tk_one")
+	a.add("Chrome on Windows", "tk_two")
+	if code := a.Code; a.remove("nope") != "" || a.Code != code || a.remove(a.Devices[0].ID) != "Safari on iPhone" ||
+		len(a.Devices) != 1 || a.Devices[0].Name != "Chrome on Windows" || a.Devices[0].Key != sha256Hex("tk_two") ||
+		a.Code == code || a.Old[0] != sha256Hex(code) {
+		t.Errorf("removing a device: the others stay, with a new code: %v", a)
+	}
+	for len(a.Devices) < maxDevices {
+		a.add("Another", newKey())
+	}
+	a.Devices[5].Seen = "2026-01-01T00:00:00Z"
+	gone := a.Devices[5].ID
+	a.add("One too many", newKey())
+	if len(a.Devices) != maxDevices || a.device(gone) >= 0 || a.Devices[maxDevices-1].Name != "One too many" {
+		t.Errorf("past %d devices, the one seen longest ago goes", maxDevices)
+	}
+	now := time.Date(2026, 11, 28, 15, 0, 0, 0, time.UTC)
+	for _, c := range [][3]string{
+		{"2026-11-28T09:00:00Z", "2026-11-28T14:00:00Z", "added today, last seen today"},
+		{"2026-11-20T09:00:00Z", "2026-11-27T23:00:00Z", "added Nov 20, last seen yesterday"},
+		{"2025-12-30T09:00:00Z", "2026-02-03T09:00:00Z", "added Dec 30, 2025, last seen Feb 3"},
+	} {
+		if got := seenWords(c[0], c[1], now); got != c[2] {
+			t.Errorf("when a device came in and was last seen: %q, not %q", got, c[2])
+		}
+	}
+
+	kit := t.TempDir()
+	if err := saveAccess(kit, access{Code: "48217736", Key: "ab"}); err != nil {
+		t.Fatal(err)
+	}
+	lib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<!doctype html><html><head></head><body>the kit page</body></html>")
+	}))
+	defer lib.Close()
+	g, err := newGate(kit, 0, map[string]int{"library": lib.Listener.Addr().(*net.TCPAddr).Port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.ln.Close()
+	ask := func(method, target, from, body string, header ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Host, r.RemoteAddr = "192.168.1.20:8000", from+":50000"
+		for i := 0; i+1 < len(header); i += 2 {
+			r.Header.Set(header[i], header[i+1])
+		}
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		return w
+	}
+	cookieOf := func(w *httptest.ResponseRecorder) string {
+		c, _, _ := strings.Cut(w.Header().Get("Set-Cookie"), ";")
+		return strings.TrimPrefix(c, cookieName+"=")
+	}
+	saved := func() access {
+		acc, _ := loadAccess(kit, false)
+		return acc
+	}
+	form := "application/x-www-form-urlencoded"
+
+	_, legacy := g.access()
+	w := ask("GET", "/", "192.168.1.31", "", "Cookie", cookieName+"="+legacy, "User-Agent", iphone)
+	phone := cookieOf(w)
+	if acc := saved(); w.Code != 200 || !strings.HasPrefix(phone, keyPrefix) || len(acc.Devices) != 1 ||
+		acc.Devices[0].Name != "Safari on iPhone" || acc.Devices[0].Key != sha256Hex(phone) {
+		t.Fatalf("a device with the cookie from before gets a key of its own with the kit page: %d %q %v", w.Code, phone, acc)
+	}
+	if w = ask("GET", "/", "192.168.1.31", "", "Cookie", cookieName+"="+phone); w.Code != 200 || cookieOf(w) != phone {
+		t.Errorf("its key lets it in, and the kit page gives it again for another year: %d %q", w.Code, cookieOf(w))
+	}
+	w = ask("POST", "/_kit/login", "192.168.1.32", "code=4821+7736&next=/", "Content-Type", form, "User-Agent", edge,
+		"Sec-Fetch-Site", "same-origin")
+	laptop := cookieOf(w)
+	if acc := saved(); w.Code != 303 || !strings.HasPrefix(laptop, keyPrefix) || laptop == phone || len(acc.Devices) != 2 ||
+		acc.Devices[1].Name != "Edge on Windows" {
+		t.Errorf("typing the code gives a browser a key of its own, under its name: %d %q %v", w.Code, laptop, acc)
+	}
+	if w = ask("GET", "/?code=48217736", "192.168.1.32", "", "Cookie", cookieName+"="+laptop); w.Code != 303 ||
+		cookieOf(w) != "" || len(saved().Devices) != 2 {
+		t.Errorf("the QR code scanned again by a device that's in: no second key: %d", w.Code)
+	}
+
+	for _, elsewhere := range [][]string{
+		{"POST", "/_kit/login", "code=11112222", "Content-Type", form, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "navigate", "Sec-Fetch-Dest", "document"},
+		{"GET", "/?code=11112222", "", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "no-cors", "Sec-Fetch-Dest", "image"},
+		{"GET", "/?code=11112222", "", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "navigate", "Sec-Fetch-Dest", "iframe"},
+		{"POST", "/_kit/join", `{"code": "11112222"}`, "Content-Type", "application/json", "Sec-Fetch-Site", "same-site"},
+	} {
+		if w = ask(elsewhere[0], elsewhere[1], "192.168.1.33", elsewhere[2], elsewhere[3:]...); w.Code != 403 || saved().Wrong != 0 {
+			t.Errorf("another website can't have a browser send codes (%v): %d, %d wrong", elsewhere, w.Code, saved().Wrong)
+		}
+	}
+	w = ask("GET", "/?code=48217736", "192.168.1.33", "", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "navigate",
+		"Sec-Fetch-Dest", "document")
+	if w.Code != 303 || !strings.HasPrefix(cookieOf(w), keyPrefix) {
+		t.Errorf("...but a link opened from a message or another site works: %d", w.Code)
+	}
+
+	w = ask("POST", "/_kit/join", "192.168.1.34", `{"code": "4821 7736", "name": "Pat's iPhone"}`, "Content-Type", "application/json")
+	var j map[string]string
+	json.Unmarshal(w.Body.Bytes(), &j)
+	app := j["key"]
+	if w.Code != 200 || !strings.HasPrefix(app, keyPrefix) || ask("GET", "/catalog", "192.168.1.34", "", "Authorization", "Bearer "+app).Code != 200 {
+		t.Fatalf("the app joins with the code and its name, and its key lets it in: %d %s", w.Code, w.Body)
+	}
+	if w = ask("POST", "/_kit/join", "192.168.1.34", `{"code": "48217736"}`, "Content-Type", "text/plain"); w.Code != 400 {
+		t.Errorf("joining takes JSON only, which another website can't send without asking: %d", w.Code)
+	}
+
+	acc := saved()
+	sh := &sharer{kit: kit}
+	if name, err := sh.remove(acc.Devices[3].ID); err != nil || name != "Pat's iPhone" {
+		t.Fatalf("removing the app: %q %v", name, err)
+	}
+	g.forget()
+	if ask("GET", "/catalog", "192.168.1.34", "", "Authorization", "Bearer "+app).Code != 401 ||
+		ask("GET", "/catalog", "192.168.1.32", "", "Cookie", cookieName+"="+laptop).Code != 200 ||
+		saved().Code == "48217736" || saved().Wrong != 0 {
+		t.Errorf("a device removed is out, without counting as a wrong code; the others stay in; the code is new")
+	}
+	if w = ask("POST", "/_kit/login", "192.168.1.35", "code=48217736", "Content-Type", form); w.Code != 401 ||
+		!strings.Contains(w.Body.String(), "out of date") || saved().Wrong != 0 {
+		t.Errorf("the old code is out of date, and not a guess: %d %d", w.Code, saved().Wrong)
+	}
+
+	for i := 0; i < lockAfter; i++ { // from many addresses, each under its own limit
+		ask("POST", "/_kit/login", fmt.Sprintf("10.0.%d.%d", i/10, i%10), "code=00000000", "Content-Type", form)
+	}
+	code := saved().Code
+	if saved().Wrong != lockAfter || !g.isLocked() {
+		t.Fatalf("wrong codes from everywhere count: %d", saved().Wrong)
+	}
+	w = ask("POST", "/_kit/login", "192.168.1.40", "code="+code, "Content-Type", form)
+	w2 := ask("GET", "/catalog", "192.168.1.41", "", "Authorization", "Bearer "+code)
+	w3 := ask("GET", "/", "192.168.1.42", "", "Accept", "text/html")
+	if w.Code != 429 || !strings.Contains(w.Body.String(), "stopped taking access codes") || w2.Code != 429 ||
+		!strings.Contains(w2.Body.String(), `"locked": true`) || !strings.Contains(w3.Body.String(), "stopped taking access codes") {
+		t.Errorf("after %d wrong codes, not even the right one works, and the page says why: %d %d %s", lockAfter, w.Code, w2.Code, w2.Body)
+	}
+	if ask("GET", "/catalog", "192.168.1.32", "", "Cookie", cookieName+"="+laptop).Code != 200 {
+		t.Error("...and devices that are in still are")
+	}
+	if err := sh.letIn(); err != nil {
+		t.Fatal(err)
+	}
+	g.forget()
+	ask("POST", "/_kit/login", "192.168.1.43", "code=00000000", "Content-Type", form)
+	if w = ask("POST", "/_kit/login", "192.168.1.43", "code="+code, "Content-Type", form); w.Code != 303 || saved().Wrong != 0 {
+		t.Errorf("once the computer lets new devices in, the code works, and a right one starts the count again: %d %d", w.Code, saved().Wrong)
+	}
+	if err := sh.newCode(); err != nil {
+		t.Fatal(err)
+	}
+	g.forget()
+	if ask("GET", "/catalog", "192.168.1.32", "", "Cookie", cookieName+"="+laptop).Code != 401 || len(saved().Devices) != 0 {
+		t.Error("a new code signs every device out")
 	}
 }
 

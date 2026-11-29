@@ -1159,6 +1159,17 @@ with sync_playwright() as p:
         "#kd-share .kd-card > p:first-child, #kd-share .kd-card > button, #kd-share .kd-card > p.kd-note,"
         " #kd-share .kd-row button, #kd-share .kd-row + p",
     )
+    same(
+        "Share with family's list of phones and laptops",
+        "#shareDevices > p",
+        "#kd-share .kd-devlabel, #kd-share .kd-devices + p",
+    )
+    rows = words(demo, "#kd-share .kd-devices li")
+    check(
+        "demo: Share with family lists phones and laptops that came in, each with Remove",
+        len(rows) == 2 and all(re.fullmatch(r".+ added .+, last seen .+Remove", r) for r in rows),
+        str(rows),
+    )
     axe(demo, "demo's share with family")
     demo.locator(".kd").screenshot(path=os.path.join(SHOTS, "site_demo_share.png"))
     demo.click("#kd-share button:text-is('Turn off sharing')")

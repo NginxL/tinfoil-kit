@@ -1297,12 +1297,32 @@ const invite = (address, code) =>
   address +
   "/?code=" +
   encodeURIComponent(code.replace(/\s+/g, ""));
+// When a phone or laptop came in and was last seen, word for word as the kit page says it (Kit.seenWords)
+function seenWords(added, seen, now) {
+  const mon = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const same = (a, b) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const day = (t) =>
+    same(t, now)
+      ? "today"
+      : same(t, yesterday)
+        ? "yesterday"
+        : mon[t.getMonth()] + " " + t.getDate() + (t.getFullYear() === now.getFullYear() ? "" : ", " + t.getFullYear());
+  return "added " + day(added) + ", last seen " + day(seen);
+}
+// The phones and laptops in the demo's family: a name, and the days ago it came in and was last seen
+const DEVICES = [
+  ["Safari on iPhone", 3, 0],
+  ["Chrome on Android", 9, 1],
+];
 const QR_PATH = SHARE.qr
   .map((row, y) => [...row].map((m, x) => (m === "1" ? `M${x + 4},${y + 4}h1v1h-1z` : "")).join(""))
   .join("");
 
 function SharePanel({ shared, setShared, say }) {
   const [edits, setEdits] = useState(false);
+  const [devices, setDevices] = useState(DEVICES);
   const next = useRef(""); // the button to focus once the page changes, as the one pressed is gone
   useEffect(() => {
     if (next.current) document.getElementById(next.current).focus();
@@ -1385,6 +1405,38 @@ function SharePanel({ shared, setShared, say }) {
             />
             <span>Let family edit notes and pins. Otherwise they can only read them.</span>
           </label>
+          <p className="kd-label kd-devlabel">Phones and laptops that are in</p>
+          <ul className="kd-devices">
+            {devices.length ? (
+              devices.map(([name, added, seen]) => {
+                const ago = (days) => new Date(Date.now() - days * 864e5);
+                return (
+                  <li key={name}>
+                    <span>
+                      {name} <small>{seenWords(ago(added), ago(seen), new Date())}</small>
+                    </span>
+                    <button
+                      type="button"
+                      className="kd-btn secondary"
+                      aria-label={"Remove " + name}
+                      onClick={() => {
+                        setDevices(devices.filter((d) => d[0] !== name));
+                        say(`In the kit, this signs ${name} out and makes a new code. The others stay in.`);
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                );
+              })
+            ) : (
+              <li className="kd-note">None yet. Each one shows here once it has typed the code or opened the link.</li>
+            )}
+          </ul>
+          <p className="kd-note kd-tight">
+            Remove signs one out and makes a new code, so it can&apos;t come back in with the old one. The others stay
+            in.
+          </p>
         </>
       ) : (
         <>
