@@ -42,7 +42,7 @@ class KitFilesModule : Module() {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered")
+    Events("onMetered", "onAIText")
 
     OnStartObserving("onMetered") {
       val cm = connectivity() ?: return@OnStartObserving
@@ -212,6 +212,15 @@ class KitFilesModule : Module() {
 
     AsyncFunction("aiAnswer") Coroutine { instructions: String, prompt: String ->
       ai.answer(instructions, prompt)
+    }
+
+    // Its answer as it's written, each time all of it so far, as onAIText with the app's id for it
+    AsyncFunction("aiStream") Coroutine { id: String, instructions: String, prompt: String ->
+      ai.stream(id, instructions, prompt) { text -> sendEvent("onAIText", mapOf("id" to id, "text" to text)) }
+    }
+
+    Function("aiStop") { id: String ->
+      ai.stop(id)
     }
 
     // Tips through Google Play: see Tips.kt

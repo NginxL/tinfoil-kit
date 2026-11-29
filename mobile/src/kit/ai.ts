@@ -23,6 +23,35 @@ export async function aiDownload(cellular: boolean): Promise<void> {
   fake({ ai: "ready" });
 }
 
+// Its answer as it's written (aiStream in modules/kit-files). The testing menu's pretend AI writes PRETEND a few words at
+// a time.
+export function aiStream(
+  instructions: string,
+  prompt: string,
+  onText: (text: string) => void,
+): { done: Promise<string>; stop(): void } {
+  const f = faked().ai;
+  if (!f) return phone.aiStream(instructions, prompt, onText);
+  let stopped = false;
+  const done = (async () => {
+    await later(1000);
+    if (f === "failing") throw new Error(FAILED);
+    const words = PRETEND.split(" ");
+    for (let i = 1; i <= words.length; i++) {
+      if (stopped) throw Object.assign(new Error("Stopped"), { code: "ERR_AI_STOPPED" });
+      onText(words.slice(0, i).join(" "));
+      await later(40);
+    }
+    return PRETEND;
+  })();
+  return {
+    done,
+    stop() {
+      stopped = true;
+    },
+  };
+}
+
 export async function aiAnswer(instructions: string, prompt: string): Promise<string> {
   const f = faked().ai;
   if (!f) return phone.aiAnswer(instructions, prompt);

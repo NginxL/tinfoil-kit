@@ -23,7 +23,7 @@ public class KitFilesModule: Module {
 
     // Whether the phone's connection costs money, as the downloads see it: mobile data, or a phone's hotspot, which
     // expo-network calls Wi-Fi. Books wait it out unless the person allows mobile data, and Library says so.
-    Events("onMetered")
+    Events("onMetered", "onAIText")
 
     OnStartObserving("onMetered") {
       self.paths?.cancel()
@@ -196,6 +196,36 @@ public class KitFilesModule: Module {
       throw Exception(name: "NoAI", description: "This phone has no AI built in")
     }
 
+    // Its answer as it's written: onAIText sends all of it so far, with the app's id for it, as each part comes.
+    // aiStop ends it early.
+    AsyncFunction("aiStream") { (id: String, instructions: String, prompt: String) async throws -> String in
+      #if canImport(FoundationModels)
+      if #available(iOS 26.0, *) {
+        let writing = Task { () async throws -> String in
+          let session = LanguageModelSession(instructions: instructions)
+          var text = ""
+          for try await snapshot in session.streamResponse(to: prompt, options: GenerationOptions(temperature: 0.3)) {
+            text = snapshot.content
+            self.sendEvent("onAIText", ["id": id, "text": text])
+          }
+          return text
+        }
+        AIWriting.shared.add(id, writing)
+        defer { AIWriting.shared.remove(id) }
+        do {
+          return try await writing.value
+        } catch {
+          throw AIWriting.failure(error)
+        }
+      }
+      #endif
+      throw Exception(name: "NoAI", description: "This phone has no AI built in")
+    }
+
+    Function("aiStop") { (id: String) in
+      AIWriting.shared.stop(id)
+    }
+
     // Tips through the App Store: see Tips.swift
     Function("settleTips") {
       Tips.shared.settle()
@@ -245,5 +275,45 @@ public class KitFilesModule: Module {
     View(ScannerView.self) {
       Events("onScan")
     }
+  }
+}
+
+// The answers being written, by the app's id for each, so that aiStop can end one
+final class AIWriting {
+  static let shared = AIWriting()
+  private var tasks: [String: Task<String, Error>] = [:]
+  private let lock = NSLock()
+
+  func add(_ id: String, _ task: Task<String, Error>) {
+    lock.lock()
+    defer { lock.unlock() }
+    tasks[id] = task
+  }
+
+  func remove(_ id: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    tasks[id] = nil
+  }
+
+  func stop(_ id: String) {
+    lock.lock()
+    let task = tasks[id]
+    lock.unlock()
+    task?.cancel()
+  }
+
+  // Its error, with a code the app can act on. Matched by the case's name: iOS 27 moved them from GenerationError to
+  // LanguageModelError, which iOS 26 lacks, with the same names or close.
+  static func failure(_ error: Error) -> Exception {
+    if error is CancellationError { return Exception(name: "AI", description: "Stopped", code: "ERR_AI_STOPPED") }
+    let said = String(describing: error).lowercased()
+    let code =
+      said.contains("guardrailviolation") || said.contains("refusal")
+      ? "ERR_AI_REFUSED"
+      : said.contains("exceededcontextwindowsize") || said.contains("contextsizeexceeded")
+        ? "ERR_AI_TOO_LONG"
+        : said.contains("ratelimited") || said.contains("concurrentrequests") ? "ERR_AI_BUSY" : "ERR_AI_FAILED"
+    return Exception(name: "AI", description: error.localizedDescription, code: code)
   }
 }

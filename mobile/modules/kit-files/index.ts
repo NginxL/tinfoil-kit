@@ -33,6 +33,8 @@ const native = requireOptionalNativeModule<{
   aiState?(): string | Promise<string>; // a promise on Android
   aiDownload?(cellular: boolean): Promise<void>; // Android only
   aiAnswer?(instructions: string, prompt: string): Promise<string>;
+  aiStream?(id: string, instructions: string, prompt: string): Promise<string>; // missing from builds before it
+  aiStop?(id: string): void;
   settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
   tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
@@ -44,6 +46,7 @@ const native = requireOptionalNativeModule<{
   roadsSearch?(file: string, words: string, lat: number, lon: number, limit: number): Promise<string>;
   roadsNearest?(file: string, kind: string, lat: number, lon: number, limit: number): Promise<string>;
   addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
+  addListener(event: "onAIText", listener: (e: { id: string; text: string }) => void): { remove(): void };
 }>("KitFiles");
 
 export type BookOptions = {
@@ -320,6 +323,37 @@ export function aiDownload(cellular: boolean): Promise<void> {
 export function aiAnswer(instructions: string, prompt: string): Promise<string> {
   if (!native?.aiAnswer) return Promise.reject(new Error("This phone has no AI built in"));
   return native.aiAnswer(instructions, prompt);
+}
+
+// Its answer as it's written: onText gets all of it so far, again as each part comes, and `done` the whole. stop() ends
+// it early, and `done` fails with ERR_AI_STOPPED. Builds from before answer all at once. Its errors' codes:
+// ERR_AI_REFUSED (its own safety rules stopped it), ERR_AI_TOO_LONG (more than it holds at once), ERR_AI_BUSY,
+// ERR_AI_FAILED.
+export function aiStream(
+  instructions: string,
+  prompt: string,
+  onText: (text: string) => void,
+): { done: Promise<string>; stop(): void } {
+  const kit = native;
+  if (!kit?.aiStream) {
+    const done = aiAnswer(instructions, prompt).then((text) => {
+      onText(text);
+      return text;
+    });
+    return { done, stop() {} };
+  }
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const listening = kit.addListener("onAIText", (e) => {
+    if (e.id === id) onText(e.text);
+  });
+  const done = kit
+    .aiStream(id, instructions, prompt)
+    .then((text) => {
+      onText(text); // the last part, whichever way the bridge delivers it
+      return text;
+    })
+    .finally(() => listening.remove());
+  return { done, stop: () => kit.aiStop?.(id) };
 }
 
 // Tips (Tips.swift, Tips.kt) that went through with the app closed, finished: Google Play refunds one that isn't

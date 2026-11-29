@@ -97,6 +97,7 @@ interface GenerativeModel {
   suspend fun checkStatus(): Int
   fun download(): Flow<DownloadStatus>
   suspend fun generateContent(request: GenerateContentRequest): GenerateContentResponse
+  fun generateContentStream(request: GenerateContentRequest): Flow<GenerateContentResponse>
   fun close()
 }
 object Generation {

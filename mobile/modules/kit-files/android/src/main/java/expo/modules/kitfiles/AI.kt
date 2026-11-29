@@ -10,14 +10,21 @@ import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.job
 
 // The AI built into the phone, where there is one: Google's Gemini Nano, which Android's AICore keeps for every app on
 // the phone to share, asked through ML Kit's Prompt API. A phone that can have it but hasn't yet gets it from Google
 // when an app asks: this one asks only when the person taps for it, and only on Wi-Fi unless mobile data is allowed.
 class AI(private val context: () -> Context?) {
   private var client: GenerativeModel? = null
+  private val writing = ConcurrentHashMap<String, Job>() // the answers being written, by the app's id for each
+  private val stopped = ConcurrentHashMap.newKeySet<String>()
 
   @Synchronized
   private fun model() = client ?: Generation.getClient().also { client = it }
@@ -61,6 +68,42 @@ class AI(private val context: () -> Context?) {
         delay(1000L * tries++)
       }
     }
+  }
+
+  // Its answer as it's written: onText gets all of it so far, after each part that comes. stop(id) ends it early.
+  // Busy with another app, it's asked again, until it has started writing.
+  suspend fun stream(id: String, instructions: String, prompt: String, onText: (String) -> Unit): String {
+    val request = generateContentRequest(TextPart("$instructions\n\n$prompt")) { temperature = 0.3f }
+    var tries = 1
+    while (true) {
+      var text = ""
+      try {
+        coroutineScope {
+          writing[id] = coroutineContext.job
+          model().generateContentStream(request).collect { part ->
+            val more = part.candidates.firstOrNull()?.text.orEmpty()
+            text = if (more.startsWith(text)) more else text + more // each part is the next piece, or all so far
+            onText(text)
+          }
+        }
+        return text
+      } catch (e: CancellationException) {
+        if (stopped.remove(id)) throw Failure("ERR_AI_STOPPED", "Stopped")
+        throw e
+      } catch (e: GenAiException) {
+        val busy = e.errorCode == GenAiException.ErrorCode.BUSY
+        if (!busy || tries == 3 || text.isNotEmpty()) throw Failure(if (busy) "ERR_AI_BUSY" else "ERR_AI_FAILED", e.message ?: "")
+        delay(1000L * tries++)
+      } finally {
+        writing.remove(id)
+      }
+    }
+  }
+
+  fun stop(id: String) {
+    val job = writing[id] ?: return
+    stopped.add(id)
+    job.cancel()
   }
 
   @Synchronized
