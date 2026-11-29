@@ -921,9 +921,14 @@ def make_video(steps):
         + (f"; the screen stayed the same from {', '.join(still)}" if still else "; no screen stayed 10 s or more")
     )
     if shots:
+        # Each frame until the next, in whole milliseconds from the first. Rounded one by one, the iPhone's thousands
+        # of frames a 60th of a second apart each came out a third of a millisecond too long, and its video fell
+        # seconds behind its test. A frame that lasts less than a millisecond never shows, and is left out.
         ends = [t for t, _ in shots[1:]] + [length]
         listed = [
-            f"file '{p.parent.name}/{p.name}'\nduration {max(b - t, 0.001):.3f}\n" for (t, p), b in zip(shots, ends)
+            f"file '{p.parent.name}/{p.name}'\nduration {(round(b * 1000) - round(t * 1000)) / 1000:.3f}\n"
+            for (t, p), b in zip(shots, ends)
+            if round(b * 1000) > round(t * 1000)
         ]
         # The concat demuxer shows the last picture for its duration only when it's listed again
         steps.with_suffix(".frames").write_text("".join(listed) + listed[-1].split("\n")[0] + "\n", encoding="utf-8")

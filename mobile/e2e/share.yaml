@@ -12,13 +12,20 @@ appId: com.tinfoilkit.app
 - tapOn:
     text: "Allow" # iOS asks to find devices on the local network, where it shows the question
     optional: true
-- extendedWaitUntil:
-    visible:
+# Below the QR code: the code, the sharing row and what it can copy
+- scrollUntilVisible:
+    element:
       id: "share-on"
     timeout: 30000
 - assertVisible: ".*Sharing as .*"
-- assertVisible: "What it can copy"
+- scrollUntilVisible:
+    element:
+      text: "What it can copy"
 - takeScreenshot: share
+- scrollUntilVisible:
+    element:
+      id: "share-code"
+    direction: UP
 - copyTextFrom:
     id: "share-code"
 - runScript:
@@ -28,17 +35,18 @@ appId: com.tinfoilkit.app
 - runScript:
     file: share-wrong.js
     label: "A wrong code 10 times: the phone stops sharing"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible: # at the top
+    element:
       id: "share-again"
+    direction: UP
     timeout: 15000
 - assertVisible: "Someone typed a wrong code 10 times, so this phone stopped sharing."
 - takeScreenshot: share-stopped
 - tapOn:
     id: "share-again"
     label: "Shared again, with a new code"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "share-on"
     timeout: 30000
 - runFlow:

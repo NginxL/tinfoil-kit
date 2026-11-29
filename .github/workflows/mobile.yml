@@ -224,8 +224,11 @@ jobs:
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
       # What was on screen when a test failed, what the app asked of the stand-in internet, and the app's log
       - name: Show what went wrong
-        if: failure()
+        if: ${{ !cancelled() }} # and when a part passed only on a fresh install: how it failed the first time
+        env:
+          JOB: ${{ job.status }}
         run: &why |
+          [ "$JOB" = failure ] || grep -q '"ok": false' e2e-output/results.json 2> /dev/null || exit 0
           echo "== Asked of the stand-in internet, lately"
           tail -n 150 "$RUNNER_TEMP/internet.log" || true
           echo "== The app's log"
@@ -459,7 +462,9 @@ jobs:
           python3 mobile/e2e/internet.py 19100 "$RUNNER_TEMP/zim" "$RUNNER_TEMP/protomaps" > "$RUNNER_TEMP/internet.log" 2>&1 &
           python3 mobile/e2e/qa.py run iphone mobile/ios/build/Build/Products/Release-iphonesimulator/TinfoilKit.app
       - name: Show what went wrong
-        if: failure()
+        if: ${{ !cancelled() }}
+        env:
+          JOB: ${{ job.status }}
         run: *why
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

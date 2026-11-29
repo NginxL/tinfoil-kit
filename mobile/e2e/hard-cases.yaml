@@ -83,8 +83,9 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "getting-medlineplus.gov_en_all"
     label: "Tried again with nothing pretended: the book and the map download"
-- extendedWaitUntil:
-    visible:
+# Ready, it takes its place among the books, below the foot of the screen after Kit at home's copy
+- scrollUntilVisible:
+    element:
       id: "ready-medlineplus.gov_en_all"
     timeout: 120000
 - tapOn: "Map"
@@ -113,8 +114,10 @@ appId: com.tinfoilkit.app
 - assertVisible: "Everything on this phone still works."
 - takeScreenshot: offline-settings
 - tapOn: "Library"
-- assertVisible:
-    id: "no-internet"
+- scrollUntilVisible: # the band is at the top, back up from the book that downloaded
+    element:
+      id: "no-internet"
+    direction: UP
 - takeScreenshot: offline-library
 - tapOn: "Ask"
 - assertVisible:
