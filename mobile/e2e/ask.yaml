@@ -53,12 +53,16 @@ appId: com.tinfoilkit.app
 - takeScreenshot: ask-listening
 - tapOn: "Stop listening"
 - extendedWaitUntil:
-    visible:
-      id: "ask-send"
+    visible: "Pretend words from the testing menu, .*"
     timeout: 10000
+# New chat clears the box. Erasing doesn't: a tap in a box of three lines puts the cursor among them, and only what's
+# before it goes.
 - tapOn:
-    id: "ask-question"
-- eraseText: 200
+    id: "ask-new"
+- extendedWaitUntil:
+    visible:
+      id: "ask-talk"
+    timeout: 10000
 - runFlow:
     file: steps/ask.yaml
     env:
