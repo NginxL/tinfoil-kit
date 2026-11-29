@@ -189,8 +189,10 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"    # adb, for Maestro
           yes | "$tools/sdkmanager" --install platform-tools emulator "$img" > /dev/null
           echo no | "$tools/avdmanager" create avd -n ci -k "$img" --device pixel_7
+          # SwANGLE draws the map's place names, icons and location dot, which SwiftShader's GL leaves out; with the
+          # phone's Vulkan on, the app doesn't start (store runs 46236850170 and 46244656854)
           "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -gpu swangle_indirect -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
           until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
             kill -0 "$emulator" 2> /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }    # it stopped
@@ -236,7 +238,7 @@ jobs:
             done | grep --line-buffered -iE "mbgl|maplibre|mlrn" | grep --line-buffered -v ViewManagerPropertyUpdater
           ) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
-      # The map's log on every run, for what a screen can't say: why a place's names, icons or dot don't draw
+      # The map's log on every run, for what a screen can't say: why a part of the map doesn't draw
       - name: Show the map's log
         if: ${{ !cancelled() }}
         run: |
