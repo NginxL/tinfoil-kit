@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
@@ -5,6 +6,7 @@ import {
   Animated,
   Easing,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -25,7 +27,7 @@ import { column, COLUMN, mono, page, space, usePaper, useStill } from "@/theme";
 // The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
 // while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
 // orange to ink as the finger moves, so the swipe is what turns the internet off. Then the Library, where a card
-// offers the try-it kit.
+// offers the try-it kit. AGAIN: the same slides from Ask's ? button, which Done or the close button leave.
 const SLIDES = [
   {
     kicker: "When the internet goes down",
@@ -47,7 +49,7 @@ const SLIDES = [
 const fades = (x: Animated.Value, from: number, to: number) =>
   x.interpolate({ inputRange: [from, to], outputRange: [0, 1], extrapolate: "clamp" });
 
-export function Welcome() {
+export function Welcome({ again = false }: { again?: boolean }) {
   const c = usePaper();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -71,7 +73,7 @@ export function Welcome() {
     listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => setShown(at(e)),
   });
   const next = () => {
-    if (shown === last) return store.welcome([]);
+    if (shown === last) return again ? router.back() : store.welcome([]);
     aim.current = Math.min(last, Math.max(aim.current, shown) + 1);
     slides.current?.scrollTo({ x: aim.current * width });
   };
@@ -146,8 +148,29 @@ export function Welcome() {
         pointerEvents="box-none"
       >
         <Dots shown={shown} />
-        <Button inked testID="intro-next" title={shown === last ? "Get started" : "Next"} onPress={next} />
+        <Button
+          inked
+          testID="intro-next"
+          title={shown === last ? (again ? "Done" : "Get started") : "Next"}
+          onPress={next}
+        />
       </View>
+      {again ? (
+        <Pressable
+          testID="intro-close"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={space.s}
+          onPress={() => router.back()}
+          style={[
+            styles.close,
+            page(c),
+            { top: insets.top + space.s, right: side - 28 + space.l, backgroundColor: c.cell },
+          ]}
+        >
+          <Icon name="close" color={c.ink} size={16} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -441,6 +464,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 34, lineHeight: 38, fontWeight: "800", letterSpacing: -0.6, marginTop: space.m },
   lede: { fontSize: 17, lineHeight: 25, marginTop: space.m, opacity: 0.85 },
   foot: { position: "absolute", bottom: 0, gap: 22 },
+  close: { position: "absolute", width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   dots: { flexDirection: "row", justifyContent: "center", gap: space.s },
   dot: { height: 8, borderRadius: 2, borderWidth: 1.5 },
   question: {

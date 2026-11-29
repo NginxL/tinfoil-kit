@@ -41,6 +41,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="book/[id]" options={header} />
             <Stack.Screen name="support" options={{ ...header, title: "Support Tinfoil Kit" }} />
+            <Stack.Screen name="intro" options={{ presentation: "fullScreenModal" }} />
           </Stack.Protected>
           <Stack.Protected guard={!welcomed}>
             <Stack.Screen name="welcome" />

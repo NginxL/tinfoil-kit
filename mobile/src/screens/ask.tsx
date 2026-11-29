@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/button";
 import { Group, NoInternet, Prep, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
+import { HeaderButton } from "@/components/tab-stack";
 import { aiAnswer, aiDownload, aiState, type AIState } from "@/kit/ai";
 import { plain, prompt } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
@@ -237,6 +238,7 @@ export function Ask() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[column, styles.page]}
     >
+      <HeaderButton icon="help" label="How Tinfoil Kit works" testID="ask-help" onPress={() => router.push("/intro")} />
       <NoInternet />
       {books.length > 0 ? null : coming ? (
         <Prep

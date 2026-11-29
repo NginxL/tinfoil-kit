@@ -86,6 +86,29 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ask-question"
 - assertNotVisible: "Allow"
+# The ? at the top of Ask shows the slides again, which Done leaves
+- tapOn:
+    text: "How Tinfoil Kit works"
+    label: "The ? at the top of Ask shows the slides again"
+- extendedWaitUntil:
+    visible: "Know what to do"
+    timeout: 10000
+- tapOn:
+    id: "intro-next"
+    waitToSettleTimeoutMs: 2000
+- tapOn:
+    id: "intro-next"
+    waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 10000
+- takeScreenshot: intro-again
+- tapOn:
+    id: "intro-next"
+- extendedWaitUntil:
+    visible:
+      id: "ask-question"
+    timeout: 10000
 - tapOn: "Map"
 - assertVisible: "Where do you live.*"
 - assertNotVisible: "Allow"

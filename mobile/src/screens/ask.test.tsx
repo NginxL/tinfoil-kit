@@ -1,5 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 import { Alert, type AlertButton } from "react-native";
 
 import { starter } from "@/kit/catalog";
@@ -32,16 +33,28 @@ jest.mock("expo-network", () => ({
   ...jest.requireActual<object>("expo-network"),
   useNetworkState: () => ({ isInternetReachable: true }),
 }));
-jest.mock("expo-router", () => ({
-  router: {
-    push: (to: unknown) => mockPush(to),
-    navigate: (to: unknown) => mockNavigate(to),
-    setParams: (p: unknown) => mockSetParams(p),
-  },
-  useFocusEffect: (effect: () => () => void) =>
-    jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
-  useLocalSearchParams: () => mockParams,
-}));
+jest.mock("expo-router", () => {
+  const { createElement } = jest.requireActual<typeof import("react")>("react");
+  const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+  // The header's button, drawn where the test can press it: iOS's bar button, or Android's
+  const Toolbar = ({ children }: { children: ReactNode }) => children;
+  Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
+    createElement(Pressable, { accessibilityRole: "button", ...props });
+  return {
+    router: {
+      push: (to: unknown) => mockPush(to),
+      navigate: (to: unknown) => mockNavigate(to),
+      setParams: (p: unknown) => mockSetParams(p),
+    },
+    Stack: {
+      Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => options.headerRight?.() ?? null,
+      Toolbar,
+    },
+    useFocusEffect: (effect: () => () => void) =>
+      jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
+    useLocalSearchParams: () => mockParams,
+  };
+});
 jest.mock("../../modules/kit-files", () => ({
   aiState: async () => mockAI,
   aiDownload: (cellular: boolean) => mockDownload(cellular),
@@ -69,6 +82,12 @@ test("the app opens on Ask, which offers books first: the try-it kit, then Setti
   expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Open the Library" }));
   expect(mockNavigate).toHaveBeenCalledWith("/library");
+});
+
+test("the ? at the top shows the first run's slides again", async () => {
+  await render(<Ask />);
+  await userEvent.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
+  expect(mockPush).toHaveBeenCalledWith("/intro");
 });
 
 test("from the Library's search button, the question's field is ready to type in", async () => {

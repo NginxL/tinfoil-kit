@@ -1,5 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { Dimensions } from "react-native";
 
 import { store } from "@/kit/store";
@@ -28,4 +29,22 @@ test("three slides: what to know, get it now, it all still works; then the Libra
   await act(async () => fireEvent.press(screen.getByRole("button", { name: "Get started" })));
   expect(store.get().welcomed).toBe(true);
   expect(store.get().items).toEqual({}); // the try-it kit is offered on the Library
+});
+
+test("again, from Ask's ? button: the same slides, which Done or the close button leave, and nothing changes", async () => {
+  const back = jest.spyOn(router, "back").mockImplementation(() => {});
+  const before = store.get();
+  await render(<Welcome again />);
+  expect(screen.getByText("Know what to do")).toBeOnTheScreen();
+  await act(async () => fireEvent.press(screen.getByRole("button", { name: "Close" })));
+  expect(back).toHaveBeenCalledTimes(1);
+
+  const { width } = Dimensions.get("window");
+  await act(async () => {
+    fireEvent.scroll(screen.getByTestId("intro"), { nativeEvent: { contentOffset: { x: 2 * width, y: 0 } } });
+  });
+  expect(screen.queryByRole("button", { name: "Get started" })).toBeNull();
+  await act(async () => fireEvent.press(screen.getByRole("button", { name: "Done" })));
+  expect(back).toHaveBeenCalledTimes(2);
+  expect(store.get()).toBe(before);
 });

@@ -40,6 +40,7 @@ export const icons = {
   video: { ios: "play.rectangle.fill", android: "smart_display", web: "smart_display" },
   picture: { ios: "photo.fill", android: "image", web: "image" },
   close: { ios: "xmark", android: "close", web: "close" },
+  help: { ios: "questionmark.circle", android: "help", web: "help" },
   directions: { ios: "arrow.triangle.turn.up.right.diamond.fill", android: "directions", web: "directions" },
   car: { ios: "car.fill", android: "directions_car", web: "directions_car" },
   bike: { ios: "bicycle", android: "directions_bike", web: "directions_bike" },
