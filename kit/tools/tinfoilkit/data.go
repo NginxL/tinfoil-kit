@@ -611,7 +611,7 @@ func (n *notesServer) share(here bool) map[string]any {
 	if w.address != "" { // else this computer isn't on a network yet, or sharing paused on it
 		host := fmt.Sprintf("%s:%d", w.address, port)
 		s["address"] = "http://" + host
-		if q, err := qrCode(joinURL(host, a.Code), -1); err == nil {
+		if q, err := qrCode(joinURL(host, a.Code, a.pin()), -1); err == nil {
 			s["qr"] = qrSVG(q)
 		}
 	}

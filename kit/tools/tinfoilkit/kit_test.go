@@ -10,6 +10,8 @@ import (
 	"crypto/md5"
 	"crypto/sha256"
 	"crypto/sha512"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -443,6 +445,94 @@ func TestDevices(t *testing.T) {
 
 // Sharing stays on the networks it was turned on in, each known by its router's hardware address from the
 // computer's own tables.
+// The phone app's way in: TLS on the gate's own port, trusting only the key whose fingerprint the QR code's link
+// carries. Browsers keep plain HTTP on the same port.
+func TestGateTLS(t *testing.T) {
+	idle := gateIdle
+	gateIdle = 500 * time.Millisecond
+	defer func() { gateIdle = idle }()
+	kit := t.TempDir()
+	if err := saveAccess(kit, access{Code: "48217736", Key: "ab"}); err != nil { // a kit from before it had a key
+		t.Fatal(err)
+	}
+	start := func() (*gate, string) {
+		g, err := newGate(kit, 0, map[string]int{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go g.serve(io.Discard)
+		return g, fmt.Sprintf("127.0.0.1:%d", g.port)
+	}
+	g, at := start()
+	a, _ := loadAccess(kit, false)
+	pin := a.pin()
+	if link := joinURL(at, a.Code, pin); len(pin) != 43 || link != "http://"+at+"/?code=48217736&pin="+pin {
+		t.Fatalf("the kit gets a key, and the QR code's link carries its fingerprint: %q", link)
+	}
+	seen := "" // the fingerprint of the key the gate showed, as the phone app works it out
+	phone := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		InsecureSkipVerify: true, // no authority signed it: the fingerprint is what counts
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			cert, err := x509.ParseCertificate(raw[0])
+			if err == nil {
+				sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+				seen = base64.RawURLEncoding.EncodeToString(sum[:])
+			}
+			return err
+		},
+	}}}
+	ask := func(client *http.Client, link string) (int, string) {
+		req, _ := http.NewRequest("GET", link, nil)
+		req.Header.Set("Authorization", "Bearer 48217736")
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, err.Error()
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode, resp.Header.Get("Content-Type")
+	}
+	quiet, err := net.Dial("tcp4", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer quiet.Close()
+	status, kind := ask(phone, "https://"+at+"/_kit/qr.svg")
+	if status != 200 || kind != "image/svg+xml" || seen != pin {
+		t.Fatalf("the gate speaks TLS on its port, with the key the QR code names, while another connection sends "+
+			"nothing: %d %s %q", status, kind, seen)
+	}
+	if status, _ := ask(http.DefaultClient, "http://"+at+"/_kit/qr.svg"); status != 200 {
+		t.Errorf("browsers keep plain HTTP on the same port: %d", status)
+	}
+	quiet.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := quiet.Read(make([]byte, 1)); err != io.EOF {
+		t.Errorf("a connection that sends nothing for gateIdle is closed: %v", err)
+	}
+	stay := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := stay.Get("http://" + at + "/?code=48217736&pin=" + pin + "&x=1")
+	if err != nil || resp.StatusCode != 303 || resp.Header.Get("Location") != "/?x=1" {
+		t.Errorf("the QR code's link, opened in a browser, loses the code and the key's fingerprint: %v %v", resp, err)
+	}
+
+	g.close()
+	g, at = start()
+	if status, _ := ask(phone, "https://"+at+"/_kit/qr.svg"); status != 200 || seen != pin {
+		t.Errorf("the kit keeps its key when it starts again: %d %q", status, seen)
+	}
+	g.close()
+	a.TLS = "not a key"
+	if err := saveAccess(kit, a); err != nil {
+		t.Fatal(err)
+	}
+	g, at = start()
+	defer g.close()
+	b, _ := loadAccess(kit, false)
+	if status, _ = ask(phone, "https://"+at+"/_kit/qr.svg"); status != 200 || seen != b.pin() || b.pin() == pin ||
+		b.Code != a.Code {
+		t.Errorf("a key that won't read gets a new one, and the code stays: %d %q %q", status, seen, b.pin())
+	}
+}
+
 func TestNetworks(t *testing.T) {
 	for in, want := range map[string]string{
 		"a4:2b:b0:12:34:56": "a4:2b:b0:12:34:56", "A4-2B-B0-02-04-06": "a4:2b:b0:02:04:06", "1:0:5e:0:0:fb": "01:00:5e:00:00:fb",

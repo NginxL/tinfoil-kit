@@ -1402,7 +1402,7 @@ func cmdShare(root string, a *cliArgs) {
 		change(func(acc *access) bool {
 			before, changed := len(acc.Networks), acc.remember(nets, !on)
 			sharedHere = on && before > 0 && changed
-			return changed
+			return acc.ensureTLS() || changed
 		})
 	case "remove":
 		change(func(acc *access) bool { removed = acc.remove(what); return removed != "" })

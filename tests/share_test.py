@@ -5,6 +5,7 @@ Needs python3 and the program (tools/tinfoilkit/build.sh builds it), so it runs 
 usage: python3 tests/share_test.py
 """
 
+import base64
 import hashlib
 import hmac
 import http.client
@@ -15,6 +16,7 @@ import platform
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -56,6 +58,38 @@ def listening(port):
         except OSError:
             time.sleep(0.1)
     return False
+
+
+def der(data, at):
+    """The DER element at index at: its tag, and where its contents start and it ends."""
+    tag, size, start = data[at], data[at + 1], at + 2
+    if size & 0x80:
+        size, start = int.from_bytes(data[start : start + (size & 0x7F)], "big"), start + (size & 0x7F)
+    return tag, start, start + size
+
+
+def tls_key(port, body=None, headers=None):
+    """Asks the gate on port over TLS, as the phone app does, trusting whatever key it shows. Gives the fingerprint of
+    that key (the SHA-256 of the certificate's SubjectPublicKeyInfo, as the QR code's pin= has it), the status and
+    the answer."""
+    tls = ssl.create_default_context()
+    tls.check_hostname, tls.verify_mode = False, ssl.CERT_NONE
+    c = http.client.HTTPSConnection("127.0.0.1", port, timeout=20, context=tls)
+    c.request("POST" if body else "GET", "/_kit/join" if body else "/ai/v1/models", body=body, headers=headers or {})
+    r = c.getresponse()
+    answer = r.read()
+    cert = c.sock.getpeercert(binary_form=True)
+    c.close()
+    _, at, end = der(cert, der(cert, 0)[1])  # the part of the certificate its signature covers
+    fields = []
+    while at < end:
+        fields.append((at, der(cert, at)))
+        at = fields[-1][1][2]
+    if fields[0][1][0] == 0xA0:  # its version
+        fields = fields[1:]
+    at, (_, _, end) = fields[5]  # after the serial number, signature, issuer, dates and subject
+    pin = base64.urlsafe_b64encode(hashlib.sha256(cert[at:end]).digest()).rstrip(b"=").decode()
+    return pin, r.status, answer
 
 
 def save_access(kit, access):
@@ -268,6 +302,22 @@ try:
     )
     r, data, _ = req("GET", "/ai/v1/models", headers={"Authorization": "Bearer tk_" + "x" * 43})
     check("gate: a key the kit doesn't know is turned away", r.status == 401, str(r.status))
+    kit_key, status, answer = tls_key(
+        gport, json.dumps({"code": "48217736", "name": "Sam's Android"}), {"Content-Type": "application/json"}
+    )
+    key = json.loads(answer or b"{}").get("key", "")
+    kit_key2, status2, answer2 = tls_key(gport, headers={"Authorization": "Bearer " + key})
+    check(
+        "gate: the phone app joins and asks over TLS on the same port, and the kit keeps its key in share.json",
+        status == 200
+        and key.startswith("tk_")
+        and status2 == 200
+        and b"Tiny" in answer2
+        and len(kit_key) == 43
+        and kit_key2 == kit_key
+        and json.loads((kit / "data" / ".kit" / "share.json").read_text()).get("tls"),
+        f"{status} {answer} {status2} {kit_key} {kit_key2}",
+    )
 
     Upstream.seen.clear()
     r, data, _ = req("GET", "/?model=Tiny", headers=signed)
@@ -443,9 +493,9 @@ try:
         f"first part after {t_first:.1f}s",
     )
 
-    r, data, _ = req("GET", "/?code=48217736&model=Tiny")
+    r, data, _ = req("GET", f"/?code=48217736&pin={kit_key}&model=Tiny")
     check(
-        "gate: the QR code's link lets the device in and tidies the address",
+        "gate: the QR code's link lets the device in and tidies the address, the kit key's fingerprint too",
         r.status == 303
         and r.getheader("Location") == "/?model=Tiny"
         and "tinfoilkit=" in (r.getheader("Set-Cookie") or ""),
@@ -858,6 +908,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
         f"{r4.status} {data4}",
     )
     check("launcher: ...nor can another web page", put_share({"on": False}, "http://evil.example")[0] == 403)
+    kit_key = tls_key(sport)[0]
     seen = len(lines)
     status, answer = put_share({"on": False})
     check(
@@ -883,6 +934,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])
     )
     r5, _, _ = req("GET", "/data/notes", headers=signed_in)
     check("launcher: devices signed in before stay signed in", r5.status == 200, str(r5.status))
+    check("launcher: ...and phones that know the kit's key find the same one", tls_key(sport)[0] == kit_key)
 
     def phone_saves():
         body = json.dumps({"text": "From a phone", "version": ""}).encode()

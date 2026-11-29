@@ -9,10 +9,15 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -50,6 +55,8 @@ type access struct {
 	Devices []device `json:"devices,omitempty"` // the phones and laptops that are in
 	// the networks sharing was turned on in (netHash): on others the gate turns every connection away
 	Networks []string `json:"networks,omitempty"`
+	// the kit's private key for encrypted connections (PKCS#8, base64), which the phone app pins (pin)
+	TLS string `json:"tls,omitempty"`
 }
 
 // device is a phone or laptop that typed the code and got a key of its own: its browser's cookie, or the app's.
@@ -107,6 +114,7 @@ func loadAccess(kit string, create bool) (access, error) {
 		return access{}, nil
 	}
 	a = access{Code: newCode(), Key: randomHex(32)}
+	a.ensureTLS()
 	return a, saveAccess(kit, a)
 }
 
@@ -755,8 +763,15 @@ func normMAC(s string) string {
 	return strings.Join(parts, ":")
 }
 
-// joinURL is the link in the QR code: it opens the kit and lets the device in.
-func joinURL(host, code string) string { return "http://" + host + "/?code=" + url.QueryEscape(code) }
+// joinURL is the link in the QR code: it opens the kit and lets the device in. The phone app also takes the kit's
+// key from it (pin), for encrypted connections.
+func joinURL(host, code, pin string) string {
+	link := "http://" + host + "/?code=" + url.QueryEscape(code)
+	if pin != "" {
+		link += "&pin=" + pin
+	}
+	return link
+}
 
 // gatePort is the port the gate answers on: share_port, or the next free one the launcher took because another
 // program had it. 0 when the kit isn't shared right now.
@@ -775,7 +790,7 @@ func gatePort(port int) int {
 }
 
 func banner(kit string, port int, qr bool) string {
-	a, _ := loadAccess(kit, true)
+	a, _ := changeAccess(kit, (*access).ensureTLS) // a kit from before it had a key gets one, for the QR code
 	w := whereShared(a.Networks, networksHere(), homeServer(kit))
 	if len(w.nets) == 0 {
 		return fmt.Sprintf("  Sharing is on (access code %s), but this computer isn't on a home network.\n"+
@@ -793,7 +808,7 @@ func banner(kit string, port int, qr bool) string {
 		lines = append(lines, fmt.Sprintf("  Laptops can also use http://%s:%d", name, port))
 	}
 	if qr && colorsOn() {
-		if g, err := qrCode(joinURL(fmt.Sprintf("%s:%d", w.address, port), a.Code), -1); err == nil {
+		if g, err := qrCode(joinURL(fmt.Sprintf("%s:%d", w.address, port), a.Code, a.pin()), -1); err == nil {
 			lines = append(lines, "  Or scan this with a phone's camera:", "", qrText(g), "")
 		}
 	}
@@ -815,6 +830,175 @@ func runBanner(args []string) int {
 	}
 	say(banner(kit, p, *qr || isTerminal(os.Stdout)))
 	return 0
+}
+
+// ----------------------------------------------------------------------------- encryption, for the phone app
+
+// Browsers use plain HTTP: a certificate no authority signed would have them warn, and teach people to click through
+// warnings. Tinfoil Kit for iPhone and Android speaks TLS to the same port instead, and trusts only the kit's own
+// key: the QR code's link carries the key's fingerprint (pin), so to a phone that scanned it, another device on the
+// Wi-Fi can't pass for the kit or read what it copies. A phone that typed the address trusts the key it first sees,
+// and warns if that ever changes.
+
+// ensureTLS gives the kit a key for encrypted connections if it has none, or one that won't read. It says whether it
+// made one.
+func (a *access) ensureTLS() bool {
+	if _, err := tlsKey(a.TLS); err == nil {
+		return false
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return false
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return false
+	}
+	a.TLS = base64.StdEncoding.EncodeToString(der)
+	return true
+}
+
+// tlsKey reads the kit's key for encrypted connections, as share.json keeps it.
+func tlsKey(s string) (*ecdsa.PrivateKey, error) {
+	der, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil, err
+	}
+	k, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := k.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("the kit's key isn't an ECDSA key")
+	}
+	return key, nil
+}
+
+// pin is the fingerprint the phone app checks the kit's key against: the SHA-256 of its public key as a certificate
+// has it (SubjectPublicKeyInfo), in URL-safe base64 without padding. "" until the kit has a key.
+func (a access) pin() string {
+	key, err := tlsKey(a.TLS)
+	if err != nil {
+		return ""
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(der)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// selfSigned makes the certificate the gate shows for the kit's key. Only the key is pinned, so a new certificate
+// at each start does: its name, dates and serial number don't matter.
+func selfSigned(key *ecdsa.PrivateKey) (*tls.Certificate, error) {
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "Tinfoil Kit"},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.AddDate(20, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+}
+
+// plainOrTLS is the gate's listener: plain HTTP for browsers and TLS for the phone app, on one port. A TLS connection
+// starts with a handshake record (0x16), and an HTTP request with a letter. Each connection's first byte is waited
+// for in a goroutine of its own, so one that sends nothing holds up nobody.
+type plainOrTLS struct {
+	net.Listener
+	tls   *tls.Config
+	conns chan net.Conn
+	done  chan struct{}
+	once  sync.Once
+	err   error // why it stopped, once done is closed
+}
+
+func newPlainOrTLS(ln net.Listener, cfg *tls.Config) *plainOrTLS {
+	l := &plainOrTLS{Listener: ln, tls: cfg, conns: make(chan net.Conn), done: make(chan struct{})}
+	go l.run()
+	return l
+}
+
+func (l *plainOrTLS) run() {
+	wait := 5 * time.Millisecond
+	for {
+		conn, err := l.Listener.Accept()
+		switch {
+		case errors.Is(err, net.ErrClosed):
+			l.stop(err)
+			return
+		case err != nil: // out of file handles, say: wait a little, as net/http does
+			time.Sleep(wait)
+			wait = min(2*wait, time.Second)
+			continue
+		}
+		wait = 5 * time.Millisecond
+		go l.sort(conn)
+	}
+}
+
+// sort hands a connection on as what it speaks, once its first byte comes.
+func (l *plainOrTLS) sort(conn net.Conn) {
+	var first [1]byte
+	conn.SetReadDeadline(time.Now().Add(gateIdle))
+	if _, err := io.ReadFull(conn, first[:]); err != nil {
+		conn.Close()
+		return
+	}
+	conn.SetReadDeadline(time.Time{})
+	conn = &peeked{Conn: conn, first: first[0]}
+	if first[0] == 0x16 {
+		conn = tls.Server(conn, l.tls)
+	}
+	select {
+	case l.conns <- conn:
+	case <-l.done:
+		conn.Close()
+	}
+}
+
+func (l *plainOrTLS) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.conns:
+		return conn, nil
+	case <-l.done:
+		return nil, l.err
+	}
+}
+
+func (l *plainOrTLS) Close() error {
+	err := l.Listener.Close()
+	l.stop(net.ErrClosed)
+	return err
+}
+
+func (l *plainOrTLS) stop(err error) { l.once.Do(func() { l.err = err; close(l.done) }) }
+
+// peeked is a connection whose first byte plainOrTLS has read already.
+type peeked struct {
+	net.Conn
+	first byte
+	given bool
+}
+
+func (p *peeked) Read(b []byte) (int, error) {
+	if p.given || len(b) == 0 {
+		return p.Conn.Read(b)
+	}
+	p.given, b[0] = true, p.first
+	return 1, nil
 }
 
 // ----------------------------------------------------------------------------- the gate
@@ -944,7 +1128,10 @@ type gate struct {
 	networks []string             // the networks sharing was turned on in (netHash)
 	nets     map[string]bool      // this computer's addresses, and whether the gate shares on each one's network
 	netsAt   time.Time
-	home     bool // a home server, which shares on any network
+	home     bool             // a home server, which shares on any network
+	tlsKey   string           // the kit's key for encrypted connections, as share.json has it
+	cert     *tls.Certificate // the certificate the gate shows for it
+	certFor  string           // the key cert is for
 
 	checking    sync.Mutex                  // one look at the networks at a time
 	state       string                      // "shared" or "paused": where the kit was last on a network
@@ -959,7 +1146,7 @@ type gate struct {
 }
 
 func newGate(kit string, port int, ports map[string]int) (*gate, error) {
-	if _, err := loadAccess(kit, true); err != nil {
+	if _, err := changeAccess(kit, (*access).ensureTLS); err != nil {
 		return nil, err
 	}
 	// Every interface, IPv4 only. Go looks up no names here (a Mac would ask about local network devices).
@@ -969,7 +1156,11 @@ func newGate(kit string, port int, ports map[string]int) (*gate, error) {
 	}
 	g := &gate{kit: kit, port: ln.Addr().(*net.TCPAddr).Port, ports: ports, failures: map[string][]time.Time{},
 		release: func() {}, logTo: io.Discard, quit: make(chan struct{})}
-	g.ln = &capped{Listener: ln, per: map[string]int{}, welcome: g.welcome}
+	g.ln = newPlainOrTLS(&capped{Listener: ln, per: map[string]int{}, welcome: g.welcome}, &tls.Config{
+		MinVersion:     tls.VersionTLS12,
+		NextProtos:     []string{"http/1.1"},
+		GetCertificate: g.certificate,
+	})
 	g.srv = &http.Server{Handler: g, ReadHeaderTimeout: time.Minute, IdleTimeout: gateIdle}
 	return g, nil
 }
@@ -1185,8 +1376,35 @@ func (g *gate) load() {
 	for _, h := range a.Old {
 		g.old[h] = true
 	}
-	g.networks = a.Networks
+	g.networks, g.tlsKey = a.Networks, a.TLS
 	g.accMtime, g.accSize, g.accSeen = mtime, size, true
+}
+
+// certificate is the certificate the gate shows, for the kit's key as share.json has it now.
+func (g *gate) certificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.load()
+	if g.cert == nil || g.certFor != g.tlsKey {
+		key, err := tlsKey(g.tlsKey)
+		if err != nil {
+			return nil, err
+		}
+		cert, err := selfSigned(key)
+		if err != nil {
+			return nil, err
+		}
+		g.cert, g.certFor = cert, g.tlsKey
+	}
+	return g.cert, nil
+}
+
+// pin is the fingerprint of the kit's key, for the QR code's link.
+func (g *gate) pin() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.load()
+	return access{TLS: g.tlsKey}.pin()
 }
 
 // access gives the access code, and the cookie of devices from before each had a key of its own.
@@ -1516,7 +1734,7 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, kv := range parseQuery(query) {
 		if kv[0] == "code" {
 			given = append(given, kv[1])
-		} else {
+		} else if kv[0] != "pin" { // the kit's key, for the phone app
 			rest = append(rest, url.QueryEscape(kv[0])+"="+url.QueryEscape(kv[1]))
 		}
 	}
@@ -1569,7 +1787,7 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	code, _ := g.access()
 	if upath == "/_kit/qr.svg" {
-		if q, err := qrCode(joinURL(g.publicHost(r), code), -1); err == nil {
+		if q, err := qrCode(joinURL(g.publicHost(r), code, g.pin()), -1); err == nil {
 			g.send(w, r, 200, "image/svg+xml", qrSVG(q), false)
 			return
 		}
