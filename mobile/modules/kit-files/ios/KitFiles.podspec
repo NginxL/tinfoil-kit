@@ -13,6 +13,8 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   # Apple Intelligence's model, on iOS 26 and later only: the app still opens on older iPhones
   s.weak_frameworks = 'FoundationModels'
-  # zstd's decoder, in C, for the books' clusters: see Clusters in Books.swift
+  # zstd's decoder, in C, for the books' clusters (see Clusters in Books.swift), and directions (roads.c), which reads
+  # the region's road data with the system's zlib
   s.source_files = '**/*.{swift,h,c}'
+  s.libraries = 'z'
 end
