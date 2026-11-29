@@ -12,15 +12,34 @@ const mockKits = [
   { name: "Pixel 9", host: "192.168.1.31", port: 8000, phone: true },
 ];
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
-// Kits that speak TLS: their own key and their listing, by address. The rest are from before TLS.
+// Kits that speak TLS: their own key and their listing, by address. The rest are from before TLS. A phone always
+// speaks it, with its own key, and answers over it as the plain HTTP below does.
 const mockTls = new Map<string, { pin: string; key: string }>();
+const PHONE_PIN = "f".repeat(43);
+const mockPhones = new Map([["192.168.1.31:8000", PHONE_PIN]]);
 const mockCamera = { allowed: true };
 jest.mock("../../modules/kit-files", () => ({
   findKits: async () => mockKits,
   // the camera's view: a test hands it what it "reads", as a scan event
   scannerView: () => jest.requireActual<typeof import("react-native")>("react-native").View,
   cameraAccess: async () => mockCamera.allowed,
-  kitRequest: async (o: { url: string; pin?: string; body?: string }) => {
+  kitRequest: async (o: {
+    url: string;
+    pin?: string;
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+  }) => {
+    const phone = mockPhones.get(new URL(o.url).host);
+    if (phone) {
+      if (o.pin && o.pin !== phone) throw Object.assign(new Error("another key"), { code: "ERR_PIN" });
+      const got = await fetch(o.url.replace(/^https:/, "http:"), {
+        method: o.method,
+        headers: o.headers,
+        body: o.body,
+      });
+      return { status: got.status, body: await got.text(), pin: phone };
+    }
     const kit = mockTls.get(new URL(o.url).host);
     if (!kit) throw Object.assign(new Error("not TLS"), { code: "ERR_TLS" });
     if (o.pin && o.pin !== kit.pin) throw Object.assign(new Error("another key"), { code: "ERR_PIN" });
@@ -65,6 +84,7 @@ global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
   const older = url.startsWith("http://192.168.1.40:8000/"); // a kit from before keys
   const no = new Response(JSON.stringify({ error: "this needs the kit's access code" }), { status: 401 });
   if (url.endsWith("/_kit/join")) {
+    if (phone) return new Response(JSON.stringify({ error: "only GET and HEAD" }), { status: 405 });
     if (older) return new Response("Not found", { status: auth === "Bearer 48217736" ? 404 : 401 });
     return JSON.parse(String(init?.body)).code === "48217736"
       ? new Response(JSON.stringify({ key: KEY }), { status: 200 })
@@ -190,7 +210,7 @@ test("a kit's QR code: its link has the code and the kit's own key, so the phone
   const camera = await screen.findByTestId("kit-scanner");
   // another QR code, a Wi-Fi network's: a word on which one to scan
   await act(async () => fireEvent(camera, "scan", { nativeEvent: { data: "WIFI:S:Home;T:WPA;P:secret;;" } }));
-  expect(screen.getByText(/That's not a kit's QR code/)).toBeOnTheScreen();
+  expect(screen.getByText(/That's not a kit's or a phone's QR code/)).toBeOnTheScreen();
   expect(store.get().home).toBeUndefined();
 
   const link = `http://192.168.1.50:8000/?code=48217736&pin=${PIN}`;
@@ -232,8 +252,38 @@ test("a phone sharing on the Wi-Fi: its code is on its screen, and it has no pag
   await user.type(screen.getByTestId("kit-code"), "48217736");
   await user.press(screen.getByTestId("kit-connect"));
   expect(await screen.findByText("Its books")).toBeOnTheScreen();
-  expect(store.get().home).toEqual({ name: "Pixel 9", address: "192.168.1.31:8000", code: "48217736", phone: true });
+  // its own key, kept from this first visit, as a kit's is
+  expect(store.get().home).toEqual({
+    name: "Pixel 9",
+    address: "192.168.1.31:8000",
+    code: "48217736",
+    pin: PHONE_PIN,
+    phone: true,
+  });
   expect(screen.getByText("Map of Alabama")).toBeOnTheScreen();
   expect(screen.queryByTestId("kit-open")).toBeNull();
   expect(screen.getByText("Forget this phone")).toBeOnTheScreen();
+
+  // Tinfoil Kit installed on it again, or something posing as it: the phone's own words for it
+  await act(async () => store.setHome({ ...store.get().home!, pin: "g".repeat(43) }));
+  expect(await screen.findByText(/^That phone can't prove it's the right one/)).toBeOnTheScreen();
+});
+
+test("a phone's QR code names its own key, as a kit's does", async () => {
+  const user = userEvent.setup();
+  await render(<KitAtHome />);
+  await user.press(await screen.findByTestId("kit-scan"));
+  const camera = await screen.findByTestId("kit-scanner");
+  const link = `http://192.168.1.31:8000/?code=48217736&pin=${PHONE_PIN}`;
+  await act(async () => fireEvent(camera, "scan", { nativeEvent: { data: link } }));
+  expect(await screen.findByText("Its books")).toBeOnTheScreen();
+  expect(store.get().home).toEqual({
+    name: "Pixel 9",
+    address: "192.168.1.31:8000",
+    code: "48217736",
+    pin: PHONE_PIN,
+    phone: true,
+  });
+  // asked for a key as a kit would be, which a phone doesn't give
+  expect(asked.filter((a) => a.url === "http://192.168.1.31:8000/_kit/join")).toHaveLength(1);
 });

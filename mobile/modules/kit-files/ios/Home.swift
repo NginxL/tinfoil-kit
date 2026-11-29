@@ -87,10 +87,11 @@ final class KitFinder: @unchecked Sendable {  // its state is touched on its que
 // it. The kit's certificate is its own, signed by nobody else, so its key is all that's checked, and no other key gets
 // through.
 enum KitTLS {
-  static let wrong = "The kit can't prove it's the right one. Open it in Settings to connect again."
+  static let wrong =
+    "The kit or phone it comes from can't prove it's the right one. Open it in Settings to connect again."
 
-  // A P-256 key's SubjectPublicKeyInfo up to the key itself, which follows: a kit's key is always one
-  private static let p256 = Data([
+  // A P-256 key's SubjectPublicKeyInfo up to the key itself, which follows: a kit's key is always one, as is a phone's
+  static let p256 = Data([
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce,
     0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
   ])
@@ -98,8 +99,14 @@ enum KitTLS {
   // The pin of the key a server showed, if it's a P-256 key
   static func pin(_ trust: SecTrust) -> String? {
     guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
-      let key = SecCertificateCopyKey(leaf), let point = SecKeyCopyExternalRepresentation(key, nil) as Data?,
-      point.count == 65, point.first == 0x04
+      let key = SecCertificateCopyKey(leaf)
+    else { return nil }
+    return pin(key)
+  }
+
+  // A P-256 public key's pin: the SHA-256 of its SubjectPublicKeyInfo, in URL-safe base64 without padding
+  static func pin(_ key: SecKey) -> String? {
+    guard let point = SecKeyCopyExternalRepresentation(key, nil) as Data?, point.count == 65, point.first == 0x04
     else { return nil }
     return Data(SHA256.hash(data: p256 + point)).base64EncodedString()
       .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
@@ -220,11 +227,100 @@ struct ShareOptions: Record {
   @Field var folders: [String: String] = [:]  // a folder's path in it (the map's fonts and icons), and this phone's
 }
 
+// This phone's own key for sharing, as a kit has its own: a P-256 key the keychain keeps, and a certificate for it
+// made here once, so the key, and the pin other phones keep for it, stay the same from one time to the next. The other
+// phone checks only the key, so the certificate only has to be well formed.
+enum PhoneKey {
+  private static let tag = Data("com.tinfoilkit.share".utf8)
+  private static let label = "Tinfoil Kit sharing"
+
+  // The identity TLS answers with, and its pin: made the first time
+  static func load() -> (identity: SecIdentity, pin: String)? {
+    guard let key = privateKey(), let pub = SecKeyCopyPublicKey(key), let pin = KitTLS.pin(pub) else { return nil }
+    if let found = identity(pin) { return (identity: found, pin: pin) }
+    guard let cert = certificate(key, pub) else { return nil }
+    let older: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecAttrLabel: label]  // an older key's
+    SecItemDelete(older as CFDictionary)
+    let item: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert, kSecAttrLabel: label]
+    SecItemAdd(item as CFDictionary, nil)
+    guard let found = identity(pin) else { return nil }
+    return (identity: found, pin: pin)
+  }
+
+  // The key in the keychain, or a new one put there
+  private static func privateKey() -> SecKey? {
+    var found: CFTypeRef?
+    let query: [CFString: Any] = [
+      kSecClass: kSecClassKey, kSecAttrApplicationTag: tag, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+      kSecAttrKeyClass: kSecAttrKeyClassPrivate, kSecReturnRef: true,
+    ]
+    if SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let found {
+      return (found as! SecKey)
+    }
+    let attributes: [CFString: Any] = [
+      kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,
+      kSecPrivateKeyAttrs: [kSecAttrIsPermanent: true, kSecAttrApplicationTag: tag] as [CFString: Any],
+    ]
+    return SecKeyCreateRandomKey(attributes as CFDictionary, nil)
+  }
+
+  // The keychain pairs a certificate with the key it's for: the identity whose certificate has this key
+  private static func identity(_ pin: String) -> SecIdentity? {
+    var found: CFTypeRef?
+    let query: [CFString: Any] = [kSecClass: kSecClassIdentity, kSecMatchLimit: kSecMatchLimitAll, kSecReturnRef: true]
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let all = found as? [SecIdentity]
+    else { return nil }
+    return all.first { identity in
+      var cert: SecCertificate?
+      guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert,
+        let key = SecCertificateCopyKey(cert)
+      else { return false }
+      return KitTLS.pin(key) == pin
+    }
+  }
+
+  // A certificate for the key, signed with it, in DER: X.509 version 3, named Tinfoil Kit, for 20 years
+  private static func certificate(_ key: SecKey, _ pub: SecKey) -> SecCertificate? {
+    guard let point = SecKeyCopyExternalRepresentation(pub, nil) as Data? else { return nil }
+    let ecdsaSHA256 = der(0x30, Data([0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]))
+    let commonName = Data([0x06, 0x03, 0x55, 0x04, 0x03])
+    let name = der(0x30, der(0x31, der(0x30, commonName, der(0x0c, Data("Tinfoil Kit".utf8)))))
+    let time = DateFormatter()
+    time.locale = Locale(identifier: "en_US_POSIX")
+    time.timeZone = TimeZone(identifier: "UTC")
+    time.dateFormat = "yyMMddHHmmss'Z'"
+    let now = Date()
+    let from = der(0x17, Data(time.string(from: now - 86400).utf8))
+    let until = der(0x17, Data(time.string(from: now + 20 * 365 * 86400).utf8))
+    var serial = [UInt8](repeating: 0, count: 8)
+    guard SecRandomCopyBytes(kSecRandomDefault, serial.count, &serial) == errSecSuccess else { return nil }
+    serial[0] = serial[0] & 0x7f | 0x40  // positive, and no shorter than 8 bytes
+    let version = Data([0xa0, 0x03, 0x02, 0x01, 0x02])
+    let body = der(
+      0x30, version, der(0x02, Data(serial)), ecdsaSHA256, name, der(0x30, from, until), name, KitTLS.p256, point)
+    guard let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, body as CFData, nil) as Data?
+    else { return nil }
+    return SecCertificateCreateWithData(nil, der(0x30, body, ecdsaSHA256, der(0x03, Data([0]), signature)) as CFData)
+  }
+
+  // One DER element: its tag, its length, then its contents, one part after another
+  private static func der(_ tag: UInt8, _ parts: Data...) -> Data {
+    var contents = Data()
+    parts.forEach { contents.append($0) }
+    let n = contents.count
+    let length: [UInt8] = n < 0x80 ? [UInt8(n)] : n < 0x100 ? [0x81, UInt8(n)] : [0x82, UInt8(n >> 8), UInt8(n & 0xff)]
+    var element = Data([tag] + length)
+    element.append(contents)
+    return element
+  }
+}
+
 // This phone shared like a kit at home, for another phone on the Wi-Fi to copy its books and map: it says it's there
-// by Bonjour as a kit does, with kind=phone, and answers as a kit's gate does, only with the code. A small HTTP/1.1
-// server: GET and HEAD, one range at a time, one request a connection, and nothing but the listing and the files it
-// names. On IPv4, never over mobile data. iOS stops it once the app is in the background, so the share screen keeps
-// the phone awake, and starts it again when the app is back.
+// by Bonjour as a kit does, with kind=phone, and answers as a kit's gate does, only with the code, over TLS with this
+// phone's own key (PhoneKey), which its QR code names. A small HTTP/1.1 server: GET and HEAD, one range at a time, one
+// request a connection, and nothing but the listing and the files it names. On IPv4, never over mobile data. iOS stops
+// it once the app is in the background, so the share screen keeps the phone awake, and starts it again when the app
+// is back.
 final class Sharing: @unchecked Sendable {  // its state is touched on its queue only
   static let shared = Sharing()
   private static let kitPort: UInt16 = 8000  // a kit's, so a typed address needs none
@@ -251,6 +347,7 @@ final class Sharing: @unchecked Sendable {  // its state is touched on its queue
   private var wrong = 0
   private var sent: Int64 = 0
   private var stopped = ""  // why it stopped by itself: "tries" (too many wrong codes) or "failed"
+  private var key: (identity: SecIdentity, pin: String)?  // this phone's own, once loaded
 
   // Resolves with the port it listens on: a kit's, or any other if something else has that one
   func start(_ o: ShareOptions, promise: Promise) {
@@ -260,6 +357,8 @@ final class Sharing: @unchecked Sendable {  // its state is touched on its queue
       wrong = 0
       sent = 0
       stopped = ""
+      key = key ?? PhoneKey.load()
+      guard key != nil else { return promise.reject("ERR_SHARE", "This phone can't make its key for sharing") }
       listen(Self.kitPort, promise)
     }
   }
@@ -273,13 +372,18 @@ final class Sharing: @unchecked Sendable {  // its state is touched on its queue
     return queue.sync { () -> [String: Any] in
       [
         "on": listener != nil, "port": Int(port), "addresses": addresses, "sent": Double(sent),
-        "copying": open.count - waiting.count, "stopped": stopped,
+        "copying": open.count - waiting.count, "stopped": stopped, "pin": key?.pin ?? "",
       ]
     }
   }
 
   private func listen(_ port: UInt16, _ promise: Promise) {
-    let params = NWParameters.tcp
+    let tls = NWProtocolTLS.Options()
+    if let key, let identity = sec_identity_create(key.identity) {
+      sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity)
+    }
+    sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+    let params = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
     params.allowLocalEndpointReuse = true  // started again at once, on the same port
     params.prohibitedInterfaceTypes = [.cellular]
     if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }

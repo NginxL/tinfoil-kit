@@ -46,8 +46,8 @@ export default function Privacy() {
               never sends it anywhere.
             </li>
             <li>
-              What the camera sees. The app uses the camera only to read a kit&apos;s QR code when you scan one, and
-              reads it on the phone.
+              What the camera sees. The app uses the camera only to read a kit&apos;s or another phone&apos;s QR code
+              when you scan one, and reads it on the phone.
             </li>
           </ul>
           <p>The app goes online only to reach these places:</p>
@@ -90,8 +90,8 @@ export default function Privacy() {
           <h3>Sharing between devices</h3>
           <p>
             Copying books and the map from a Tinfoil Kit or another phone, and sharing yours, goes straight between the
-            devices over your Wi-Fi, behind an access code. Nothing passes through us or the internet. AirDrop and Quick
-            Share work as Apple and Google make them.
+            devices over your Wi-Fi, encrypted and behind an access code. Nothing passes through us or the internet.
+            AirDrop and Quick Share work as Apple and Google make them.
           </p>
 
           <h3>Tips</h3>

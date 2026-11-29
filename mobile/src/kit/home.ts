@@ -7,8 +7,8 @@
 //
 // The phone talks to the kit over TLS, on the same port, to the kit's own key: the one its QR code names (`pin`), or
 // on a first visit to a kit found on the Wi-Fi or typed in, the one it shows then, which the phone keeps and holds it
-// to. So nobody else on the Wi-Fi can read or change what it copies, or pose as the kit. A kit from before TLS, and a
-// phone, answer plain HTTP.
+// to. So nobody else on the Wi-Fi can read or change what it copies, or pose as the kit. Another phone has a key of its
+// own, and a QR code that names it, in the same way. A kit from before TLS answers plain HTTP.
 import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { Platform } from "react-native";
 
@@ -26,8 +26,8 @@ export type KitPart = { id: string; title: string; group: string; why: string; f
 export type KitMap = KitPart & { areas?: Box[]; day?: string; assets?: string };
 export type KitListing = { name: string; phone?: boolean; books: KitPart[]; map: KitMap | null };
 // address: host:port. key: the kit's key for this phone, sent instead of the code; none from a phone or an older kit.
-// pin: the kit's own key, which its TLS must show (the SHA-256 of its public key, as its QR code gives it); none from
-// a phone or a kit from before TLS.
+// pin: the kit's or phone's own key, which its TLS must show (the SHA-256 of its public key, as its QR code gives
+// it); none from a kit from before TLS.
 export type HomeKit = { name: string; address: string; code: string; key?: string; pin?: string; phone?: boolean };
 // A map the phone cuts from the kit's: its file there, and what the listing said of it
 export type KitMapFrom = { path: string; day?: string; assets?: string };
@@ -50,6 +50,9 @@ export const NEW_CODE = "The code for the kit or phone this comes from has chang
 export const CHANGED =
   "The kit at this address can't prove it's the right one. If the kit was set up again, forget it here and scan its " +
   "QR code. If not, another device on this Wi-Fi may be posing as it, so copy nothing from it.";
+export const PHONE_CHANGED =
+  "That phone can't prove it's the right one. If Tinfoil Kit was installed on it again, forget it here and scan its " +
+  "QR code. If not, another device on this Wi-Fi may be posing as it, so copy nothing from it.";
 
 const WAIT = 10_000; // for the kit to answer
 
@@ -62,7 +65,7 @@ const PIN = /^[A-Za-z0-9_-]{43}$/; // a SHA-256 in URL-safe base64, without padd
 
 // What the person typed or pasted for the kit's address: 192.168.1.20, 192.168.1.20:8000, a name, or the whole link
 // from Share with family's message (http://192.168.1.20:8000/?code=48217736), which has the code too, or its QR
-// code's, which also names the kit's key (&pin=).
+// code's, which also names the kit's key (&pin=), as a phone's QR code does.
 export function readAddress(typed: string): { address: string; code?: string; pin?: string } | undefined {
   const text = typed.trim();
   if (!text) return undefined;
@@ -100,7 +103,7 @@ function deviceName(): string {
   return `Tinfoil Kit on ${Platform.OS === "ios" ? (Platform.isPad ? "iPad" : "iPhone") : "Android"}`;
 }
 
-// How the phone reaches a kit: TLS (kitRequest), and plain HTTP for a kit from before TLS or a phone. Tests stand in.
+// How the phone reaches a kit: TLS (kitRequest), and plain HTTP for a kit from before TLS. Tests stand in.
 export type Net = { secure: typeof kitRequest; get: typeof fetch };
 const NET: Net = { secure: (o) => kitRequest(o), get: (url, init) => fetch(url, init) };
 
@@ -153,24 +156,23 @@ export async function listKit(
   return { listing: listing as KitListing, ...(answer.pin && !kit.pin && { pin: answer.pin }) };
 }
 
-// Asks the kit, or a phone shared like one, giving up after a while: over TLS to the kit's key, or with none kept yet,
-// to the one it shows. Plain HTTP for a phone, and for a kit that answers without TLS, unless the phone has its key:
-// whatever answers without it isn't the kit. When it can't be reached, the error says what to check.
+// Asks the kit, or a phone shared like one, giving up after a while: over TLS to its key, or with none kept yet, to
+// the one it shows. Plain HTTP only for a kit that answers without TLS, and only while the phone has no key for it:
+// whatever answers without TLS then isn't the kit, and a phone always has TLS. When it can't be reached, the error
+// says what to check.
 async function ask(
   kit: Reach,
   path: string,
   net: Net,
   init: { method?: string; headers?: Record<string, string>; body?: string },
 ): Promise<Answer> {
-  if (!kit.phone) {
-    try {
-      const url = `https://${kit.address}${path}`;
-      const got = await net.secure({ url, ...init, ...(kit.pin && { pin: kit.pin }), timeout: WAIT / 1000 });
-      return { status: got.status, text: got.body, pin: got.pin };
-    } catch (e) {
-      if ((e as { code?: string }).code === "ERR_PIN") throw new KitError("changed", CHANGED);
-      if (kit.pin) throw await unreachable(kit);
-    }
+  try {
+    const url = `https://${kit.address}${path}`;
+    const got = await net.secure({ url, ...init, ...(kit.pin && { pin: kit.pin }), timeout: WAIT / 1000 });
+    return { status: got.status, text: got.body, pin: got.pin };
+  } catch (e) {
+    if ((e as { code?: string }).code === "ERR_PIN") throw new KitError("changed", kit.phone ? PHONE_CHANGED : CHANGED);
+    if (kit.pin || kit.phone) throw await unreachable(kit);
   }
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), WAIT);

@@ -227,7 +227,8 @@ export type KitAnswer = { status: number; body: string; pin: string };
 // A request to a kit at home over TLS, to the key its pin names, or with no pin to whatever key it shows first, which
 // the answer says: for the first visit to a kit found on the Wi-Fi or typed in, whose key is then kept (a QR code's
 // link names the key, so a kit scanned is never in doubt). Its errors' codes: ERR_TLS (no TLS there: a kit from before
-// it, a phone, or a build of this app from before it), ERR_PIN (a key other than the pin), ERR_OFFLINE, ERR_REQUEST.
+// it, or a phone with a build of this app from before it), ERR_PIN (a key other than the pin), ERR_OFFLINE,
+// ERR_REQUEST.
 export function kitRequest(o: KitRequest): Promise<KitAnswer> {
   if (!native?.kitRequest) return Promise.reject(Object.assign(new Error("This build can't"), { code: "ERR_TLS" }));
   return native.kitRequest(o);
@@ -248,6 +249,7 @@ export type Sharing = {
   sent: number; // bytes
   copying: number; // requests being answered
   stopped: "" | "tries" | "failed"; // why it stopped by itself: too many wrong codes, or the network
+  pin?: string; // this phone's own key, which its QR code names, as a kit's names the kit's; none from older builds
 };
 
 // This phone shared like a kit at home, for another phone on the Wi-Fi to copy from: it answers only with the code,

@@ -44,6 +44,9 @@ const byId = new Map(catalog.map((b) => [b.id, b]));
 const why = (e: unknown) => (e instanceof KitError ? e.message : "Something went wrong. Try again.");
 
 const WHERE = "It's on the kit's computer, under More, then Share with family.";
+const SHOWN =
+  "on the kit's computer, under More, then Share with family, or on the other phone, in Settings, under Share with a " +
+  "phone";
 
 // The day of the world map a map was cut from (20261120), from its file's name
 const dayOf = (file?: string) => /-(\d{8})\.pmtiles$/.exec(file ?? "")?.[1];
@@ -61,7 +64,7 @@ export function KitAtHome() {
 }
 
 // Finds the kits and phones sharing on this Wi-Fi, or takes a typed address, then asks for the code. Or reads a kit's
-// QR code, whose link has the code and the kit's own key: the one way in that nothing on the Wi-Fi can pose as.
+// or phone's QR code, whose link has the code and its own key: the one way in that nothing on the Wi-Fi can pose as.
 function Connect() {
   const c = useColors();
   const [found, setFound] = useState<FoundKit[]>();
@@ -97,13 +100,14 @@ function Connect() {
       const kit = { address, code: theCode, phone: kitFound?.phone, ...(given && { pin: given }) };
       const joined = kitFound?.phone ? {} : await joinKit(kit);
       const pin = kit.pin ?? joined.pin; // the kit's own key, from its QR code's link or this first visit
-      const { listing } = await listKit({ ...kit, ...joined, ...(pin && { pin }) });
+      const { listing, pin: seen } = await listKit({ ...kit, ...joined, ...(pin && { pin }) });
+      const kept = pin ?? seen; // a phone found on the Wi-Fi shows its key only now
       store.setHome({
         name: kitFound?.name ?? listing.name,
         address,
         code: theCode,
         ...(joined.key && { key: joined.key }),
-        ...(pin && { pin }),
+        ...(kept && { pin: kept }),
         ...(listing.phone && { phone: true }),
       });
     } catch (e) {
@@ -122,10 +126,10 @@ function Connect() {
     setScanning((await cameraAccess()) ? "on" : "no");
   }
 
-  // A code the camera read: a kit's link goes in as if pasted, and connects
+  // A code the camera read: a kit's or phone's link goes in as if pasted, and connects
   function scanned(text: string) {
     const kit = readAddress(text);
-    if (!kit?.code) return setProblem(`That's not a kit's QR code. ${WHERE}`);
+    if (!kit?.code) return setProblem(`That's not a kit's or a phone's QR code. Scan the one ${SHOWN}.`);
     setScanning(undefined);
     setTyping(true);
     setAddress(text);
@@ -178,7 +182,7 @@ function Connect() {
         />
       </Group>
       {scanning === "on" && Scanner ? (
-        <Group label="QR code" footer={problem ?? `Hold this phone up to the kit's QR code. ${WHERE}`}>
+        <Group label="QR code" footer={problem ?? `Hold this phone up to the QR code ${SHOWN}.`}>
           <Scanner testID="kit-scanner" style={styles.camera} onScan={(e) => scanned(e.nativeEvent.data)} />
         </Group>
       ) : null}

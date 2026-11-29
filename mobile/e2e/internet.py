@@ -16,6 +16,11 @@ a P-256 key of its own, made afresh with openssl (its pin is in the log), for th
 The website's phone.json (site/public/phone.json), which says which words the tip jar shows, so no test reads the
 real one.
 
+Another phone on the Wi-Fi, for the phone under test sharing like a kit at home (e2e/share*.js): Maestro's scripts run
+on this computer, and can't speak TLS to a key of the phone's own, so they ask here, and this asks the phone, over TLS
+to whatever key it shows, as another phone does the first time: /phone/data/files is its /data/files, 502 when it
+doesn't answer, and /phone-pin its key's pin.
+
 python3 mobile/e2e/internet.py [PORT [BOOKS [MAP]]], and build the app with
 EXPO_PUBLIC_KIWIX_CATALOG=http://localhost:PORT/catalog/v2/entries
 EXPO_PUBLIC_PROTOMAPS_BUILDS=http://localhost:PORT/protomaps/builds.json
@@ -28,6 +33,7 @@ or, for an Android emulator, 10.0.2.2:PORT in place of localhost:PORT: the emula
 
 import base64
 import hashlib
+import http.client
 import json
 import re
 import socket
@@ -52,6 +58,7 @@ KIT_MAP = "downloads/maps/tiles/basemap.pmtiles"
 KIT_ASSETS = "downloads/maps/viewer/basemaps-assets/2026-11-01/basemaps-assets-main"
 REGIONS = Path(__file__).resolve().parents[2] / "site" / "regions.json"
 PHONE = Path(__file__).resolve().parents[2] / "site" / "public" / "phone.json"
+SHARING = ("127.0.0.1", 8000)  # the phone under test sharing: the simulator's port, or the emulator's forwarded here
 
 
 def world_map() -> Path | None:
@@ -118,6 +125,8 @@ class Internet(BaseHTTPRequestHandler):
         base = f"http://{self.headers.get('Host', f'localhost:{PORT}')}"
         if url.path.startswith("/data/"):
             return self.kit(url.path)
+        if url.path.startswith("/phone/") or url.path == "/phone-pin":
+            return self.phone(self.path.removeprefix("/phone"))
         if url.path == "/phone.json":
             return self.send(PHONE.read_bytes(), "application/json")
         if url.path == "/catalog/v2/entries":
@@ -187,6 +196,46 @@ class Internet(BaseHTTPRequestHandler):
             return self.send_file(MAP / "assets" / style, "application/octet-stream")
         return self.send(b'{"error": "Nothing here."}', "application/json", 404)
 
+    def phone(self, path: str):
+        """Asks the phone under test, as another phone would: the same request, with its code and range, over TLS to
+        whatever key it shows. /phone-pin answers that key's pin instead."""
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # the phone's certificate is its own: its key is what says it's the phone
+        conn = http.client.HTTPSConnection(*SHARING, timeout=10, context=context)
+        headers = {name: self.headers[name] for name in ("Authorization", "Range") if self.headers.get(name)}
+        try:
+            conn.connect()
+            if path == "-pin":
+                return self.send(pin_of(conn.sock.getpeercert(binary_form=True)).encode(), "text/plain")
+            conn.request(self.command, path, headers=headers)
+            answer = conn.getresponse()
+            body = answer.read()
+        except (OSError, http.client.HTTPException, subprocess.CalledProcessError):
+            return self.send(b'{"error": "The phone does not answer."}', "application/json", 502)
+        finally:
+            conn.close()
+        kind = answer.getheader("Content-Type") or "application/octet-stream"
+        extra = [("Content-Range", r)] if (r := answer.getheader("Content-Range")) else []
+        return self.send(body, kind, answer.status, extra=extra)
+
+
+def pin(spki: bytes) -> str:
+    """A key's pin, as a QR code gives it: the SHA-256 of its SubjectPublicKeyInfo, in URL-safe base64 without
+    padding"""
+    return base64.urlsafe_b64encode(hashlib.sha256(spki).digest()).rstrip(b"=").decode()
+
+
+def pin_of(certificate: bytes) -> str:
+    """The pin of the key in a certificate, in DER"""
+    pem = subprocess.run(
+        ["openssl", "x509", "-inform", "DER", "-noout", "-pubkey"], input=certificate, check=True, capture_output=True
+    )
+    spki = subprocess.run(
+        ["openssl", "pkey", "-pubin", "-outform", "DER"], input=pem.stdout, check=True, capture_output=True
+    )
+    return pin(spki.stdout)
+
 
 def kit_tls() -> ssl.SSLContext:
     """The kit's own key, a P-256 key as a kit's is, in a certificate of its own, and the key's pin as a kit's QR code
@@ -199,8 +248,7 @@ def kit_tls() -> ssl.SSLContext:
         check=True,
     )
     der = subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"], check=True, capture_output=True)
-    pin = base64.urlsafe_b64encode(hashlib.sha256(der.stdout).digest()).rstrip(b"=").decode()
-    print(f"The kit at home's pin: {pin}", flush=True)
+    print(f"The kit at home's pin: {pin(der.stdout)}", flush=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
     return context

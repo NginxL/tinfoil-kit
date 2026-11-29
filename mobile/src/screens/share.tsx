@@ -2,10 +2,11 @@ import { File } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, AppState, Platform, ScrollView, StyleSheet, Text } from "react-native";
+import { ActivityIndicator, AppState, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { newCode, sharing, startSharing, stopSharing, type Sharing } from "../../modules/kit-files";
 import { Group, Row } from "@/components/group";
+import { QR } from "@/components/qr";
 import { libraryPath } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { mapsPath } from "@/kit/maps";
@@ -35,7 +36,8 @@ const here = (): Here => ({ library: libraryPath(), maps: mapsPath(), size: file
 // The code in two groups, as the kit shows its own: 4821 7736
 const pretty = (code: string) => code.replace(/^(\d{4})(\d{4})$/, "$1 $2");
 
-// This phone's books and map, for another phone on the Wi-Fi to copy: shared while this screen is open, with a code
+// This phone's books and map, for another phone on the Wi-Fi to copy: shared while this screen is open, with a code,
+// over TLS with this phone's own key. Its QR code, like a kit's, names the key, so nothing else can pose as this phone.
 export function Share() {
   const c = useColors();
   const { items, map, shareCode } = useKit();
@@ -77,6 +79,10 @@ export function Share() {
 
   const port = state?.port || 8000;
   const addresses = (state?.addresses ?? []).map((a) => (port === 8000 ? a : `${a}:${port}`));
+  const link =
+    shareCode && state?.on && state.pin && addresses.length
+      ? `http://${addresses[0]}/?code=${shareCode}&pin=${state.pin}`
+      : undefined;
   const { books, map: kitMap } = what.listing;
   const nothing = books.length === 0 && !kitMap;
 
@@ -92,13 +98,25 @@ export function Share() {
           />
         </Group>
       ) : null}
+      {link ? (
+        <Group
+          label="QR code"
+          footer="On the other phone, in Settings, tap Copy from a kit or phone, then Scan its QR code."
+        >
+          <View style={styles.qr}>
+            <QR testID="share-qr" text={link} size={260} />
+          </View>
+        </Group>
+      ) : null}
       <Group
         label="Code"
         footer={
           problem ??
-          `On the other phone, in Settings, tap Copy from a kit or phone. Pick ${name}` +
-            (addresses.length ? ` or type ${addresses[0]}` : "") +
-            ", then type this code."
+          (link
+            ? `Or pick ${name} there, or type ${addresses[0]}, then type this code.`
+            : `On the other phone, in Settings, tap Copy from a kit or phone. Pick ${name}` +
+              (addresses.length ? ` or type ${addresses[0]}` : "") +
+              ", then type this code.")
         }
       >
         <Text testID="share-code" selectable style={[styles.code, { color: c.ink }]}>
@@ -141,6 +159,7 @@ export function Share() {
 }
 
 const styles = StyleSheet.create({
+  qr: { padding: space.l },
   code: {
     fontSize: 34,
     fontWeight: "600",

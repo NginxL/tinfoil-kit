@@ -7,12 +7,27 @@ import { store } from "@/kit/store";
 
 import { Share } from "./share";
 
+const PIN = "f".repeat(43); // this phone's own key, as its QR code names it
 const mockPhone = {
   started: [] as ShareOptions[],
   stops: 0,
-  state: { on: true, port: 8000, addresses: ["192.168.1.31"], sent: 0, copying: 0, stopped: "" } as Sharing,
+  state: { on: true, port: 8000, addresses: ["192.168.1.31"], sent: 0, copying: 0, stopped: "", pin: PIN } as Sharing,
   codes: ["48217736", "11112222"],
 };
+// what each QR code drawn holds
+const mockQR: string[] = [];
+jest.mock("qrcode-generator", () => {
+  const make = jest.requireActual<typeof import("qrcode-generator")>("qrcode-generator");
+  return (...args: Parameters<typeof make>) => {
+    const qr = make(...args);
+    const add = qr.addData.bind(qr);
+    qr.addData = (data: string) => {
+      mockQR.push(data);
+      add(data);
+    };
+    return qr;
+  };
+});
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
 jest.mock("expo-keep-awake", () => ({ activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} }));
 jest.mock("../../modules/kit-files", () => ({
@@ -61,6 +76,10 @@ test("while the screen is open, the phone shares its books and map with its code
   expect(await screen.findByTestId("share-on", {}, { timeout: 3000 })).toBeOnTheScreen();
   expect(screen.getByText("Sharing as iPhone")).toBeOnTheScreen();
   expect(await screen.findByText(/type 192\.168\.1\.31, then type this code/, {}, { timeout: 3000 })).toBeOnTheScreen();
+  // and its QR code, whose link, as a kit's, has the code and this phone's own key
+  expect(screen.getByTestId("share-qr")).toBeOnTheScreen();
+  expect(screen.getByText(/then Scan its QR code/)).toBeOnTheScreen();
+  expect(mockQR.at(-1)).toBe(`http://192.168.1.31/?code=48217736&pin=${PIN}`);
 
   const stops = mockPhone.stops;
   await act(async () => unmount());

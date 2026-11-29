@@ -244,7 +244,7 @@ Sharing with the phones and laptops at home is off until the person turns it on:
 - Linux: autostart is a systemd user service (`systemctl --user status tinfoil-kit`) that starts at boot once lingering is on (`sudo loginctl enable-linger $USER`; the kit tries it and says if it needs you). Mac: a LaunchAgent that starts when the person logs in, so turn on automatic login on a Mac that's a server, and keep the kit on its own disk. Windows: "Tinfoil Kit.cmd" in the Startup folder, which starts Open Tinfoil Kit for Windows.bat minimized when the person signs in, so keep that PC signed in (locking it is fine) and plugged in. While it shares, the kit keeps Windows from sleeping.
 - Windows asks whether tinfoilkit-windows-x64.exe may use the network the first time the kit shares: the person clicks Allow access. If phones still can't connect, the Wi-Fi needs to be a private network (Settings > Network & internet), and that program allowed for private networks in Windows Security > Firewall & network protection > Allow an app through firewall.
 - `./kit autostart off` stops it starting by itself; UNINSTALL does that too. On Windows it doesn't stop a kit that's running, and turning sharing on or off needs a restart there: close the kit's window and start it again.
-- The traffic is plain HTTP inside the home network: share it on the person's own Wi-Fi or hotspot, not a public one.
+- Browsers reach it over plain HTTP inside the home network: share it on the person's own Wi-Fi or hotspot, not a public one. The phone app's connection is encrypted and checked against the kit's own key, which the QR code carries.
 
 ## Update it
 
@@ -323,7 +323,7 @@ Project NOMAD (Crosstalk Solutions, Apache-2.0, https://github.com/Crosstalk-Sol
 
 - `./kit update` installs new kit code only if the maintainer's release key signed it, checked against tools/release-signers in the copy already there. The key never touches GitHub.
 - Every download comes straight from its publisher over HTTPS. Each release names the exact build of every program, with its SHA-256, in tools/pins.json, signed with the rest. Books, models and map data are checked against the publisher's checksum wherever one is posted (the map tiles and fonts have none). Nothing is hosted or mirrored by this project.
-- The servers listen on 127.0.0.1. Sharing is off until the person turns it on; then a gate, on port 8000 by default, asks for an 8-digit code. It's plain HTTP, so share on the person's own Wi-Fi or hotspot, not a public network.
+- The servers listen on 127.0.0.1. Sharing is off until the person turns it on; then a gate, on port 8000 by default, asks for an 8-digit code. Browsers reach it over plain HTTP, so share on the person's own Wi-Fi or hotspot, not a public network; the phone app's connection is encrypted.
 - To check a release before running it, download tinfoilkit-TAG.tar.gz and its .sig from the release, then run in a kit's app folder (or a clone's kit folder) `ssh-keygen -Y verify -f tools/release-signers -I tinfoilkit-release -n tinfoilkit-release -s tinfoilkit-TAG.tar.gz.sig < tinfoilkit-TAG.tar.gz`.
 - Security problems go to https://github.com/tudor-city-ventures/tinfoil-kit/security/advisories/new, never a public issue.
 

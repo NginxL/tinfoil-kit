@@ -12,11 +12,12 @@ Tinfoil Kit is a free project with one maintainer, so there's no promised reply 
 
 - Getting past the signature check in `./kit update` or the checksum checks in `./kit sync`, or anything either writes outside the kit folder.
 - Another computer reaching the kit's servers, a website getting more from them than the README's Security section says it can, or getting past the sharing gate's access code.
+- Reading or changing what the phone app copies from a kit or another phone, which goes encrypted to that kit's or phone's own key.
 - Running code through the kit page, a book or a map.
 - A source in `kit.json` serving something other than what it claims.
 - tinfoilkit.com, and this repo's GitHub Actions: anything that gets a change into `main` or a release without the maintainer.
 
-Not in scope: bugs in llama.cpp, Kiwix, Photon, GraphHopper or the other programs the kit downloads (report those to their projects), and someone on a network you share reading the sharing gate's traffic, which is plain HTTP (the README says to share on networks you trust).
+Not in scope: bugs in llama.cpp, Kiwix, Photon, GraphHopper or the other programs the kit downloads (report those to their projects), and someone on a network you share reading a browser's traffic to the sharing gate, which is plain HTTP (the README says to share on networks you trust).
 
 ## Check what you run
 

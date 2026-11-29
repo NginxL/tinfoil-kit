@@ -90,11 +90,15 @@ test("what the kit has, asked with its code, and what to do when that fails", as
   expect(await told()).toMatch(/turn off mobile data while you copy/);
   mockNetwork = "WIFI";
 
-  // a phone shared like a kit: where its code is, and where it shares, are on the phone
+  // a phone shared like a kit, always over TLS: where its code is, and where it shares, are on the phone
   const phone = { ...kit, phone: true };
-  const said = (get: typeof fetch) => listKit(phone, net(get)).catch((e: KitError) => e.message);
-  expect(await said(answer(401, { error: "this needs the phone's code" }))).toMatch(/on the other phone/);
-  expect(await said(offline)).toMatch(/Share with a phone/);
+  const over =
+    (status: number, body: unknown) =>
+    async (_o: KitRequest): Promise<KitAnswer> => ({ status, body: JSON.stringify(body), pin: PIN });
+  const said = (secure: typeof tlsFails) => listKit(phone, net(get, secure)).catch((e: KitError) => e.message);
+  expect(await said(over(401, { error: "this needs the phone's code" }))).toMatch(/on the other phone/);
+  expect(await said(tlsFails)).toMatch(/Share with a phone/);
+  expect(asked).toHaveLength(1); // never plain HTTP to a phone
 });
 
 test("the kit gives the phone a key of its own for its code, which the phone sends from then on", async () => {
@@ -176,10 +180,20 @@ test("over TLS to the kit's own key: the one it shows first, kept, then no other
   // a kit whose key the phone has never answers without TLS: whatever does isn't the kit
   expect((await problem(listKit({ ...kit, pin: PIN }, net(get))))[0]).toBe("unreachable");
   expect(plain).toEqual([]);
-  // a kit from before TLS, and a phone, answer plain HTTP
+  // a kit from before TLS answers plain HTTP
   expect(await listKit(kit, net(get))).toEqual({ listing });
-  expect(await listKit({ ...kit, phone: true }, net(get, secure))).toEqual({ listing });
-  expect(plain).toEqual(["http://192.168.1.20:8000/data/files", "http://192.168.1.20:8000/data/files"]);
+  expect(plain).toEqual(["http://192.168.1.20:8000/data/files"]);
+
+  // a phone has a key of its own, kept as a kit's is, and never answers plain HTTP: whatever does isn't the phone
+  const phone = { ...kit, phone: true };
+  shows = PIN;
+  expect(await listKit(phone, net(get, secure))).toEqual({ listing, pin: PIN });
+  expect((await problem(listKit(phone, net(get))))[0]).toBe("unreachable");
+  expect(plain).toHaveLength(1);
+  shows = "another".padEnd(43, "x"); // Tinfoil Kit installed on it again, or something posing as the phone
+  const [again, told] = await problem(listKit({ ...phone, pin: PIN }, net(get, secure)));
+  expect(again).toBe("changed");
+  expect(told).toMatch(/^That phone can't prove it's the right one\. If Tinfoil Kit was installed on it again/);
 });
 
 test("a kit's book is the phone's own, in whichever edition the kit has", () => {

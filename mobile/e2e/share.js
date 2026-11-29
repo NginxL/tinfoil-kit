@@ -1,9 +1,11 @@
-// This phone shared on its Wi-Fi, as another phone sees it: nothing without its code, then the listing a kit gives,
-// with a book of the try-it kit and the map, a part of the book, and nothing outside what it lists. share.yaml runs it
-// once it has copied the code from the Share screen.
+// This phone shared on its Wi-Fi, as another phone sees it: over TLS to the phone's own key, nothing without its
+// code, then the listing a kit gives, with a book of the try-it kit and the map, a part of the book, and nothing
+// outside what it lists; and over plain HTTP, nothing at all. Maestro can't speak TLS to a key of the phone's own, so
+// internet.py asks the phone for it (/phone/...), as another phone does. share.yaml runs it once it has copied the
+// code from the Share screen.
 /* global maestro, http, json, output -- Maestro's own */
 const code = maestro.copiedText.replace(/\D/g, "");
-const top = "http://127.0.0.1:8000/data/files";
+const top = "http://127.0.0.1:19100/phone/data/files";
 const ask = (path, headers) =>
   http.get(top + path, { headers: Object.assign({ Authorization: "Bearer " + code }, headers) });
 const encode = (path) => path.split("/").map(encodeURIComponent).join("/");
@@ -17,6 +19,13 @@ const listing = listed.status === 200 ? json(listed.body) : { books: [] };
 const book = listing.books.find((b) => b.id === "zimgit-water_en");
 const part = book ? ask("/" + encode(book.files[0].path), { Range: "bytes=0-3" }) : { status: 0, body: "" };
 const outside = ask("/maps/style/..%2F..%2Fkit.json", {});
+const key = http.get("http://127.0.0.1:19100/phone-pin");
+let plain = "nothing";
+try {
+  plain = String(http.get("http://127.0.0.1:8000/data/files", { headers: { Authorization: "Bearer " + code } }).status);
+} catch {
+  plain = "nothing"; // only TLS answers there
+}
 
 const seen = {
   none: none.status,
@@ -28,6 +37,8 @@ const seen = {
   part: part.status,
   zim: String(part.body).slice(0, 3),
   outside: outside.status,
+  pin: key.status === 200 ? key.body : key.status,
+  plain,
 };
 const ok =
   seen.none === 401 &&
@@ -38,5 +49,7 @@ const ok =
   /^maps\/us-alabama-\d{8}\.pmtiles$/.test(seen.map || "") &&
   seen.part === 206 &&
   seen.zim === "ZIM" &&
-  seen.outside === 404;
+  seen.outside === 404 &&
+  /^[A-Za-z0-9_-]{43}$/.test(String(seen.pin)) &&
+  seen.plain === "nothing";
 output.shared = ok ? "ok" : JSON.stringify(seen);

@@ -8,6 +8,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
@@ -19,6 +21,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.math.BigInteger
 import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -30,10 +33,15 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLDecoder
 import java.net.UnknownHostException
+import java.security.KeyPairGenerator
+import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.Principal
+import java.security.PrivateKey
 import java.security.cert.Certificate
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.security.spec.ECGenParameterSpec
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -44,8 +52,12 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
+import javax.security.auth.x500.X500Principal
 import kotlin.concurrent.thread
 
 // The kits shared on this Wi-Fi. Each says it's there by Bonjour, as _tinfoilkit._tcp under its computer's name (the
@@ -129,8 +141,59 @@ class ShareOptions : Record {
   @Field val folders: Map<String, String> = emptyMap() // a folder's path in it (the map's fonts and icons), and here
 }
 
+// This phone's own key for sharing, as a kit has its own: why, in Home.swift. Android's keystore makes the key and
+// keeps it, so it never leaves the keystore, and signs a certificate for it that TLS sends.
+internal object PhoneKey {
+  private const val ALIAS = "tinfoilkit-share"
+
+  // TLS with this phone's key, and its pin: the key's made the first time
+  fun load(): Pair<SSLContext, String> {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    if (!store.containsAlias(ALIAS)) make()
+    val key = store.getKey(ALIAS, null) as? PrivateKey ?: throw IOException("No key")
+    val chain = store.getCertificateChain(ALIAS)?.filterIsInstance<X509Certificate>()?.toTypedArray()
+    if (chain.isNullOrEmpty()) throw IOException("No certificate")
+    return SSLContext.getInstance("TLS").apply { init(arrayOf(Own(key, chain)), null, null) } to KitTLS.pinOf(chain[0])
+  }
+
+  private fun make() {
+    val day = 86_400_000L
+    val now = System.currentTimeMillis()
+    val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+      .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+      .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256) // TLS hashes for itself
+      .setCertificateSubject(X500Principal("CN=Tinfoil Kit"))
+      .setCertificateSerialNumber(BigInteger.ONE)
+      .setCertificateNotBefore(Date(now - day))
+      .setCertificateNotAfter(Date(now + 20 * 365 * day))
+      .build()
+    KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(spec) }
+      .generateKeyPair()
+  }
+
+  // The one key and certificate this phone answers with, whatever the other side asks
+  private class Own(private val key: PrivateKey, private val chain: Array<X509Certificate>) : X509ExtendedKeyManager() {
+    override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String = ALIAS
+
+    override fun chooseEngineServerAlias(keyType: String?, issuers: Array<out Principal>?, engine: SSLEngine?): String =
+      ALIAS
+
+    override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> = arrayOf(ALIAS)
+
+    override fun getCertificateChain(alias: String?): Array<X509Certificate> = chain
+
+    override fun getPrivateKey(alias: String?): PrivateKey = key
+
+    // never a client
+    override fun chooseClientAlias(types: Array<out String>?, from: Array<out Principal>?, s: Socket?): String? = null
+
+    override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
+  }
+}
+
 // This phone shared like a kit at home, for another phone on the Wi-Fi to copy its books and map: what it serves, and
-// why, is in Home.swift. On Android, a thread for each connection, and it stops when the share screen goes.
+// why, is in Home.swift. On Android, a thread for each connection, and it stops when the share screen goes. Over TLS
+// with this phone's own key (PhoneKey), which its QR code names.
 object Sharing {
   private const val KIT_PORT = 8000 // a kit's, so a typed address needs none
   private const val TRIES = 10 // wrong codes, then it stops: as many as a kit allows from one address in 10 minutes
@@ -150,6 +213,7 @@ object Sharing {
   private val open: MutableSet<Socket> = Collections.synchronizedSet(mutableSetOf())
   private val asking: MutableSet<Socket> = Collections.synchronizedSet(mutableSetOf()) // being answered
   private val pool = Executors.newCachedThreadPool()
+  private var key: Pair<SSLContext, String>? = null // this phone's own, once loaded
 
   // The port it listens on: a kit's, or any other if something else has that one
   fun start(context: Context, o: ShareOptions): Int = synchronized(lock) {
@@ -158,7 +222,12 @@ object Sharing {
     wrong = 0
     stopped = ""
     sent.set(0)
-    val socket = listen(KIT_PORT) ?: listen(0) ?: throw IOException("Can't share on this network")
+    val tls = key ?: try {
+      PhoneKey.load().also { key = it }
+    } catch (e: Exception) {
+      throw Failure("ERR_SHARE", "This phone can't make its key for sharing")
+    }
+    val socket = listen(tls.first, KIT_PORT) ?: listen(tls.first, 0) ?: throw IOException("Can't share on this network")
     server = socket
     port = socket.localPort
     val app = context.applicationContext
@@ -177,12 +246,14 @@ object Sharing {
       "sent" to sent.get().toDouble(),
       "copying" to asking.size,
       "stopped" to stopped,
+      "pin" to (key?.second ?: ""),
     )
   }
 
-  // On IPv4 only: 0.0.0.0
-  private fun listen(port: Int): ServerSocket? {
-    val socket = ServerSocket()
+  // On IPv4 only: 0.0.0.0. TLS 1.3, or 1.2 for an older phone
+  private fun listen(tls: SSLContext, port: Int): ServerSocket? {
+    val socket = tls.serverSocketFactory.createServerSocket() as SSLServerSocket
+    socket.enabledProtocols = socket.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
     return try {
       socket.reuseAddress = true // started again at once, on the same port
       socket.bind(InetSocketAddress(InetAddress.getByAddress(ByteArray(4)), port))
@@ -461,7 +532,8 @@ class KitRequestOptions : Record {
 // it. The kit's certificate is its own, signed by nobody else, so its key is all that's checked, and no other key gets
 // through. Each key has a TLS context of its own, so a connection made for one key is never used for another.
 internal object KitTLS {
-  const val WRONG = "The kit can't prove it's the right one. Open it in Settings to connect again."
+  const val WRONG =
+    "The kit or phone it comes from can't prove it's the right one. Open it in Settings to connect again."
   private const val MOST = 16 shl 20 // bytes of an answer: far past any kit's listing
 
   fun pinOf(cert: Certificate): String = Base64.encodeToString(
