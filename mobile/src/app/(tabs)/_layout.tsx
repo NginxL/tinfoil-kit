@@ -7,8 +7,9 @@ import { useColors } from "@/theme";
 export default function TabsLayout() {
   const c = useColors();
   return (
-    // Android's bar is Material 3's, its chosen tab on a pale orange; iOS draws its own
+    // Android's bar is Material 3's: every tab named, the chosen one on a pale orange. iOS draws its own
     <NativeTabs
+      labelVisibilityMode="labeled"
       tintColor={c.accent}
       backgroundColor={Platform.OS === "android" ? c.bar : undefined}
       indicatorColor={c.indicator}
