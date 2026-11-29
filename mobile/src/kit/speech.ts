@@ -5,12 +5,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import * as phone from "../../modules/kit-files";
+import { allow, turnOn } from "@/kit/permissions";
 import { faked, fake, useFakes } from "@/kit/qa";
 
 // checking: for a moment, until the phone says; unsupported: no talking to type on this phone, so typing alone;
 // needs-model: the phone's speech model waits to be asked for, which start() does; downloading: it's coming; idle:
-// ready to listen; asking: for the microphone, or starting; listening; denied: the microphone isn't allowed, which the
-// phone's Settings can change (Linking.openSettings); error: listening stopped by itself, keeping the words so far.
+// ready to listen; asking: for the microphone (after the pop-up that says why, permissions.ts), or starting; listening;
+// denied: the microphone isn't allowed, which the phone's Settings can change; error: listening stopped by itself,
+// keeping the words so far.
 export type Dictation =
   "checking" | "unsupported" | "needs-model" | "downloading" | "idle" | "asking" | "listening" | "denied" | "error";
 
@@ -158,7 +160,8 @@ export function useDictation(onDone: (words: string) => void): {
     setState("asking");
     setText("");
     const f = faked().dictation;
-    const allowed = f ? f !== "denied" : await phone.micAccess();
+    if (f === "denied") await turnOn("microphone"); // pretended: as the phone says after a no
+    const allowed = f ? f !== "denied" : await allow("microphone", phone.micAccess);
     if (!alive.current) return;
     if (!allowed) return setState("denied");
     const s = f ? pretend(heard, ended) : phone.dictate(heard, ended);

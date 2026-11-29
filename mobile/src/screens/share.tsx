@@ -17,6 +17,7 @@ import { QR } from "@/components/qr";
 import { libraryPath } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { mapsPath } from "@/kit/maps";
+import { allow } from "@/kit/permissions";
 import { shared, type Here, type Shared } from "@/kit/share";
 import { store, useKit } from "@/kit/store";
 import { column, space, useColors } from "@/theme";
@@ -65,12 +66,16 @@ export function Share() {
     if (!shareCode) return;
     let gone = false;
     const { listing, files, folders } = JSON.parse(options) as Shared;
-    const start = () => {
-      setProblem(undefined);
-      startSharing({ name, code: shareCode, listing: JSON.stringify(listing), files, folders }).catch(
-        () => gone || setProblem("This phone can't share on this network. Check its Wi-Fi, then come back here."),
-      );
-    };
+    // iOS asks about the local network the first time, after the pop-up that says why
+    const allowed = allow("network");
+    const start = () =>
+      void allowed.then((yes) => {
+        if (!yes || gone) return;
+        setProblem(undefined);
+        startSharing({ name, code: shareCode, listing: JSON.stringify(listing), files, folders }).catch(
+          () => gone || setProblem("This phone can't share on this network. Check its Wi-Fi, then come back here."),
+        );
+      });
     start();
     void activateKeepAwakeAsync("share").catch(() => {});
     const look = setInterval(() => gone || setState(sharing()), LOOK);

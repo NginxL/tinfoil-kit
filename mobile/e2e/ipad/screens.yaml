@@ -85,3 +85,19 @@ appId: com.tinfoilkit.app
 - takeScreenshot: settings-wide-${LOOK}
 - setOrientation: PORTRAIT
 - takeScreenshot: settings-${LOOK}
+# The pop-up before the phone asks for a permission, in the middle of the screen: the first of the testing menu's, left
+# up, as the next run starts the app again
+- runFlow: ../steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "permission-tour"
+- tapOn:
+    id: "permission-tour"
+- extendedWaitUntil:
+    visible: "See where you are"
+    timeout: 10000
+- takeScreenshot: permission-${LOOK}
+- setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: permission-wide-${LOOK}
+- setOrientation: PORTRAIT

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { Proof } from "../../modules/kit-files";
 import type { Card } from "./backers";
 import type { HomeKit, KitFile, KitMapFrom } from "./home";
+import type { Need } from "./permissions";
 import type { Tips } from "./tips";
 
 export type Status = "queued" | "downloading" | "checking" | "ready" | "failed";
@@ -64,6 +65,9 @@ export type State = {
   noTipCard?: boolean; // Reading's tip card put away with Not now
   crashReports?: boolean; // false once turned off in Settings: on until then (sentry.ts)
   backer?: Backer;
+  // what the phone's permissions don't say (permissions.ts): the pop-up before iOS's local network question was
+  // shown, and which Android said it won't ask for again
+  permissions?: { network?: boolean; off?: Partial<Record<Need, boolean>> };
 };
 
 export type Storage = { read(): Promise<string | null>; write(text: string): Promise<void> };
@@ -111,6 +115,9 @@ export function createStore(storage: Storage) {
     },
     understand() {
       set({ ...state, understood: true });
+    },
+    setPermission(kept: NonNullable<State["permissions"]>) {
+      set({ ...state, permissions: { ...state.permissions, ...kept } });
     },
     queue(id: string, edition?: string) {
       if (state.items[id]) return;

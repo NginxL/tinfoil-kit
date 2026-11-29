@@ -511,12 +511,8 @@ function Composer({
   const listening = talk.state === "listening";
   const waiting = talk.state === "asking" || talk.state === "downloading";
   const mic = !off && talk.state !== "checking" && talk.state !== "unsupported" && (listening || waiting || !can);
-  // Refused the microphone, which comes only from a tap on it: where to allow it
-  useEffect(() => {
-    if (talk.state === "denied") noMic();
-  }, [talk.state]);
+  // Refused the microphone, the next tap asks again, or says where to turn it on (permissions.ts)
   function onMic() {
-    if (talk.state === "denied") return noMic();
     if (talk.state === "needs-model")
       return Alert.alert(
         "Talk to type",
@@ -603,13 +599,6 @@ function Composer({
       </View>
     </SafeAreaView>
   );
-}
-
-function noMic() {
-  Alert.alert("Tinfoil Kit can't use the microphone", "You can allow it in Settings.", [
-    { text: "Not now", style: "cancel" },
-    { text: "Open Settings", onPress: () => Linking.openSettings() },
-  ]);
 }
 
 // One question and its answer

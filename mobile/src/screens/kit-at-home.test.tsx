@@ -1,12 +1,17 @@
-import { afterEach, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 
+import { PermissionPopUp } from "@/components/permission";
 import { catalog } from "@/kit/catalog";
 import { place } from "@/kit/places";
 import { store } from "@/kit/store";
 
 import { KitAtHome } from "./kit-at-home";
 
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
+);
 const mockKits = [
   { name: "Kitchen Mac", host: "192.168.1.20", port: 8000, phone: false },
   { name: "Pixel 9", host: "192.168.1.31", port: 8000, phone: true },
@@ -95,12 +100,28 @@ global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     : no;
 }) as unknown as typeof fetch;
 
+beforeEach(() => store.setPermission({ network: true })); // the pop-up before iOS's local network question, once
 afterEach(() =>
   act(() => {
     store.stopMap();
     store.setHome(undefined);
   }),
 );
+
+test("an iPhone says why before it first looks on the Wi-Fi, where iOS asks", async () => {
+  store.setPermission({ network: false });
+  const user = userEvent.setup();
+  await render(
+    <>
+      <KitAtHome />
+      <PermissionPopUp />
+    </>,
+  );
+  expect(await screen.findByText("Find kits on your Wi-Fi")).toBeOnTheScreen();
+  expect(screen.getByText("Looking…")).toBeOnTheScreen();
+  await user.press(screen.getByText("Continue"));
+  expect(await screen.findByTestId("kit-Kitchen Mac")).toBeOnTheScreen();
+});
 
 test("a kit found on the Wi-Fi lets the phone in with its code, then its books copy with a tap", async () => {
   const user = userEvent.setup();

@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 
 import { Splash } from "@/components/splash";
+import { PermissionPopUp } from "@/components/permission";
 import { useHeader } from "@/components/tab-stack";
 import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
@@ -58,6 +59,8 @@ export default function RootLayout() {
           </Stack.Protected>
         </Stack>
       ) : null}
+      {/* Before the phone asks for a permission: why. Here, as no screen that asks is a modal, so it shows over any */}
+      <PermissionPopUp />
       {opening ? <Splash ready={loaded} onDone={() => setOpening(false)} /> : null}
     </>
   );

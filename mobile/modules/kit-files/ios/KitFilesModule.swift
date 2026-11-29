@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import ExpoModulesCore
 import Network
 import WebKit
@@ -179,6 +180,12 @@ public class KitFilesModule: Module {
     AsyncFunction("micAccess") { () async -> Bool in
       if #available(iOS 17.0, *) { return await AVAudioApplication.requestRecordPermission() }
       return false
+    }
+
+    // Whether iOS lets the app use the location, the microphone or the camera, without asking: "granted", "ask" (it
+    // hasn't asked yet) or "off" (the person said no, or the phone doesn't allow it), so the app can say why first
+    Function("permission") { (need: String) -> String in
+      PermissionState.of(need)
     }
 
     AsyncFunction("dictationStart") { () async throws in
@@ -410,5 +417,34 @@ final class AIWriting {
         ? "ERR_AI_TOO_LONG"
         : said.contains("ratelimited") || said.contains("concurrentrequests") ? "ERR_AI_BUSY" : "ERR_AI_FAILED"
     return Exception(name: "AI", description: error.localizedDescription, code: code)
+  }
+}
+
+// What iOS says of each permission the app asks for, without asking (src/kit/permissions.ts)
+enum PermissionState {
+  static func of(_ need: String) -> String {
+    switch need {
+    case "location":
+      switch CLLocationManager().authorizationStatus {
+      case .notDetermined: return "ask"
+      case .authorizedWhenInUse, .authorizedAlways: return "granted"
+      default: return "off"
+      }
+    case "camera":
+      switch AVCaptureDevice.authorizationStatus(for: .video) {
+      case .notDetermined: return "ask"
+      case .authorized: return "granted"
+      default: return "off"
+      }
+    case "microphone":
+      guard #available(iOS 17.0, *) else { return "off" }  // talking to type needs iOS 26
+      switch AVAudioApplication.shared.recordPermission {
+      case .undetermined: return "ask"
+      case .granted: return "granted"
+      default: return "off"
+      }
+    default:
+      return "granted"
+    }
   }
 }

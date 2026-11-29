@@ -354,9 +354,16 @@ appId: com.tinfoilkit.app
 - takeScreenshot: when-down
 - tapOn:
     id: "share-phone"
-- tapOn:
-    text: "Allow" # iOS asks to find devices on the local network
-    optional: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "permission-continue" # the first time, why it asks, then iOS's question
+          optional: true
+      - tapOn:
+          text: "Allow" # iOS asks to find devices on the local network
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "share-on"

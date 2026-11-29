@@ -4,12 +4,31 @@ import { Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "re
 
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
+import { popUp, type Need } from "@/kit/permissions";
 import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
 import { sentryOn, testCrash, testError } from "@/kit/sentry";
 import { store, useKit } from "@/kit/store";
 import { readSettings, useJar } from "@/kit/tips";
 import { clearCaches, removeBooks, removeMap } from "@/kit/wipe";
 import { column, space, useColors } from "@/theme";
+
+// Each pop-up before the phone asks for a permission (components/permission.tsx), as each platform has them
+const TOUR: [Need, boolean][] = [
+  ["location", false],
+  ["microphone", false],
+  ["camera", false],
+  [Platform.OS === "ios" ? "network" : "notifications", false],
+  ["location", true],
+  ["microphone", true],
+  ["camera", true],
+];
+
+async function tour() {
+  for (const [need, off] of TOUR) {
+    await popUp(need, off);
+    await new Promise((done) => setTimeout(done, 600)); // gone before the next comes, as iOS shows one at a time
+  }
+}
 
 // What each platform's AI can say it is (modules/kit-files), to pretend: on an iPhone, Apple Intelligence's states,
 // and the downloaded AI's on one without it
@@ -111,6 +130,12 @@ export function Testing() {
             onPress={() => fake({ dictation: value })}
           />
         ))}
+      </Group>
+      <Group
+        label="Permission pop-ups"
+        footer="Each one the app shows before the phone asks for a permission, then after a no, one after another. Their buttons go on to the next, and the phone asks nothing."
+      >
+        <Row testID="permission-tour" title="Show each pop-up" onPress={() => void tour()} />
       </Group>
       <Group
         label="Tips"

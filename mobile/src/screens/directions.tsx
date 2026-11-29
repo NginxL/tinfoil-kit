@@ -14,7 +14,6 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   ActivityIndicator,
   Linking,
-  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
@@ -50,6 +49,7 @@ import { Group, Kicker, Prep, Row, useOffline } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { size } from "@/kit/format";
+import { allow } from "@/kit/permissions";
 import { inside, place, type Place } from "@/kit/places";
 import {
   distance,
@@ -117,13 +117,8 @@ const MODES: { mode: RouteMode; label: string; icon: IconName; by: string }[] = 
 const iconOf = (f: Found): IconName =>
   f.kind === "address" ? "home" : (KINDS.find((k) => k.tags.includes(f.cat))?.icon ?? "place");
 
-// Asked the first time the person wants to know where they are. On Android an approximate location is enough.
-export async function allowed(): Promise<boolean> {
-  if (Platform.OS !== "android") return LocationManager.requestPermissions();
-  const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
-  const got = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
-  return Object.values(got).includes(PermissionsAndroid.RESULTS.GRANTED);
-}
+// Asked the first time the person wants to know where they are, after the pop-up that says why
+export const allowed = () => allow("location", () => LocationManager.requestPermissions());
 
 // Where the person is, from the phone's next fix: "off" when they said no, "lost" when it can't tell in a while
 async function whereAmI(seconds = 30): Promise<LonLat | "off" | "lost"> {
@@ -502,12 +497,13 @@ export function useGuide(p: Place | undefined, trip: Trip, way: Way | undefined)
       () => setTrip({ to: getTrip().to, mode: getTrip().mode }), // End, in Android's notification
     );
     if (!phone) LocationManager.addListener(map);
-    // Android 13 and later show the notification once allowed: asked the first time directions start
+    // Android 13 and later show the notification once allowed: asked the first time directions start, after the pop-up
+    // that says why, and not again, as directions keep talking without it
     if (phone && Platform.OS === "android" && Number(Platform.Version) >= 33 && !store.get().askedToNotify) {
       store.setAskedToNotify();
-      PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
-        .then((r) => {
-          if (r === PermissionsAndroid.RESULTS.GRANTED) phone?.note(noted.far, noted.step);
+      allow("notifications")
+        .then((yes) => {
+          if (yes) phone?.note(noted.far, noted.step);
         })
         .catch(() => {});
     }

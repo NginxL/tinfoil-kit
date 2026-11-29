@@ -1,6 +1,7 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, renderHook } from "@testing-library/react-native";
 
+import { answer } from "@/kit/permissions";
 import { fake } from "@/kit/qa";
 import { SAID, speechSupport, useDictation } from "@/kit/speech";
 
@@ -117,8 +118,10 @@ test("the testing menu pretends each state, with pretend words", async () => {
   await act(async () => jest.advanceTimersByTimeAsync(3000));
   expect(result.current.state).toBe("idle");
 
+  // as after a no the phone won't ask again: the pop-up says where to turn it on, then Not now
   await act(async () => fake({ dictation: "denied" }));
   await act(async () => result.current.start());
+  await act(async () => answer(false));
   expect(result.current.state).toBe("denied");
 
   await act(async () => fake({ dictation: "none" }));

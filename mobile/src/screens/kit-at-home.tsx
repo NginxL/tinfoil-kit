@@ -32,6 +32,7 @@ import {
   type HomeKit,
   type KitListing,
 } from "@/kit/home";
+import { allow } from "@/kit/permissions";
 import { spaceLeft } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
 import { column, space, useColors } from "@/theme";
@@ -78,7 +79,9 @@ function Connect() {
 
   useEffect(() => {
     let gone = false;
-    findKits(LOOK)
+    // iOS asks about the local network the first time, after the pop-up that says why
+    allow("network")
+      .then((yes) => (yes ? findKits(LOOK) : []))
       .catch(() => [])
       .then((kits) => gone || setFound(kits));
     return () => {
@@ -123,7 +126,7 @@ function Connect() {
     setPicked(undefined);
     setTyping(false);
     setProblem(undefined);
-    setScanning((await cameraAccess()) ? "on" : "no");
+    setScanning((await allow("camera", cameraAccess)) ? "on" : "no");
   }
 
   // A code the camera read: a kit's or phone's link goes in as if pasted, and connects

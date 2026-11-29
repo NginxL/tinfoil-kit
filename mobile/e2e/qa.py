@@ -58,6 +58,7 @@ PARTS = {
 }
 SHOT = re.compile(r"[a-z0-9][a-z0-9-]*\.png")  # the test's own screens, not Maestro's of a failure
 MOVING = {"share", "share-stopped"}  # a new code on screen each run: not compared with the last run's
+MOVES = "permission-"  # nor these, whose drawings move on the iPhone
 SAME = 10  # % a video's frame can be off the screen taken then, and still be that screen
 CLOSER = 1  # % nearer another screen a frame must be to be that one instead
 CHANGED = 0.5  # % of a screen that changes before it's flagged as looking different from the last run's
@@ -613,7 +614,7 @@ def report(folder, videos, baseline, out):
         changed, new = [], []
         for name, png in sorted(shots.items()):
             old = before / f"{name}.png"
-            if name in MOVING:
+            if name in MOVING or name.startswith(MOVES):
                 continue
             if not old.exists():
                 new.append(name)

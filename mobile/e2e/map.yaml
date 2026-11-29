@@ -85,6 +85,13 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - tapOn:
     id: "map-locate"
+# Why first, in the app's own pop-up, whose one button brings up the phone's question
+- extendedWaitUntil:
+    visible: "See where you are"
+    timeout: 10000
+- tapOn:
+    id: "permission-continue"
+    label: "Why it asks, then the phone's own question"
 - tapOn: "Allow While Using App|While using the app"
 - extendedWaitUntil:
     notVisible: "Finding where you are"
@@ -131,8 +138,9 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "Map of Alabama"
     timeout: 30000
-# Location refused: Android asks again, as Maestro's refusal lets an app ask. The iPhone simulator takes "never" for
-# its location (Maestro 2.9 calls deny a wrong value there), Android deny.
+# Location refused: Android asks again, as Maestro's refusal lets an app ask, after the pop-up that says why. The iPhone
+# simulator takes "never" for its location (Maestro 2.9 calls deny a wrong value there), and won't ask again, so the
+# pop-up says where to turn it on. Android deny.
 - runFlow:
     when:
       platform: iOS
@@ -161,9 +169,24 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - tapOn:
     id: "map-locate"
-- tapOn:
-    text: "Don.t allow"
-    optional: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Location is off"
+          timeout: 10000
+      - tapOn:
+          id: "permission-later"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "permission-continue"
+      - tapOn:
+          text: "Don.t allow"
+          optional: true
 - extendedWaitUntil:
     visible: "Location is off for Tinfoil Kit. Tap to turn it on in the phone.s settings."
     timeout: 15000

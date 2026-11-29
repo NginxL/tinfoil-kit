@@ -1,11 +1,16 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 
+import { PermissionPopUp } from "@/components/permission";
 import { fake } from "@/kit/qa";
 import { SAID } from "@/kit/speech";
 
 import { Feedback } from "./feedback";
 
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
+);
 const mockSent: string[] = [];
 let mockReachable = true;
 jest.mock("@/kit/sentry", () => ({ sendFeedback: (message: string) => void mockSent.push(message) }));
@@ -71,9 +76,16 @@ test("type instead, and on a phone that can't take dictation, typing is all ther
 test("a microphone that isn't allowed says where to allow it", async () => {
   fake({ dictation: "denied" });
   const user = userEvent.setup();
-  await render(<Feedback />);
+  await render(
+    <>
+      <Feedback />
+      <PermissionPopUp />
+    </>,
+  );
   await act(async () => {});
   await user.press(screen.getByTestId("feedback-mic"));
+  expect(await screen.findByText("The microphone is off")).toBeOnTheScreen(); // the phone won't ask again
+  await user.press(screen.getByText("Not now"));
   expect(screen.getByText("Tinfoil Kit can't use the microphone. You can allow it in Settings.")).toBeOnTheScreen();
-  expect(screen.getByText("Open Settings")).toBeOnTheScreen();
+  expect(screen.getByTestId("feedback-settings")).toBeOnTheScreen();
 });

@@ -60,6 +60,7 @@ const native = requireOptionalNativeModule<{
   dictationState?(): Promise<string>; // missing from builds before talking to type
   dictationDownload?(): Promise<void>;
   micAccess?(): Promise<boolean>;
+  permission?(need: string): "granted" | "ask" | "off"; // iOS only, and missing from builds before it
   dictationStart?(): Promise<void>;
   dictationStop?(): Promise<string>;
   dictationCancel?(): Promise<void>;
@@ -638,6 +639,12 @@ export function dictationDownload(): Promise<void> {
 // Whether the app may use the microphone: the first time, the phone asks the person
 export async function micAccess(): Promise<boolean> {
   return native?.micAccess ? native.micAccess() : false;
+}
+
+// Whether iOS lets the app use it, without asking (see KitFilesModule.swift): "ask" when it hasn't asked yet, and "off"
+// when the person said no. src/kit/permissions.ts asks Android itself, and says why before either asks.
+export function permission(need: "location" | "microphone" | "camera"): "granted" | "ask" | "off" {
+  return native?.permission ? native.permission(need) : "granted";
 }
 
 // Listens until stop() or cancel(). onWords gets all the words so far, those it's sure of and its guess at the rest,

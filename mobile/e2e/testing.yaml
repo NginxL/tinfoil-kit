@@ -1,6 +1,6 @@
-# The hidden testing menu: what this build is, and the intro and the download guide again with the books kept; then
-# Wipe all data in Settings, which leaves the app as a fresh install has it, and Not now in the guide: nothing
-# downloads
+# The hidden testing menu: what this build is, each permission's pop-up, and the intro and the download guide again with
+# the books kept; then Wipe all data in Settings, which leaves the app as a fresh install has it, and Not now in the
+# guide: nothing downloads
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -10,6 +10,74 @@ appId: com.tinfoilkit.app
 - assertVisible: "Tinfoil Kit .*"
 - assertVisible: "From commit .*"
 - assertVisible: "Stand-ins at ${INTERNET}"
+# Each pop-up before the phone asks for a permission, then after a no, one after another: their buttons go on to the
+# next, and the phone asks nothing
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "permission-tour"
+- tapOn:
+    id: "permission-tour"
+    label: "Each permission's pop-up: why, before the phone asks, and after a no where to turn it on"
+- extendedWaitUntil:
+    visible: "See where you are"
+    timeout: 10000
+- takeScreenshot: permission-location
+- tapOn:
+    id: "permission-continue"
+- extendedWaitUntil:
+    visible: "Talk instead of type"
+    timeout: 10000
+- takeScreenshot: permission-microphone
+- tapOn:
+    id: "permission-continue"
+- extendedWaitUntil:
+    visible: "Scan a QR code"
+    timeout: 10000
+- takeScreenshot: permission-camera
+- tapOn:
+    id: "permission-continue"
+# The local network, which iOS alone asks about, and notifications, which Android alone does
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Find kits on your Wi-Fi"
+          timeout: 10000
+      - takeScreenshot: permission-network
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "See turns with the screen off"
+          timeout: 10000
+      - takeScreenshot: permission-notifications
+- tapOn:
+    id: "permission-continue"
+- extendedWaitUntil:
+    visible: "Location is off"
+    timeout: 10000
+- takeScreenshot: permission-location-off
+- tapOn:
+    id: "permission-later"
+- extendedWaitUntil:
+    visible: "The microphone is off"
+    timeout: 10000
+- takeScreenshot: permission-microphone-off
+- tapOn:
+    id: "permission-later"
+- extendedWaitUntil:
+    visible: "The camera is off"
+    timeout: 10000
+- takeScreenshot: permission-camera-off
+- tapOn:
+    id: "permission-later"
+- extendedWaitUntil:
+    notVisible:
+      id: "permission"
+    timeout: 10000
 # Scrolled down, past the commit, which changes with each run. The menu is long, and iOS swipes take about 4 s each
 - scrollUntilVisible:
     element:

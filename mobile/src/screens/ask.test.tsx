@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
 import { closeMenu, SideMenu } from "@/components/menu";
+import { PermissionPopUp } from "@/components/permission";
 import { MODEL, starter } from "@/kit/catalog";
 import { chats, openChat } from "@/kit/chats";
 import { fake } from "@/kit/qa";
@@ -307,7 +308,12 @@ test("talk to type: what's said shows as it's heard, and goes in the box to send
   await withBook();
   fake({ dictation: "ready" });
   const user = userEvent.setup();
-  await render(<Ask />);
+  await render(
+    <>
+      <Ask />
+      <PermissionPopUp />
+    </>,
+  );
   await user.press(await screen.findByRole("button", { name: "Say your question" }));
   await user.press(await screen.findByRole("button", { name: "Stop listening" }));
   expect(screen.getByTestId("ask-question").props.value).toBe(SAID);
@@ -316,14 +322,12 @@ test("talk to type: what's said shows as it's heard, and goes in the box to send
   expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
   expect(chats.all()[0].turns[0].question).toBe(SAID);
 
-  // The microphone not allowed: where to allow it; and the phone's speech model, downloaded once asked for
+  // The microphone not allowed: where to turn it on; and the phone's speech model, downloaded once asked for
   await act(async () => fake({ dictation: "denied" }));
   await user.press(screen.getByRole("button", { name: "New chat" }));
   await user.press(await screen.findByRole("button", { name: "Say your question" }));
-  expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
-    "Tinfoil Kit can't use the microphone",
-    "You can allow it in Settings.",
-  ]);
+  expect(await screen.findByText("The microphone is off")).toBeOnTheScreen();
+  await user.press(screen.getByText("Not now"));
   await act(async () => fake({ dictation: "download" }));
   await user.press(await screen.findByRole("button", { name: "Say your question" }));
   expect(alert.mock.calls.at(-1)![0]).toBe("Talk to type");

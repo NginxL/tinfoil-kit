@@ -71,6 +71,12 @@ appId: com.tinfoilkit.app
     timeout: 10000
 - tapOn:
     id: "feedback-mic"
+# The phone won't ask again: the pop-up says where to turn it on, and Not now leaves the way there on the screen
+- extendedWaitUntil:
+    visible: "The microphone is off"
+    timeout: 10000
+- tapOn:
+    id: "permission-later"
 - extendedWaitUntil:
     visible: "Tinfoil Kit can't use the microphone. You can allow it in Settings."
     timeout: 10000

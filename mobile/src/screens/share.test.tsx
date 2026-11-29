@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
@@ -55,6 +55,7 @@ jest.mock("expo-file-system", () => ({
 
 const book = catalog[0];
 
+beforeEach(() => store.setPermission({ network: true })); // past the pop-up before iOS's local network question
 afterEach(() => act(() => store.remove(book.id)));
 
 test("while the screen is open, the phone shares its books and map with its code, and stops when it's left", async () => {
