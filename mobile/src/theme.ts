@@ -16,6 +16,7 @@ const ios = {
   accent: "#D9531E",
   onAccent: "#FFFFFF",
   tint: "#D9531E26", // a quieter choice's background: the accent, faint
+  thumb: "#FFFFFF", // a segmented control's chosen part, on iOS
   onTint: "#C74A16",
   danger: "#FF3B30", // what can't be undone: Wipe all data
   paused: "#C7C7CC", // a download's gauge while it waits for the internet
@@ -38,6 +39,7 @@ const iosDark: Colors = {
   accent: "#E4672F",
   onAccent: "#FFFFFF",
   tint: "#E4672F38",
+  thumb: "#636366",
   onTint: "#F08A5D",
   danger: "#FF453A",
   paused: "#48484A",
@@ -58,6 +60,7 @@ const android: Colors = {
   accent: "#D9531E",
   onAccent: "#FFFFFF",
   tint: "#FDDBD0",
+  thumb: "#FFFFFF",
   onTint: "#77300F",
   danger: "#BA1A1A",
   paused: "#B4A7A3",
@@ -78,6 +81,7 @@ const androidDark: Colors = {
   accent: "#E4672F",
   onAccent: "#FFFFFF",
   tint: "#5B4138",
+  thumb: "#2E2927",
   onTint: "#FFDBCF",
   danger: "#FFB4AB",
   paused: "#5E5350",

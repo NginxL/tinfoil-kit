@@ -537,7 +537,7 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
                     on &&
                       (Platform.OS === "android"
                         ? { backgroundColor: c.tint }
-                        : [styles.picked, { backgroundColor: c.cell }]),
+                        : [styles.picked, { backgroundColor: c.thumb }]),
                   ]}
                 >
                   <Icon name={m.icon} color={ink} size={15} />
