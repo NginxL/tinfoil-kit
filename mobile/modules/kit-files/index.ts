@@ -29,6 +29,7 @@ const native = requireOptionalNativeModule<{
   stopSharing(): void;
   sharing(): Sharing;
   newCode(): string;
+  phoneName?(): string; // Android only, and missing from builds before it
   aiState?(): string | Promise<string>; // a promise on Android
   aiDownload?(cellular: boolean): Promise<void>; // Android only
   aiAnswer?(instructions: string, prompt: string): Promise<string>;
@@ -271,6 +272,12 @@ export function stopSharing() {
 
 export function sharing(): Sharing {
   return native?.sharing() ?? { on: false, port: 0, addresses: [], sent: 0, copying: 0, stopped: "" };
+}
+
+// On Android, the name the person gave the phone in Settings, else its model; undefined on an iPhone, which gives apps
+// no name but "iPhone"
+export function phoneName(): string | undefined {
+  return native?.phoneName?.();
 }
 
 // The code another phone types: 8 digits from the phone's secure random numbers

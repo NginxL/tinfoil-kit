@@ -4,6 +4,8 @@ import android.Manifest
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import expo.modules.interfaces.permissions.PermissionsStatus
@@ -154,6 +156,14 @@ class KitFilesModule : Module() {
 
     Function("sharing") {
       Sharing.state(appContext.reactContext ?: throw IllegalStateException("The app isn't running"))
+    }
+
+    // What other phones see this one as: the name the person gave it in Settings (About phone), else its model, which
+    // on many phones is a code like SM-S918B
+    Function("phoneName") {
+      val resolver = appContext.reactContext?.contentResolver
+      val given = resolver?.let { Settings.Global.getString(it, Settings.Global.DEVICE_NAME) }?.trim()
+      if (given.isNullOrEmpty()) Build.MODEL else given
     }
 
     // The code another phone types: 8 digits from the system's secure random numbers

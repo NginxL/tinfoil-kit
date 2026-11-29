@@ -1,5 +1,6 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import type { ShareOptions, Sharing } from "../../modules/kit-files";
 import { catalog } from "@/kit/catalog";
@@ -13,6 +14,7 @@ const mockPhone = {
   stops: 0,
   state: { on: true, port: 8000, addresses: ["192.168.1.31"], sent: 0, copying: 0, stopped: "", pin: PIN } as Sharing,
   codes: ["48217736", "11112222"],
+  name: "Galaxy S23", // the name the person gave it, on Android
 };
 // what each QR code drawn holds
 const mockQR: string[] = [];
@@ -38,6 +40,7 @@ jest.mock("../../modules/kit-files", () => ({
   stopSharing: () => void mockPhone.stops++,
   sharing: () => mockPhone.state,
   newCode: () => mockPhone.codes.shift(),
+  phoneName: () => mockPhone.name,
 }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/docs/library" }));
 jest.mock("@/kit/maps", () => ({ mapsPath: () => "/docs/maps" }));
@@ -94,4 +97,17 @@ test("after 10 wrong codes it stops, and shares again with a new code", async ()
   expect(store.get().shareCode).toBe("11112222");
   expect(await screen.findByText("1111 2222")).toBeOnTheScreen();
   expect(mockPhone.started.at(-1)?.code).toBe("11112222");
+});
+
+test("on Android, other phones see the name the person gave this one, not its model's code", async () => {
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  mockPhone.state = { ...mockPhone.state, on: true, stopped: "" };
+  try {
+    const { unmount } = await render(<Share />);
+    expect(await screen.findByText("Sharing as Galaxy S23", {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(mockPhone.started.at(-1)?.name).toBe("Galaxy S23");
+    await act(async () => unmount());
+  } finally {
+    os.restore();
+  }
 });

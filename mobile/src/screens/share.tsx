@@ -4,7 +4,14 @@ import { Stack } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, AppState, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { newCode, sharing, startSharing, stopSharing, type Sharing } from "../../modules/kit-files";
+import {
+  newCode,
+  phoneName as givenName,
+  sharing,
+  startSharing,
+  stopSharing,
+  type Sharing,
+} from "../../modules/kit-files";
 import { Group, Row } from "@/components/group";
 import { QR } from "@/components/qr";
 import { libraryPath } from "@/kit/downloads";
@@ -16,9 +23,10 @@ import { column, space, useColors } from "@/theme";
 
 const LOOK = 1000; // ms between looks at how the sharing is going
 
-// What other phones see this one as: an iPhone gives apps no other name
+// What other phones see this one as: on Android the name the person gave it, else its model; an iPhone gives apps no
+// other name
 function phoneName(): string {
-  if (Platform.OS === "android") return Platform.constants.Model;
+  if (Platform.OS === "android") return givenName() || Platform.constants.Model;
   return Platform.OS === "ios" && Platform.isPad ? "iPad" : "iPhone";
 }
 
