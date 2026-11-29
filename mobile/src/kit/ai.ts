@@ -14,8 +14,9 @@ import { store, useKit, type Item } from "@/kit/store";
 export type { AIState };
 
 // What it can do. `downloads`: the phone takes the AI the app downloads, having none of its own, and answers come from
-// it once it's in; `model` is its download, once asked for.
-export type AI = { state: AIState; downloads: boolean; model?: Item };
+// it once it's in; `model` is its download, once asked for. Never "old": a phone too old for its own AI takes the
+// downloaded one, or has none it can run.
+export type AI = { state: Exclude<AIState, "old">; downloads: boolean; model?: Item };
 
 // Steps citing a passage, as the phone's AI answers
 export const PRETEND =
@@ -26,9 +27,11 @@ export const PRETEND =
 const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 // The built-in AI's state, and the downloaded one's in its place on a phone with none (or too old a one) that can run
-// it: to get until it's asked for, or after its download failed
+// it: to get until it's asked for, or after its download failed. A phone without the memory for it has none it can run:
+// every phone with Apple Intelligence has more.
 export function aiFor(builtIn: AIState, fits: boolean, model?: Item): AI {
-  if (!fits || (builtIn !== "none" && builtIn !== "old")) return { state: builtIn, downloads: false };
+  if (builtIn !== "none" && builtIn !== "old") return { state: builtIn, downloads: false };
+  if (!fits) return { state: "none", downloads: false };
   const state =
     !model || model.status === "failed" ? "downloadable" : model.status === "ready" ? "ready" : "downloading";
   return { state, downloads: true, ...(model && { model }) };
@@ -60,8 +63,11 @@ export function useAI(): AI | undefined {
       back.remove();
     };
   }, []);
-  if (fakes.ai)
-    return { state: fakes.ai === "failing" ? "ready" : fakes.ai, downloads: Platform.OS === "android", model };
+  const f = fakes.ai;
+  if (f) {
+    const state = f === "failing" ? "ready" : f === "getting" ? "downloading" : f;
+    return { state, downloads: Platform.OS === "android" || f === "getting" || f === "downloadable", model };
+  }
   return builtIn && aiFor(builtIn, fits, model);
 }
 
@@ -69,8 +75,8 @@ export function useAI(): AI | undefined {
 // testing menu's pretend one takes a few seconds.
 export function aiDownload() {
   if (faked().ai) {
-    fake({ ai: "downloading" });
-    setTimeout(() => faked().ai === "downloading" && fake({ ai: "ready" }), 3000);
+    fake({ ai: "getting" });
+    setTimeout(() => faked().ai === "getting" && fake({ ai: "ready" }), 3000);
   } else if (store.get().items[MODEL.id]?.status === "failed") store.retry(MODEL.id);
   else store.queue(MODEL.id);
 }

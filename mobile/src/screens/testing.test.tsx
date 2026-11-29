@@ -68,6 +68,8 @@ test("it says what the build is, and pretends what the menu says", async () => {
   const user = userEvent.setup();
   await user.press(screen.getByText("Ready, but every answer fails"));
   expect(faked().ai).toBe("failing");
+  await user.press(screen.getByText("No Apple Intelligence: can download")); // Gemma, on an iPhone without it
+  expect(faked().ai).toBe("downloadable");
   await act(async () => fireEvent(screen.getByTestId("fake-full"), "valueChange", true));
   expect(faked().full).toBe(true);
   await act(async () => fireEvent(screen.getByTestId("fake-locked"), "valueChange", true));

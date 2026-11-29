@@ -11,15 +11,24 @@ import { readSettings, useJar } from "@/kit/tips";
 import { clearCaches, removeBooks, removeMap } from "@/kit/wipe";
 import { column, space, useColors } from "@/theme";
 
-// What each platform's AI can say it is (modules/kit-files), to pretend
+// What each platform's AI can say it is (modules/kit-files), to pretend: on an iPhone, Apple Intelligence's states,
+// and the downloaded AI's on one without it
 const AI: [Fakes["ai"], string][] = [
   [undefined, "As it is"],
   ["ready", "Ready, with pretend answers"],
   ["failing", "Ready, but every answer fails"],
-  Platform.OS === "android" ? ["downloadable", "Can download"] : ["off", "Turned off in the iPhone's Settings"],
-  ["downloading", "Downloading"],
+  ...(Platform.OS === "ios"
+    ? ([
+        ["off", "Turned off in the iPhone's Settings"],
+        ["downloading", "Apple Intelligence downloading"],
+        ["downloadable", "No Apple Intelligence: can download"],
+        ["getting", "No Apple Intelligence: downloading"],
+      ] as [Fakes["ai"], string][])
+    : ([
+        ["downloadable", "Can download"],
+        ["downloading", "Downloading"],
+      ] as [Fakes["ai"], string][])),
   ["none", "None on this phone"],
-  ...(Platform.OS === "ios" ? ([["old", "Needs a newer iOS"]] as [Fakes["ai"], string][]) : []),
 ];
 
 // Talk to type's states (speech.ts), to pretend

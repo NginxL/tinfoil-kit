@@ -33,10 +33,10 @@ const native = requireOptionalNativeModule<{
   phoneName?(): string; // Android only, and missing from builds before it
   aiState?(): string; // iOS only: Apple Intelligence
   aiAnswer?(instructions: string, prompt: string): Promise<string>; // iOS only
-  aiFits?(): boolean; // whether the phone can run the AI it downloads: Android, from the builds that have it
-  aiStream?(id: string, instructions: string, prompt: string, model?: string): Promise<string>; // model: Android only
+  aiFits?(): boolean; // whether the phone can run the AI it downloads, in the builds that have it
+  aiStream?(id: string, instructions: string, prompt: string, model?: string): Promise<string>;
   aiStop?(id: string): void;
-  aiRelease?(): void; // Android only
+  aiRelease?(): void;
   settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
   tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
@@ -317,7 +317,7 @@ export function newCode(): string {
 // The AI built into the phone, where there is one: Apple Intelligence on iPhones from iOS 26. "off" until the person
 // turns it on in Settings, "downloading" while its model comes, "old" on an iPhone before iOS 26, and "none" on a phone
 // without it, as every Android phone is: those that can run it get Google's Gemma instead, which the app downloads
-// (src/kit/ai.ts), "downloadable" until it's got.
+// (src/kit/ai.ts), "downloadable" until it's got. Gemma.swift and AI.kt run it.
 export type AIState = "ready" | "off" | "downloadable" | "downloading" | "none" | "old";
 
 const states = ["ready", "off", "downloading", "old"];
@@ -331,7 +331,7 @@ export async function aiState(): Promise<AIState> {
   }
 }
 
-// Whether the phone can run the AI the app downloads: an Android phone with enough memory (AI.kt)
+// Whether the phone can run the AI the app downloads: one with enough memory (Gemma.swift, AI.kt)
 export function aiFits(): boolean {
   try {
     return native?.aiFits?.() === true;

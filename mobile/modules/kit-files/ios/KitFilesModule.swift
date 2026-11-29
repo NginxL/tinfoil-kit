@@ -246,9 +246,21 @@ public class KitFilesModule: Module {
       throw Exception(name: "NoAI", description: "This phone has no AI built in")
     }
 
-    // Its answer as it's written: onAIText sends all of it so far, with the app's id for it, as each part comes.
-    // aiStop ends it early.
-    AsyncFunction("aiStream") { (id: String, instructions: String, prompt: String) async throws -> String in
+    // On an iPhone or iPad without it, Google's open Gemma, which the app downloads: see Gemma.swift. Whether this one
+    // can run it
+    Function("aiFits") { () -> Bool in
+      Gemma.fits
+    }
+
+    // Its answer as it's written, from the AI built in, or from the downloaded model's file: onAIText sends all of it so
+    // far, with the app's id for it, as each part comes. aiStop ends it early.
+    AsyncFunction("aiStream") {
+      (id: String, instructions: String, prompt: String, model: String?) async throws -> String in
+      if let model {
+        return try await Gemma.shared.stream(id: id, path: model, instructions: instructions, prompt: prompt) {
+          self.sendEvent("onAIText", ["id": id, "text": $0])
+        }
+      }
       #if canImport(FoundationModels)
       if #available(iOS 26.0, *) {
         let writing = Task { () async throws -> String in
@@ -274,6 +286,12 @@ public class KitFilesModule: Module {
 
     Function("aiStop") { (id: String) in
       AIWriting.shared.stop(id)
+      Gemma.shared.stop(id)
+    }
+
+    // Lets the model's file go, before it's deleted
+    Function("aiRelease") {
+      Gemma.shared.release()
     }
 
     // Tips through the App Store: see Tips.swift

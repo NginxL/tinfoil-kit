@@ -183,7 +183,7 @@ test("with no AI to answer, there's no notice: Ask says why", async () => {
   await act(async () => store.startOver(false));
   mockAI = "none";
   await render(<Ask />);
-  expect(await screen.findByText("This iPhone has no built-in AI")).toBeOnTheScreen();
+  expect(await screen.findByText("This iPhone can't run the AI")).toBeOnTheScreen();
   expect(screen.queryByTestId("ask-notice")).toBeNull();
 });
 
@@ -366,8 +366,8 @@ test("someone hurt: the warning signs first, the nearest hospital with the way t
 
 test.each([
   ["off", "Turn on Apple Intelligence"],
-  ["none", "This iPhone has no built-in AI"],
-  ["old", "Update your iPhone for answers"],
+  ["none", "This iPhone can't run the AI"],
+  ["old", "This iPhone can't run the AI"], // too little memory for Apple Intelligence with a newer iOS, or Gemma
   ["downloading", "Apple Intelligence is getting ready"],
 ])("when the phone's AI is %s, Ask says why it can't answer, and waits for it", async (state, title) => {
   mockAI = state;
@@ -400,4 +400,20 @@ test("a phone with no AI built in that can run Gemma gets it when the person ask
   await ask("How do I purify water?");
   expect(await screen.findByText(/rolling boil/)).toBeOnTheScreen();
   expect(mockStream.mock.calls.at(-1)![3]).toBe(`/library/${MODEL.file}`); // the AI the phone downloaded
+});
+
+test("the testing menu's AI to download, on an iPhone without Apple Intelligence, downloads as Gemma does", async () => {
+  jest.useFakeTimers();
+  await withBook("water");
+  await act(async () => fake({ ai: "downloadable" }));
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await render(<Ask />);
+  expect(await screen.findByText("Get an AI for this iPhone")).toBeOnTheScreen();
+  await user.press(screen.getByTestId("ask-get-ai"));
+  expect(await screen.findByText("The AI is downloading")).toBeOnTheScreen(); // not Apple Intelligence's words
+  expect(store.get().items[MODEL.id]).toBeUndefined(); // nothing downloads
+  await act(async () => jest.advanceTimersByTime(3000));
+  expect(await screen.findByPlaceholderText("Ask anything")).toBeOnTheScreen();
+  await act(async () => fake({ ai: undefined }));
+  jest.useRealTimers();
 });

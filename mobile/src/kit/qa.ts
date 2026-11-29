@@ -9,7 +9,9 @@ import type { AIState } from "../../modules/kit-files";
 export const COMMIT = process.env.EXPO_PUBLIC_COMMIT ?? "";
 
 export type Fakes = {
-  ai?: AIState | "failing"; // the phone's AI, as it says it is; "failing": ready, but every answer fails
+  // the phone's AI, as it says it is: "failing" is ready, but every answer fails, and "getting" the AI the app
+  // downloads, downloading
+  ai?: Exclude<AIState, "old"> | "failing" | "getting";
   full?: boolean; // the phone has hardly any room left
   failing?: boolean; // every download fails as it starts
   offline?: boolean; // the app looks as it does with no internet, though downloads go on

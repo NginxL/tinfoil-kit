@@ -209,6 +209,8 @@ function line(it: Item | undefined, why: string, bytes: number): string {
   return `${why} ${size(bytes)}.`;
 }
 
+const device = Platform.OS === "ios" ? (Platform.isPad ? "iPad" : "iPhone") : "phone";
+
 // The phone's AI, at the top of the essentials: the one the app downloads comes with them, and an iPhone's own needs
 // turning on
 function AIRow({ ai }: { ai?: AI }) {
@@ -238,14 +240,10 @@ function AIRow({ ai }: { ai?: AI }) {
       detail: "Ask needs it to answer. Turn it on in Settings, under Apple Intelligence & Siri.",
       warn: true,
     },
-    old: { title: "No AI on this version", detail: "Ask needs iOS 26 to answer. The books and the map work as ever." },
-    none:
-      Platform.OS === "ios"
-        ? { title: "No built-in AI", detail: "Ask needs it to answer. The books and the map work without it." }
-        : {
-            title: "This phone can't run the AI",
-            detail: "Ask needs 6 GB of memory or more to answer. The books and the map work without it.",
-          },
+    none: {
+      title: `This ${device} can't run the AI`,
+      detail: "Ask needs 6 GB of memory or more to answer. The books and the map work without it.",
+    },
   };
   const s = said[ai.state];
   return <Row testID={`guide-ai-${ai.state}`} icon="ai" title={s.title} detail={s.detail} warn={s.warn} />;

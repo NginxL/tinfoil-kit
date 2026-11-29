@@ -17,11 +17,13 @@ site/.next/
 site/out/
 site/.claude/
 
-# The phone app's build, the native projects Expo generates from app.json, and its agent skills (npm run skills)
+# The phone app's build, the native projects Expo generates from app.json, Google's LiteRT-LM for iOS (fetched by
+# KitFiles.podspec) and its agent skills (npm run skills)
 mobile/.expo/
 mobile/dist/
 mobile/ios/
 mobile/android/
+mobile/modules/kit-files/ios/Frameworks/
 mobile/expo-env.d.ts
 mobile/.claude/
 .claude/settings.local.json

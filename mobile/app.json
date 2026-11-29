@@ -12,6 +12,10 @@
       "bundleIdentifier": "com.tinfoilkit.app",
       "appleTeamId": "W3L2WP82U5",
       "supportsTablet": true,
+      "entitlements": {
+        "com.apple.developer.kernel.increased-memory-limit": true,
+        "com.apple.developer.kernel.extended-virtual-addressing": true
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Tinfoil Kit finds kits and phones on your Wi-Fi to copy books and maps from, and shares this phone's when you ask, without the internet.",

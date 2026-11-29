@@ -1,5 +1,6 @@
-# The phone's AI in each state, pretended from the testing menu: ready but failing, turned off (iPhone) or to be
-# downloaded (Android, Google's Gemma), downloading, and none. Where it can't answer, Ask says why and waits for it.
+# The phone's AI in each state, pretended from the testing menu: ready but failing, turned off (an iPhone's Apple
+# Intelligence), to be downloaded (Google's Gemma, on Android or an iPhone without Apple Intelligence), downloading, and
+# none. Where it can't answer, Ask says why and waits for it.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -31,12 +32,12 @@ appId: com.tinfoilkit.app
     element:
       text: "From your books"
 - takeScreenshot: ask-ai-failed
-# Turned off in Settings, on an iPhone; to be downloaded, on Android, which takes a few seconds pretended
-- runFlow: steps/menu.yaml
+# Turned off in Settings, on an iPhone
 - runFlow:
     when:
       platform: iOS
     commands:
+      - runFlow: steps/menu.yaml
       - scrollUntilVisible:
           centerElement: true
           element:
@@ -60,38 +61,36 @@ appId: com.tinfoilkit.app
       - assertNotVisible:
           id: "try-0"
       - takeScreenshot: ask-ai-off
+# To be downloaded, which takes a few seconds pretended
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ai-downloadable"
+- tapOn:
+    id: "ai-downloadable"
+    label: "The phone's AI to be downloaded: Get an AI for this phone"
 - runFlow:
-    when:
-      platform: Android
-    commands:
-      - scrollUntilVisible:
-          centerElement: true
-          element:
-            id: "ai-downloadable"
-      - tapOn:
-          id: "ai-downloadable"
-          label: "The phone's AI to be downloaded: Get an AI for this phone"
-      - runFlow:
-          file: steps/back.yaml
-          env:
-            TO: "Settings"
-      - runFlow:
-          file: steps/go.yaml
-          env:
-            TO: "new"
-      - extendedWaitUntil:
-          visible:
-            id: "ask-get-ai"
-          timeout: 10000
-      - assertNotVisible:
-          id: "try-0"
-      - takeScreenshot: ask-ai-download
-      - tapOn:
-          id: "ask-get-ai"
-      - extendedWaitUntil:
-          visible:
-            id: "try-0"
-          timeout: 20000
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow:
+    file: steps/go.yaml
+    env:
+      TO: "new"
+- extendedWaitUntil:
+    visible:
+      id: "ask-get-ai"
+    timeout: 10000
+- assertNotVisible:
+    id: "try-0"
+- takeScreenshot: ask-ai-download
+- tapOn:
+    id: "ask-get-ai"
+- extendedWaitUntil:
+    visible:
+      id: "try-0"
+    timeout: 20000
 # Downloading, then none
 - runFlow: steps/menu.yaml
 - scrollUntilVisible:
@@ -133,7 +132,7 @@ appId: com.tinfoilkit.app
     visible:
       id: "ask-why-none"
     timeout: 10000
-- assertVisible: "This .* (has no built-in AI|can't run the AI)"
+- assertVisible: "This .* can't run the AI"
 - assertNotVisible:
     id: "try-0"
 - takeScreenshot: ask-ai-none

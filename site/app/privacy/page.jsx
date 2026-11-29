@@ -75,8 +75,8 @@ export default function Privacy() {
               directions and address search.
             </li>
             <li>
-              Hugging Face (huggingface.co, which hands the download to its own servers): on an Android phone, the AI,
-              once, when you ask for it.
+              Hugging Face (huggingface.co, which hands the download to its own servers): on a phone without an AI
+              built in, the AI, once, when you ask for it.
             </li>
             <li>
               tinfoilkit.com, at most once a day: a small settings file for the tip jar. The request carries no ID and
@@ -93,13 +93,13 @@ export default function Privacy() {
           <h3>The phone&apos;s AI</h3>
           <ul>
             <li>
-              On an iPhone, Ask uses the AI built into the phone (Apple Intelligence). Your question and the passages it
-              reads stay on the phone.
+              On an iPhone with Apple Intelligence, Ask uses the AI built into the phone. Your question and the passages
+              it reads stay on the phone.
             </li>
             <li>
-              On Android, Ask uses Gemma, Google&apos;s open AI, which the app downloads once from Hugging Face and runs
-              on the phone. Your question, the passages it reads and the answer stay on the phone, and the AI sends
-              nothing to Google or anyone else.
+              On Android, and on an iPhone without Apple Intelligence, Ask uses Gemma, Google&apos;s open AI, which the
+              app downloads once from Hugging Face and runs on the phone. Your question, the passages it reads and the
+              answer stay on the phone, and the AI sends nothing to Google or anyone else.
             </li>
           </ul>
 

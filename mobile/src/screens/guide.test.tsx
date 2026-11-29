@@ -175,12 +175,23 @@ test("the AI a phone downloads comes first and downloads with the rest; an iPhon
   await unmount();
 
   mockAI = { state: "off", downloads: false };
-  await render(
+  const off = await render(
     <Guide>
       <GuidePlan first />
     </Guide>,
   );
   expect(await screen.findByText("Apple Intelligence is off")).toBeOnTheScreen();
+  await off.unmount();
+
+  // One that can run neither says so
+  mockAI = { state: "none", downloads: false };
+  await render(
+    <Guide>
+      <GuidePlan first />
+    </Guide>,
+  );
+  expect(await screen.findByText("This iPhone can't run the AI")).toBeOnTheScreen();
+  expect(screen.queryByText(/for the AI/)).toBeNull();
 });
 
 test("a pack's books: each a switch, the first switched on taking that book alone, and its page adds or leaves it out", async () => {

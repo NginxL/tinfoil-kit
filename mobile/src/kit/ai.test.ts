@@ -31,6 +31,7 @@ test("a phone with an AI built in uses it; one without that can run Gemma gets i
   expect(aiFor("none", false)).toEqual({ state: "none", downloads: false }); // not enough memory for it
   expect(aiFor("none", true)).toEqual({ state: "downloadable", downloads: true });
   expect(aiFor("old", true).state).toBe("downloadable");
+  expect(aiFor("old", false)).toEqual({ state: "none", downloads: false }); // too little memory for either
   expect(aiFor("none", true, item("queued")).state).toBe("downloading");
   expect(aiFor("none", true, item("checking")).state).toBe("downloading");
   expect(aiFor("none", true, item("failed")).state).toBe("downloadable"); // to try again
@@ -82,7 +83,7 @@ test("the testing menu's pretend AI downloads in a few seconds, with nothing dow
   jest.useFakeTimers();
   fake({ ai: "downloadable" });
   aiDownload();
-  expect(faked().ai).toBe("downloading");
+  expect(faked().ai).toBe("getting");
   await jest.advanceTimersByTimeAsync(3000);
   expect(faked().ai).toBe("ready");
   expect(store.get().items).toEqual({});

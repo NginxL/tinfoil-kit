@@ -26,7 +26,7 @@ import { Group, NoInternet, Prep, useOnline } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
-import { aiDownload, aiStream, useAI, type AI, type AIState } from "@/kit/ai";
+import { aiDownload, aiStream, useAI, type AI } from "@/kit/ai";
 import { parts, prompt, spoken, type Part } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
 import { catalog, MODEL } from "@/kit/catalog";
@@ -133,7 +133,7 @@ const GET: Record<"downloadable" | "downloading", Why> = {
   },
   downloading: { title: "The AI is downloading", text: `${GEMMA} Answers start once it's in.` },
 };
-const WHY: Record<Exclude<AIState, "ready" | "downloadable">, Why> = {
+const WHY: Record<Exclude<AI["state"], "ready" | "downloadable">, Why> = {
   off: {
     title: "Turn on Apple Intelligence",
     text:
@@ -144,23 +144,11 @@ const WHY: Record<Exclude<AIState, "ready" | "downloadable">, Why> = {
     title: "Apple Intelligence is getting ready",
     text: `Your ${device} is downloading its AI. Answers start once it's in. Keep it on Wi-Fi and charging.`,
   },
-  none:
-    Platform.OS === "ios"
-      ? {
-          title: `This ${device} has no built-in AI`,
-          text:
-            "Answers come from Apple Intelligence, which is on iPhone 15 Pro and newer, and iPads with an M1 chip or " +
-            `newer. The map and your books still work on this ${device}.`,
-        }
-      : {
-          title: "This phone can't run the AI",
-          text:
-            "Answers come from an AI that runs on the phone itself, which needs 6 GB of memory or more. The map and " +
-            "your books still work on this one.",
-        },
-  old: {
-    title: `Update your ${device} for answers`,
-    text: "Answers come from Apple Intelligence, which needs iOS 26 or later, on iPhone 15 Pro and newer or an iPad with an M1 chip or newer.",
+  none: {
+    title: `This ${device} can't run the AI`,
+    text:
+      `Answers come from an AI that runs on the ${device} itself, which needs 6 GB of memory or more. The map and ` +
+      "your books still work on this one.",
   },
 };
 
