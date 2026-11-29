@@ -493,6 +493,17 @@ jobs:
           name: iphone-screens
           path: e2e-output
           if-no-files-found: ignore
+      # The same app on an iPad, upright and on its side, light and dark: screens to look at, printed by the report job
+      - name: Look at it on an iPad
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 mobile/e2e/qa.py ipad mobile/ios/build/Build/Products/Release-iphonesimulator/TinfoilKit.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ipad-screens
+          path: e2e-ipad
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

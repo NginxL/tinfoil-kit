@@ -1,0 +1,67 @@
+# The app on an iPad, for a person to look at: each screen upright and on its side. Not a part of the test, though it
+# starts as each part does (steps/open.yaml): after the iPhone's test, qa.py ipad runs it on an iPad simulator in light
+# and then in dark (LOOK), and the report job prints its screens.
+appId: com.tinfoilkit.app
+---
+- runFlow: ../steps/open.yaml
+# No AI pretended, so the keyboard's key searches: the simulator's own AI says it's ready and doesn't answer
+- runFlow: ../steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ai-none"
+- tapOn:
+    id: "ai-none"
+- tapOn: "Library"
+- takeScreenshot: library-${LOOK}
+- setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: library-wide-${LOOK}
+- tapOn: "Ask"
+- takeScreenshot: ask-wide-${LOOK}
+- tapOn:
+    id: "ask-question"
+- inputText: "How do I make water safe to drink?"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Best passages"
+    timeout: 30000
+- takeScreenshot: answer-wide-${LOOK}
+- setOrientation: PORTRAIT
+- takeScreenshot: answer-${LOOK}
+- tapOn: "Library"
+- tapOn:
+    id: "ready-zimgit-medicine_en"
+- extendedWaitUntil:
+    visible: "When to seek urgent help"
+    timeout: 30000
+- takeScreenshot: book-${LOOK}
+- setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: book-wide-${LOOK}
+- runFlow:
+    file: ../steps/back.yaml
+    env:
+      TO: "Library"
+- scrollUntilVisible:
+    element:
+      id: "ready-zimgit-knots_en"
+- tapOn:
+    id: "ready-zimgit-knots_en"
+- extendedWaitUntil:
+    visible:
+      id: "collection"
+    timeout: 30000
+- takeScreenshot: collection-wide-${LOOK}
+- setOrientation: PORTRAIT
+- takeScreenshot: collection-${LOOK}
+- runFlow:
+    file: ../steps/back.yaml
+    env:
+      TO: "Library"
+- runFlow: ../steps/map.yaml
+- takeScreenshot: map-${LOOK}
+- setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: map-wide-${LOOK}
+- runFlow: ../steps/settings.yaml
+- takeScreenshot: settings-wide-${LOOK}
+- setOrientation: PORTRAIT
+- takeScreenshot: settings-${LOOK}

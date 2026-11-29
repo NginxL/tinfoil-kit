@@ -12,6 +12,7 @@ the run page's summary.
     python3 mobile/e2e/qa.py report SCREENS VIDEOS BASELINE OUT              OUT/report.json, BASELINE updated
     python3 mobile/e2e/qa.py summary OUT             the summary, in markdown: exits 1 when a video is broken
     python3 mobile/e2e/qa.py show SCREENS "NAME ..."   those screens, and each failed part's, in the log for agents
+    python3 mobile/e2e/qa.py ipad APP                 the app on an iPad, upright and on its side: screens in e2e-ipad
 """
 
 import base64
@@ -409,6 +410,36 @@ def run(platform, app):
     return code
 
 
+def ipad(app):
+    """The app on an iPad simulator, the biggest there is, in light and then dark (ipad/screens.yaml): screens for a
+    person to look at, in e2e-ipad, which the report job prints. Not filmed, compared or counted in the test's result."""
+    devices = json.loads(
+        subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"], capture_output=True, text=True).stdout
+    )
+    ipads = [
+        d
+        for r in sorted(devices["devices"], reverse=True)
+        if "iOS" in r
+        for d in devices["devices"][r]
+        if d["name"].startswith("iPad")
+    ]
+    if not ipads:
+        print("(no iPad simulator here)", flush=True)
+        return 0
+    udid = next((d["udid"] for d in ipads if d["name"].startswith("iPad Pro 13")), ipads[0]["udid"])
+    sh("xcrun", "simctl", "shutdown", "all")  # the iPhone, so that "booted" and Maestro mean the iPad
+    sh("xcrun", "simctl", "boot", udid)
+    sh("xcrun", "simctl", "bootstatus", udid, "-b", timeout=600)
+    install("iphone", app)
+    out = Path("e2e-ipad")
+    shutil.rmtree(out, ignore_errors=True)
+    for look in ("light", "dark"):
+        sh("xcrun", "simctl", "ui", udid, "appearance", look)
+        flags = ["-e", f"INTERNET={INTERNET['iphone']}", "-e", f"LOOK={look}", "--test-output-dir", str(out / look)]
+        sh("maestro", "test", *flags, str(E2E / "ipad" / "screens.yaml"), timeout=1800)
+    return 0
+
+
 # The report job's checks
 
 
@@ -626,6 +657,8 @@ def show(folder, names):
             for part, png in failed_screens(here).items():
                 if part in failed:
                     put(f"{platform}/failed-{part}", png)
+        for name, png in sorted(screens(folder / "ipad-screens").items()):
+            put(f"ipad/{name}", png)
 
 
 def link(text, url):
@@ -735,6 +768,8 @@ if __name__ == "__main__":
         sys.exit(0)
     if args[:1] == ["summary"] and len(args) == 2:
         sys.exit(summary(Path(args[1])))
+    if args[:1] == ["ipad"] and len(args) == 2:
+        sys.exit(ipad(args[1]))
     if args[:1] == ["show"] and len(args) == 3:
         show(Path(args[1]), args[2].split())
         sys.exit(0)
