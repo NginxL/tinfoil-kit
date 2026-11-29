@@ -144,7 +144,7 @@ export function page(c: Paper) {
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24 };
 
-const ios26 = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
+export const ios26 = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
 
 // Each platform's own corners: iOS's sections and buttons (rounder from iOS 26), Material 3's on Android
 export const radius = {

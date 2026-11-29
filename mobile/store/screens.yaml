@@ -312,8 +312,8 @@ appId: com.tinfoilkit.app
     env:
       TO: "Settings"
 
-# The tips and the founding backer's tier at each version's price, from the testing menu's pretend store: App Review
-# wants a picture of each product. Support Tinfoil Kit is the first row in Settings.
+# The tips, once and every year, and the founding backer's tier at each version's price, from the testing menu's pretend
+# store: App Review wants a picture of each product. Support Tinfoil Kit is the first row in Settings.
 - runFlow: ../e2e/steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -351,6 +351,12 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: tips-a
+- tapOn:
+    id: "give-yearly"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: tips-yearly-a
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -392,6 +398,12 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: tips-b
+- tapOn:
+    id: "give-yearly"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: tips-yearly-b
 - scrollUntilVisible:
     centerElement: true
     element:

@@ -1,6 +1,7 @@
 # The tip jar and founding backers: a card at the end of Reading when the website's switch turns it on, and Support
-# Tinfoil Kit at the top of Settings, with two tips and the backer's tier at each version's price, thanks when a tip goes
-# through, and one that doesn't; then backing, the backer's form, and the Supporters page. A simulator or an emulator
+# Tinfoil Kit at the top of Settings, with seven amounts and the backer's tier at each version's price, thanks when a tip
+# goes through, Another amount given twice, the amounts every year, a yearly tip and a change to it, and a tip that
+# doesn't go through; then backing, the backer's form, giving the same again, and the Supporters page. A simulator or an emulator
 # has no store products, so the testing menu's pretend store stands in, until the app restarts.
 appId: com.tinfoilkit.app
 ---
@@ -91,6 +92,51 @@ appId: com.tinfoilkit.app
     visible: "Thank you!"
     timeout: 10000
 - takeScreenshot: support-thanks
+# Another amount: the biggest, which can be given again at once
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-7"
+- tapOn:
+    id: "tip-7"
+    label: "Another amount: $250, which can be given again"
+- extendedWaitUntil:
+    visible: "Your tip keeps Tinfoil Kit free for everyone."
+    timeout: 10000
+- assertVisible:
+    id: "tip-7"
+    enabled: true
+# Every year: the amounts yearly, what renewing means, a yearly tip, and another amount every year in its place
+- scrollUntilVisible:
+    direction: UP
+    centerElement: true
+    element:
+      id: "give-yearly"
+- tapOn:
+    id: "give-yearly"
+    label: "Every year: each amount yearly, and how to cancel"
+- assertVisible: ".*Tip the dev, \\$1\\.00 a year.*"
+- takeScreenshot: support-yearly
+- tapOn:
+    id: "tip-2"
+    label: "A yearly tip goes through, and says what's given"
+- extendedWaitUntil:
+    visible: "You give \\$10\\.00 a year"
+    timeout: 10000
+- takeScreenshot: support-yearly-given
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-4"
+- tapOn:
+    id: "tip-4"
+    label: "Another amount every year takes its place"
+- scrollUntilVisible:
+    direction: UP
+    centerElement: true
+    element:
+      text: "You give \\$25\\.00 a year"
+    timeout: 10000
 # The other half backs at its own price
 - runFlow:
     file: steps/back.yaml
@@ -200,6 +246,16 @@ appId: com.tinfoilkit.app
 - assertNotVisible:
     id: "your-spot"
 - takeScreenshot: support-backed
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: "Give \\$100\\.00 again"
+- tapOn:
+    text: "Give \\$100\\.00 again"
+    label: "A backer gives the same again, as a tip"
+- extendedWaitUntil:
+    visible: "Your tip keeps Tinfoil Kit free for everyone."
+    timeout: 10000
 # The Supporters page, with the testing menu's pretend backers: this phone's pretend purchase is No. 12 among them
 - runFlow:
     file: steps/back.yaml

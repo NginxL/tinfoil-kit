@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
-import { radius, space, useColors } from "@/theme";
+import { ios26, radius, space, useColors } from "@/theme";
 
 // Each platform's own lists: iOS's grouped sections, one rounded card with lines between its rows, and Android's
 // (Material 3), each row a card of its own, close to the next. The web preview takes iOS's.
@@ -95,7 +95,7 @@ export function Group({
 }: {
   label?: string;
   big?: boolean; // the heading, big
-  footer?: string;
+  footer?: ReactNode; // words, which can hold links
   children: ReactNode;
 }) {
   const c = useColors();
@@ -240,6 +240,47 @@ const indent = (row: ReactNode) =>
         ? space.l + 29 + space.m
         : space.l;
 
+// A segmented control, each phone's own: iOS's, the choice raised on a gray track, and Android's segmented buttons,
+// outlined, with the choice tinted
+export function Segments<T extends string>({
+  items,
+  value,
+  onChange,
+  style,
+}: {
+  items: { value: T; label: string; icon?: keyof typeof icons; testID?: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.segments, android ? { borderColor: c.faint } : { backgroundColor: c.fill }, style]}>
+      {items.map((item) => {
+        const on = item.value === value;
+        const ink = on ? (android ? c.onTint : c.ink) : c.mute;
+        return (
+          <Pressable
+            key={item.value}
+            testID={item.testID}
+            accessibilityRole="button"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(item.value)}
+            style={[
+              styles.segment,
+              on && (android ? { backgroundColor: c.tint } : [styles.chosen, { backgroundColor: c.thumb }]),
+            ]}
+          >
+            {item.icon ? <Icon name={item.icon} color={ink} size={15} /> : null}
+            <Text style={[styles.segmentText, { color: ink }]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Pill({ text }: { text: string }) {
   const c = useColors();
   return (
@@ -260,6 +301,24 @@ const styles = StyleSheet.create({
     default: { fontSize: 22, fontWeight: "700", marginHorizontal: space.xs, marginBottom: space.s + 2 },
   }),
   footer: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l, marginTop: space.s },
+  segments: {
+    flexDirection: "row",
+    borderRadius: android || ios26 ? 999 : 9,
+    borderWidth: android ? 1 : 0,
+    padding: android ? 0 : 2,
+    overflow: "hidden",
+  },
+  segment: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.xs,
+    minHeight: android ? 40 : 32,
+    borderRadius: android ? 0 : ios26 ? 999 : 7,
+  },
+  chosen: { boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.16)" },
+  segmentText: { fontSize: 14, fontWeight: "600" },
   section: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
   cards: { gap: 2 },
   line: { height: StyleSheet.hairlineWidth },

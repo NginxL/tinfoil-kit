@@ -115,7 +115,7 @@ import android.content.Context
 class BillingResult(val responseCode: Int, val debugMessage: String)
 abstract class BillingClient {
   annotation class BillingResponseCode { companion object { const val OK = 0; const val USER_CANCELED = 1; const val ITEM_ALREADY_OWNED = 7 } }
-  annotation class ProductType { companion object { const val INAPP = "inapp" } }
+  annotation class ProductType { companion object { const val INAPP = "inapp"; const val SUBS = "subs" } }
   class Builder {
     fun setListener(listener: PurchasesUpdatedListener) = this
     fun enablePendingPurchases(params: PendingPurchasesParams) = this
@@ -149,11 +149,19 @@ class Purchase(
   val purchaseTime: Long,
   val originalJson: String,
   val signature: String,
+  val isAutoRenewing: Boolean,
 ) {
   annotation class PurchaseState { companion object { const val PURCHASED = 1; const val PENDING = 2 } }
 }
-class ProductDetails(val productId: String, val oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetails?) {
+class ProductDetails(
+  val productId: String,
+  val oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetails?,
+  val subscriptionOfferDetails: List<SubscriptionOfferDetails>?,
+) {
   class OneTimePurchaseOfferDetails(val formattedPrice: String, val offerToken: String)
+  class SubscriptionOfferDetails(val offerId: String?, val offerToken: String, val pricingPhases: PricingPhases)
+  class PricingPhases(val pricingPhaseList: List<PricingPhase>)
+  class PricingPhase(val formattedPrice: String, val billingPeriod: String)
 }
 class QueryProductDetailsResult(val productDetailsList: List<ProductDetails>)
 class QueryProductDetailsParams {
@@ -169,7 +177,15 @@ class BillingFlowParams {
     class Builder { fun setProductDetails(d: ProductDetails) = this; fun setOfferToken(token: String) = this; fun build() = ProductDetailsParams() }
     companion object { fun newBuilder() = Builder() }
   }
-  class Builder { fun setProductDetailsParamsList(list: List<ProductDetailsParams>) = this; fun build() = BillingFlowParams() }
+  class SubscriptionUpdateParams {
+    class Builder { fun setOldPurchaseToken(token: String) = this; fun build() = SubscriptionUpdateParams() }
+    companion object { fun newBuilder() = Builder() }
+  }
+  class Builder {
+    fun setProductDetailsParamsList(list: List<ProductDetailsParams>) = this
+    fun setSubscriptionUpdateParams(params: SubscriptionUpdateParams) = this
+    fun build() = BillingFlowParams()
+  }
   companion object { fun newBuilder() = Builder() }
 }
 class PendingPurchasesParams {

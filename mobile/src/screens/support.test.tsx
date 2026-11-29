@@ -1,5 +1,6 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { Linking } from "react-native";
 
 import { fake } from "@/kit/qa";
 import { store } from "@/kit/store";
@@ -42,6 +43,40 @@ test("two tips and the founding backer's tier, each with the store's price, and 
   expect(await screen.findByText("Thank you!")).toBeOnTheScreen();
   expect(screen.getByText("Your tip keeps Tinfoil Kit free for everyone.")).toBeOnTheScreen();
   expect(store.get().tipped).toBe(true);
+});
+
+test("Another amount: five more, each given as often as someone likes", async () => {
+  await act(async () => fake({ tips: "work", tipVersion: "a" }));
+  const user = userEvent.setup();
+  await render(<Support />);
+  expect(await screen.findByText("Another amount")).toBeOnTheScreen();
+  for (const price of ["$5.00", "$25.00", "$50.00", "$100.00", "$250.00"])
+    expect(screen.getByRole("button", { name: price })).toBeOnTheScreen();
+  expect(screen.getByText("Give any amount as often as you like.")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "$250.00" }));
+  expect(await screen.findByText("Your tip keeps Tinfoil Kit free for everyone.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "$250.00" })).toBeEnabled(); // and again
+});
+
+test("with no yearly tips in the store, there's no switch", async () => {
+  await act(async () => fake({ tips: undefined, tipVersion: "a" }));
+  mockPrices.mockImplementation(async (ids) =>
+    ids.filter((id) => !id.startsWith("yearly.")).map((id) => ({ id, price: id === "backer.a" ? "$25.00" : "$3.00" })),
+  );
+  await render(<Support />);
+  expect(await screen.findByRole("button", { name: /^Tip the dev, \$3\.00/ })).toBeOnTheScreen();
+  expect(screen.queryByTestId("give-yearly")).toBeNull();
+  mockPrices.mockImplementation(async () => []);
+});
+
+test("a backer can give their amount again, as a tip", async () => {
+  await act(async () => fake({ tips: "work", tipVersion: "a" }));
+  store.setBacker({ product: "backer.a", date: 1, key: "k", receipt: "", store: "pretend" });
+  const user = userEvent.setup();
+  await render(<Support />);
+  await user.press(await screen.findByRole("button", { name: "Give $25.00 again" }));
+  expect(await screen.findByText("Your tip keeps Tinfoil Kit free for everyone.")).toBeOnTheScreen();
+  expect(store.get().backer?.product).toBe("backer.a"); // still the one spot
 });
 
 test("the other version backs at its own price", async () => {
@@ -112,4 +147,38 @@ test("with no internet, it says tips and backing need it", async () => {
   expect(screen.getByTestId("see-supporters")).toBeOnTheScreen(); // the page is on the phone
   expect(mockPrices).not.toHaveBeenCalled(); // nothing asked of the store
   mockReachable = true;
+});
+
+// Last: the pretend store remembers its yearly tip until the app restarts
+test("every year: each amount yearly, what renewing means, and a yearly tip given, then changed", async () => {
+  await act(async () => fake({ tips: "work", tipVersion: "a" }));
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const user = userEvent.setup();
+  await render(<Support />);
+  await user.press(await screen.findByTestId("give-yearly"));
+  expect(screen.getByRole("button", { name: /^Tip the dev, \$1\.00 a year\./ })).toBeOnTheScreen();
+  expect(screen.getByText("$10.00 a year")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "$250.00 a year" })).toBeOnTheScreen();
+  expect(
+    screen.getByText(/renews every year at the same price until you cancel it, any time, in Settings/),
+  ).toBeOnTheScreen();
+  await user.press(screen.getByRole("link", { name: "Terms of use" }));
+  expect(open).toHaveBeenLastCalledWith("https://www.apple.com/legal/internet-services/itunes/dev/stdeula/");
+  await user.press(screen.getByRole("link", { name: "Privacy policy" }));
+  expect(open).toHaveBeenLastCalledWith("https://tinfoilkit.com/privacy");
+
+  await user.press(screen.getByTestId("tip-2"));
+  expect(await screen.findByText("Every year, your tip keeps Tinfoil Kit free for everyone.")).toBeOnTheScreen();
+  expect(screen.getByText("You give $10.00 a year")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: /\$10\.00 a year, what you give now/ })).toBeDisabled();
+  await user.press(screen.getByRole("button", { name: "Manage it in the App Store" }));
+  expect(open).toHaveBeenLastCalledWith("https://apps.apple.com/account/subscriptions");
+
+  await user.press(screen.getByRole("button", { name: "$25.00 a year" }));
+  expect(await screen.findByText("You give $25.00 a year")).toBeOnTheScreen();
+  // once means once again, and the yearly tip stays as it is
+  await user.press(screen.getByTestId("give-once"));
+  expect(screen.getByRole("button", { name: /^Tip the dev, \$1\.00\./ })).toBeEnabled();
+  expect(screen.queryByTestId("yearly-tip")).toBeNull();
+  open.mockRestore();
 });

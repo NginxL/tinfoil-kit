@@ -293,6 +293,10 @@ class KitFilesModule : Module() {
       tips.backed(ids)
     }
 
+    AsyncFunction("yearly") Coroutine { ids: List<String> ->
+      tips.yearly(ids)
+    }
+
     OnDestroy {
       ai.close()
       tips.close()

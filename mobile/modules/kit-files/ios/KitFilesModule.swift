@@ -297,6 +297,10 @@ public class KitFilesModule: Module {
       await Tips.shared.backed(ids, restore: restore)
     }
 
+    AsyncFunction("yearly") { (ids: [String]) async -> [String: String] in
+      await Tips.shared.yearly(ids)
+    }
+
     View(BookView.self) {
       Events("onAsk", "onPage", "onLeave", "onOpen")
 

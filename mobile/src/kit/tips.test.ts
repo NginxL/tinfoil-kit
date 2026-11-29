@@ -3,13 +3,29 @@ import { beforeEach, expect, jest, test } from "@jest/globals";
 import site from "../../../site/public/phone.json";
 import { fake } from "./qa";
 import { store } from "./store";
-import { BUILT, give, jar, parse, prices, readSettings, share, TIERS, versionOf, type Tips } from "./tips";
+import {
+  amountOf,
+  BUILT,
+  give,
+  jar,
+  parse,
+  prices,
+  readSettings,
+  share,
+  TIERS,
+  versionOf,
+  YEARLY,
+  yearlyTip,
+  type Tips,
+} from "./tips";
 
 const mockPrices = jest.fn<(ids: string[]) => Promise<{ id: string; price: string }[]>>();
 const mockTip = jest.fn<(id: string) => Promise<string>>();
+const mockYearly = jest.fn<(ids: string[]) => Promise<unknown>>(async () => undefined);
 jest.mock("../../modules/kit-files", () => ({
   tipPrices: (ids: string[]) => mockPrices(ids),
   tip: (id: string) => mockTip(id),
+  yearly: (ids: string[]) => mockYearly(ids),
   settleTips: () => {},
   backed: async () => undefined,
 }));
@@ -51,13 +67,22 @@ test("a test splits phones about half and half, each always the same way, and a 
   expect(versionOf({ a: TEST.a }, "anything")).toBe("a");
 });
 
-test("each version tips and backs with its own store products", () => {
+test("each version tips, once or every year, and backs with its own store products", () => {
   const seed = Array.from({ length: 50 }, (_, i) => `s${i}`).find((s) => versionOf(TEST, s) === "b")!;
   const b = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { ...TEST, at: 1 } });
-  expect(b).toEqual({ version: "b", library: true, ids: ["tip.b.1", "tip.b.2"], backer: "backer.b" });
+  expect(b).toEqual({
+    version: "b",
+    library: true,
+    ids: ["tip.b.1", "tip.b.2", "tip.b.3", "tip.b.4", "tip.b.5", "tip.b.6", "tip.b.7"],
+    yearly: ["yearly.b.1", "yearly.b.2", "yearly.b.3", "yearly.b.4", "yearly.b.5", "yearly.b.6", "yearly.b.7"],
+    backer: "backer.b",
+  });
   const a = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { a: TEST.a, at: 1 } });
-  expect(a.ids).toEqual(["tip.a.1", "tip.a.2"]);
+  expect(a.ids.slice(0, 2)).toEqual(["tip.a.1", "tip.a.2"]); // the two tips there were before Another amount
   expect(a.backer).toBe("backer.a");
+  // a phone finds the yearly tip it gives in either version, and each product is the same amount in both
+  expect(YEARLY).toEqual([...a.yearly, ...b.yearly]);
+  expect(amountOf("yearly.b.4")).toBe(amountOf("tip.a.4"));
   expect(TIERS.map((t) => t.title)).toEqual(["Tip the dev", "Support continued development"]);
   // the testing menu picks a version, and the card in Reading, whatever the website says
   const faked = jar({ welcomed: true, cellular: false, items: {}, tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
@@ -105,6 +130,10 @@ test("shows the store's prices only when it has every product", async () => {
   fake({ tips: "work" });
   expect(await prices(ids)).toEqual(["$1.00", "$10.00", "$25.00"]);
   expect(await prices(["tip.b.1", "tip.b.2", "backer.b"])).toEqual(["$1.00", "$10.00", "$100.00"]);
+  // Another amount's, the same once or every year
+  const more = ["3", "4", "5", "6", "7"];
+  expect(await prices(more.map((n) => `tip.a.${n}`))).toEqual(["$5.00", "$25.00", "$50.00", "$100.00", "$250.00"]);
+  expect(await prices(more.map((n) => `yearly.b.${n}`))).toEqual(["$5.00", "$25.00", "$50.00", "$100.00", "$250.00"]);
 });
 
 test("a tip that goes through is remembered, so Reading stops offering; one waiting or cancelled isn't", async () => {
@@ -121,4 +150,19 @@ test("a tip that goes through is remembered, so Reading stops offering; one wait
   fake({ tips: "fail" });
   await expect(give("tip.a.1")).rejects.toThrow("Failed on purpose");
   expect(mockTip).toHaveBeenCalledTimes(3);
+});
+
+test("the yearly tip given is the store's, and the pretend store's is the one it last sold", async () => {
+  mockYearly.mockResolvedValueOnce({ id: "yearly.a.2", renews: false });
+  expect(await yearlyTip()).toEqual({ id: "yearly.a.2", renews: false });
+  expect(mockYearly).toHaveBeenLastCalledWith(YEARLY);
+  mockYearly.mockRejectedValueOnce(new Error("Tips work in the phone app"));
+  expect(await yearlyTip()).toBeUndefined();
+
+  fake({ tips: "work" });
+  expect(await yearlyTip()).toBeUndefined();
+  expect(await give("yearly.a.4")).toBe("done");
+  expect(await yearlyTip()).toEqual({ id: "yearly.a.4", renews: true });
+  expect(await give("tip.a.7")).toBe("done"); // a tip given once leaves it as it was
+  expect(await yearlyTip()).toEqual({ id: "yearly.a.4", renews: true });
 });

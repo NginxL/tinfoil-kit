@@ -1,18 +1,41 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Animated, Easing, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Animated,
+  Easing,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, Row, useOffline } from "@/components/group";
+import { Group, NoInternet, Row, Segments, useOffline } from "@/components/group";
+import { Icon } from "@/components/icon";
 import { back, filling, findBacker, inCohort, mine, open, supporters } from "@/kit/backers";
 import { useFakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
 import type { Supporter } from "@/kit/supporters";
-import { give, prices, TIERS, useJar, type Given } from "@/kit/tips";
+import { amountOf, give, prices, TIERS, useJar, yearlyTip, type Given, type Yearly } from "@/kit/tips";
 import { Spot } from "@/screens/supporters";
 import { column, space, useColors, useStill, type Colors } from "@/theme";
 
 const STORE = Platform.OS === "ios" ? "Apple" : "Google Play";
+const SHOP = Platform.OS === "ios" ? "the App Store" : "Google Play";
+// Where a yearly tip is cancelled
+const CANCEL =
+  Platform.OS === "ios"
+    ? "Settings, under your name, then Subscriptions"
+    : "Google Play, under Payments and subscriptions";
+// Apple's standard licence, which the App Store's yearly tips go by, and the app's privacy policy: Apple asks for links
+// to both where a subscription is offered
+const TERMS = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
+const PRIVACY = "https://tinfoilkit.com/privacy";
 const SIZE = 88;
 const BRIM = "50.5% 48.1%"; // the middle of the hat's brim, as in the opening (splash.tsx)
 
@@ -50,19 +73,54 @@ function Mark({ tipped }: { tipped: boolean }) {
   );
 }
 
-// As the stores show a price: orange on a gray capsule
-function Price({ text, c }: { text: string; c: Colors }) {
+// As the stores show a price: orange on a gray capsule, tinted with a check for the yearly tip given now
+const capsule = (c: Colors, mine?: boolean) => [styles.price, { backgroundColor: mine ? c.tint : c.fill }];
+
+function Price({ text, mine, c }: { text: string; mine?: boolean; c: Colors }) {
   return (
-    <View style={[styles.price, { backgroundColor: c.fill }]}>
+    <>
+      {mine ? <Icon name="ready" color={c.accent} size={14} /> : null}
       <Text style={[styles.priceText, { color: c.accent }]}>{text}</Text>
-    </View>
+    </>
   );
 }
 
-type Said = Given | "failed" | "backed";
+// What a yearly tip is, as the stores ask it be said where it's offered
+function YearlyTerms() {
+  const c = useColors();
+  const link = (title: string, url: string) => (
+    <Text accessibilityRole="link" style={{ color: c.accent }} onPress={() => Linking.openURL(url).catch(() => {})}>
+      {title}
+    </Text>
+  );
+  return (
+    <>
+      {`Each amount renews every year at the same price until you cancel it, any time, in ${CANCEL}. `}
+      {Platform.OS === "ios" ? (
+        <>
+          {link("Terms of use", TERMS)}
+          {" · "}
+        </>
+      ) : null}
+      {link("Privacy policy", PRIVACY)}
+    </>
+  );
+}
+
+// The store's own page for the yearly tip, where it's cancelled
+function manage(id: string) {
+  const url =
+    Platform.OS === "ios"
+      ? "https://apps.apple.com/account/subscriptions"
+      : `https://play.google.com/store/account/subscriptions?sku=${id}&package=com.tinfoilkit.app`;
+  Linking.openURL(url).catch(() => {});
+}
+
+type Said = Given | "failed" | "backed" | "yearly";
 
 const SAY: Record<Said, [string, string] | undefined> = {
   done: ["Thank you!", "Your tip keeps Tinfoil Kit free for everyone."],
+  yearly: ["Thank you!", "Every year, your tip keeps Tinfoil Kit free for everyone."],
   pending: ["Thank you!", "It goes through once it's approved."],
   backed: ["Thank you!", "You're a founding backer of Tinfoil Kit."],
   failed: ["Tinfoil Kit is free", "That didn't go through. Try again in a moment."],
@@ -85,9 +143,11 @@ function example(list: Supporter[]): Supporter {
   };
 }
 
+type Again = { price: string; busy: boolean; onPress: () => void };
+
 // The founding backer's tier: what a spot gets, an example, the spots left and the store's price; once this phone has
-// backed, where its spot stands
-function Backing({ price, busy, onBack }: { price?: string; busy: boolean; onBack: () => void }) {
+// backed, where its spot stands, and the same amount to give again, as a tip
+function Backing({ price, busy, onBack, again }: { price?: string; busy: boolean; onBack: () => void; again?: Again }) {
   const c = useColors();
   const { backer } = useKit();
   const list = supporters(useFakes());
@@ -109,6 +169,15 @@ function Backing({ price, busy, onBack }: { price?: string; busy: boolean; onBac
         {backer.sent ? null : (
           <Button testID="your-spot" title="Finish your spot" onPress={() => router.push("/backer")} />
         )}
+        {again ? (
+          <Button
+            testID="give-again"
+            tinted
+            title={`Give ${again.price} again`}
+            busy={again.busy}
+            onPress={again.busy ? undefined : again.onPress}
+          />
+        ) : null}
       </View>
     );
   const cohort = filling(list);
@@ -145,17 +214,22 @@ async function restore() {
     Alert.alert("Nothing to restore", "This Apple Account has no backer purchase for Tinfoil Kit.");
 }
 
-// Support Tinfoil Kit: two tips and the founding backer's tier, each through the store's own sheet
+// Support Tinfoil Kit: seven amounts, given once or every year, and the founding backer's tier, each through the
+// store's own sheet
 export function Support() {
   const c = useColors();
   const offline = useOffline();
-  const { ids, backer } = useJar();
+  const { ids, yearly, backer } = useJar();
   const owned = useKit().backer;
-  const [shown, setShown] = useState<string[] | null>(); // the prices; null: the store can't offer them
+  const [shown, setShown] = useState<string[] | null>(); // the prices once, then the backer's; null: none to offer
+  const [shownYearly, setShownYearly] = useState<string[] | null>(); // null: the store has no yearly tips
+  const [often, setOften] = useState<"once" | "yearly">("once");
+  const [given, setGiven] = useState<Yearly>(); // the yearly tip given now
   const [busy, setBusy] = useState<string>();
   const [said, setSaid] = useState<Said>();
 
   const wanted = [...ids, backer].join(" ");
+  const wantedYearly = yearly.join(" ");
   useEffect(() => {
     if (offline) return;
     let gone = false;
@@ -163,11 +237,16 @@ export function Support() {
       (p) => !gone && setShown(p ?? null),
       () => !gone && setShown(null),
     );
+    prices(wantedYearly.split(" ")).then(
+      (p) => !gone && setShownYearly(p ?? null),
+      () => !gone && setShownYearly(null),
+    );
+    yearlyTip().then((y) => !gone && setGiven(y));
     findBacker(); // one someone approved since, or bought on another phone with the same account
     return () => {
       gone = true;
     };
-  }, [wanted, offline]);
+  }, [wanted, wantedYearly, offline]);
 
   async function buy(id: string) {
     setBusy(id);
@@ -176,6 +255,9 @@ export function Support() {
       if (got === "done" && id === backer) {
         setSaid("backed");
         router.push("/backer");
+      } else if (got === "done" && yearly.includes(id)) {
+        setSaid("yearly");
+        setGiven(await yearlyTip());
       } else if (got !== "cancelled") setSaid(got);
     } catch {
       setSaid("failed");
@@ -183,6 +265,32 @@ export function Support() {
       setBusy(undefined);
     }
   }
+
+  const ready = !offline && shown !== null;
+  const each = often === "yearly" && shownYearly ? "yearly" : "once";
+  const list = each === "yearly" ? yearly : ids;
+  const amounts = each === "yearly" ? shownYearly : shown?.slice(0, ids.length);
+  const per = each === "yearly" ? " a year" : "";
+  const now = each === "yearly" && given ? amountOf(given.id) : -1; // the amount given every year now
+  // The backer's own amount again, as a tip, for a phone that backed in this version
+  const backerPrice = shown?.[ids.length];
+  const at = backerPrice && owned?.product === backer ? (shown?.slice(0, ids.length).indexOf(backerPrice) ?? -1) : -1;
+  const again = at >= 0 ? { price: backerPrice!, busy: busy === ids[at], onPress: () => buy(ids[at]) } : undefined;
+
+  // An amount, once or every year: off while the store's price is on its way, while anything is being bought, and for
+  // the yearly tip given now
+  const amount = (i: number) => {
+    const id = list[i];
+    const price = amounts?.[i];
+    const mine = now === i;
+    return {
+      id,
+      mine,
+      label: `${price ? price + per : "loading"}${mine ? ", what you give now" : ""}`,
+      text: busy === id ? "…" : price ? price + per : "…",
+      off: !price || !!busy || mine,
+    };
+  };
 
   const [title, lede] = (said && SAY[said]) || [
     "Tinfoil Kit is free",
@@ -193,45 +301,101 @@ export function Support() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
       <View style={styles.top}>
-        <Mark tipped={said === "done" || said === "pending" || said === "backed"} />
+        <Mark tipped={said === "done" || said === "yearly" || said === "pending" || said === "backed"} />
         <Text testID="support-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
           {title}
         </Text>
         <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
       </View>
-      <Group label="Leave a tip">
-        {offline ? (
-          <Row title="Tips need the internet." />
-        ) : shown === null ? (
+      <Group
+        label="Leave a tip"
+        footer={!ready ? undefined : each === "yearly" ? <YearlyTerms /> : "Give any amount as often as you like."}
+      >
+        {offline ? <Row title="Tips need the internet." /> : null}
+        {!offline && shown === null ? (
           <Row testID="tips-unavailable" title="Tips can't be reached right now. Try again later." />
-        ) : (
-          TIERS.map((t, i) => {
-            const id = ids[i];
-            const price = shown?.[i];
-            return (
-              <Pressable
-                key={id}
-                testID={`tip-${i + 1}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${t.title}, ${price ?? "loading"}. ${t.line}`}
-                accessibilityState={{ disabled: !price || !!busy, busy: busy === id }}
-                disabled={!price || !!busy}
-                onPress={() => buy(id)}
-                android_ripple={{ color: c.pressed }}
-                style={({ pressed }) => [
-                  styles.tier,
-                  pressed && Platform.OS !== "android" && { backgroundColor: c.pressed },
-                ]}
-              >
-                <View style={styles.words}>
-                  <Text style={[styles.tierTitle, { color: c.ink }]}>{t.title}</Text>
-                  <Text style={[styles.tierLine, { color: c.mute }]}>{t.line}</Text>
-                </View>
-                <Price text={busy === id ? "…" : (price ?? "…")} c={c} />
-              </Pressable>
-            );
-          })
-        )}
+        ) : null}
+        {ready && shownYearly ? (
+          <View style={styles.often}>
+            <Segments
+              items={[
+                { value: "once", label: "One time", testID: "give-once" },
+                { value: "yearly", label: "Every year", testID: "give-yearly" },
+              ]}
+              value={each}
+              onChange={setOften}
+            />
+          </View>
+        ) : null}
+        {ready && each === "yearly" && given ? (
+          <Row
+            testID="yearly-tip"
+            title={`You give ${shownYearly?.[amountOf(given.id)] ?? "a tip"} a year`}
+            detail={given.renews ? "Thank you! Pick another amount to change it." : "It won't renew."}
+          />
+        ) : null}
+        {ready && each === "yearly" && given ? (
+          <Row testID="manage-yearly" title={`Manage it in ${SHOP}`} go onPress={() => manage(given.id)} />
+        ) : null}
+        {ready
+          ? TIERS.map((t, i) => {
+              const a = amount(i);
+              return (
+                <Pressable
+                  key={a.id}
+                  testID={`tip-${i + 1}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.title}, ${a.label}. ${t.line}`}
+                  accessibilityState={{ disabled: a.off, busy: busy === a.id }}
+                  disabled={a.off}
+                  onPress={() => buy(a.id)}
+                  android_ripple={{ color: c.pressed }}
+                  style={({ pressed }) => [
+                    styles.tier,
+                    pressed && Platform.OS !== "android" && { backgroundColor: c.pressed },
+                  ]}
+                >
+                  <View style={styles.words}>
+                    <Text style={[styles.tierTitle, { color: c.ink }]}>{t.title}</Text>
+                    <Text style={[styles.tierLine, { color: c.mute }]}>{t.line}</Text>
+                  </View>
+                  <View style={capsule(c, a.mine)}>
+                    <Price text={a.text} mine={a.mine} c={c} />
+                  </View>
+                </Pressable>
+              );
+            })
+          : null}
+        {ready ? (
+          <View style={styles.tier}>
+            <View style={styles.words}>
+              <Text style={[styles.tierTitle, { color: c.ink }]}>Another amount</Text>
+              <View style={styles.amounts}>
+                {list.slice(TIERS.length).map((id, j) => {
+                  const a = amount(TIERS.length + j);
+                  return (
+                    <Pressable
+                      key={id}
+                      testID={`tip-${TIERS.length + j + 1}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={a.label}
+                      accessibilityState={{ disabled: a.off, busy: busy === id }}
+                      disabled={a.off}
+                      onPress={() => buy(id)}
+                      android_ripple={{ color: c.pressed }}
+                      style={({ pressed }) => [
+                        capsule(c, a.mine),
+                        pressed && Platform.OS !== "android" && { backgroundColor: c.pressed },
+                      ]}
+                    >
+                      <Price text={a.text} mine={a.mine} c={c} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        ) : null}
       </Group>
       <Group
         label="Become a founding backer"
@@ -239,7 +403,7 @@ export function Support() {
       >
         {offline && !owned ? <Row title="Backing needs the internet." /> : null}
         {offline && !owned ? null : (
-          <Backing price={shown?.[ids.length]} busy={busy === backer} onBack={() => buy(backer)} />
+          <Backing price={backerPrice} busy={busy === backer} onBack={() => buy(backer)} again={again} />
         )}
         <Row
           testID="see-supporters"
@@ -273,7 +437,19 @@ const styles = StyleSheet.create({
   words: { flex: 1 },
   tierTitle: { fontSize: Platform.OS === "android" ? 16 : 17, fontWeight: "600" },
   tierLine: { fontSize: Platform.OS === "android" ? 14 : 15, lineHeight: 20, marginTop: 2 },
-  price: { borderRadius: 999, paddingHorizontal: space.l, paddingVertical: 6, minWidth: 72 },
+  price: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.xs,
+    borderRadius: 999,
+    paddingHorizontal: space.l,
+    paddingVertical: 6,
+    minWidth: 72,
+    overflow: "hidden", // a touch's ripple stays inside
+  },
+  amounts: { flexDirection: "row", flexWrap: "wrap", gap: space.s, marginTop: space.s },
+  often: { paddingHorizontal: space.l, paddingVertical: space.m },
   priceText: { fontSize: 15, fontWeight: "700", textAlign: "center", fontVariant: ["tabular-nums"] },
   backing: { padding: space.l, gap: space.m },
   backingTitle: { fontSize: Platform.OS === "android" ? 18 : 17, fontWeight: "600" },

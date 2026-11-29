@@ -112,8 +112,9 @@ export default function Privacy() {
           <h3>Tips and founding backers</h3>
           <p>
             Tips and backing are in-app purchases through the App Store or Google Play, which handle the payment. They
-            unlock nothing. We see the stores&apos; sales reports: how many of each, and in which countries, not who.
-            The app picks which price its backer&apos;s spot shows with a random number that never leaves the phone.
+            unlock nothing. A yearly tip is a subscription the store renews until you cancel it there. We see the
+            stores&apos; sales reports: how many of each, and in which countries, not who. The app picks which price its
+            backer&apos;s spot shows with a random number that never leaves the phone.
           </p>
           <p>
             A founding backer can send a name to show, an idea for their avatar and a message, each optional, for their

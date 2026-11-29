@@ -41,6 +41,7 @@ const native = requireOptionalNativeModule<{
   tip?(id: string): Promise<"done" | "pending" | "cancelled">;
   back?(id: string): Promise<Record<string, string>>; // missing from builds before the backer's tier
   backed?(ids: string[], restore: boolean): Promise<Record<string, string>>;
+  yearly?(ids: string[]): Promise<Record<string, string>>; // missing from builds before yearly tips
   roadsBuild?(pbf: string, dir: string): Promise<void>; // missing from builds before directions
   roadsBuilding?(): number;
   stopRoads?(): void;
@@ -387,7 +388,9 @@ export async function tipPrices(ids: string[]): Promise<{ id: string; price: str
 }
 
 // A tip, through the store's own sheet: "done", "pending" (waiting for someone's approval, or a payment that goes
-// through later) or "cancelled". Its errors' codes: ERR_TIP_UNAVAILABLE (no store, or no such product), ERR_TIP_FAILED.
+// through later) or "cancelled". A yearly one (yearly.*) renews until it's cancelled in the store, and replaces the
+// yearly tip already given, if any. Its errors' codes: ERR_TIP_UNAVAILABLE (no store, or no such product),
+// ERR_TIP_FAILED.
 export function tip(id: string): Promise<"done" | "pending" | "cancelled"> {
   if (!native?.tip) return Promise.reject(new Error("Tips work in the phone app"));
   return native.tip(id);
@@ -422,6 +425,14 @@ export async function back(id: string): Promise<{ state: "done" | "pending" | "c
 export async function backed(ids: string[], restore = false): Promise<Proof | undefined> {
   if (!native?.backed) return undefined;
   return proof(await native.backed(ids, restore));
+}
+
+// The yearly tip the person's store account gives, if any, of these products, and whether it renews: it doesn't once
+// it's cancelled, until its year is up
+export async function yearly(ids: string[]): Promise<{ id: string; renews: boolean } | undefined> {
+  if (!native?.yearly) return undefined;
+  const r = await native.yearly(ids);
+  return r.product ? { id: r.product, renews: r.renews !== "no" } : undefined;
 }
 
 // Directions and address search on the phone, by roads.c (Roads.swift, Roads.kt): roads.bin is built once from the
