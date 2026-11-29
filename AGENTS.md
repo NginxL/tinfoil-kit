@@ -139,12 +139,12 @@ Cloud sessions can't reach library.kiwix.org, GitHub releases or most download h
 
 Each backer's card waits in Sentry until a version of the app has their spot. Real ones come only once the app is in the stores.
 
-1. In Sentry (project `tinfoil-kit`), find the unresolved feedback tagged `kind:backer`. Each has the card (name, avatar idea, message) and `receipt.json`: the store's signed receipt, with the product, the day it was bought and the purchase's `key`.
-2. Check the receipt was signed by the store for `com.tinfoilkit.app` and a `backer.*` product: Apple's JWS chains to Apple Root CA - G3, and Google's `json` is signed with the app's licensing key from Play Console. Leave out sandbox and test purchases. A later card with the same `key` is the backer changing theirs: it replaces the earlier one, and a spot already out keeps its number.
+1. In Sentry (project `tinfoil-kit`), find the unresolved feedback tagged `kind:backer`, including any Sentry filed as spam. Each has the card (name, avatar idea, message) and `receipt.json`: the store's signed receipt, with the product, the day it was bought and the purchase's `key`.
+2. Check each receipt with `node mobile/store/backer.ts receipt.json`: it prints the product, the day it was bought, the `key` and any problems, such as a receipt the store didn't sign, a sandbox or test purchase, or a key that isn't the card's. Leave out any with a problem. A later card with the same `key` is the backer changing theirs: it replaces the earlier one, and a spot already out keeps its number.
 3. Read it as a person would: no links, no real people, brands or characters, nothing hateful or sexual. A name that breaks this becomes "A founding backer", a message that does is left out, and an idea that does gets an avatar of a lighthouse.
-4. Number new spots after the highest in `src/kit/supporters.ts`, in the order they were bought. A number never changes once a version has it, and a refunded backer keeps their spot unless someone reports it.
-5. Draw the avatar in the house style, like `assets/supporters/example.jpg`: "A round two-color screen-print emblem of IDEA: ink #1C1F1A and signal orange #D9531E on cream #F3F0E6, thick outlines, flat shapes, no text, letters, logos, real people or characters." Save it as a 512 by 512 JPEG under 40 KB at `mobile/assets/supporters/N.jpg`.
-6. Add `{ n, name, date, message, avatar, key }` to `SUPPORTERS`, with the day it was bought (`YYYY-MM-DD`, UTC) and the receipt's `key`, and run `npm run check`.
+4. Number new spots after the highest in `mobile/src/kit/supporters.ts`, in the order they were bought. A number never changes once a version has it, and a refunded backer keeps their spot unless someone reports it.
+5. Make the avatar through Vercel AI Gateway (the tudor-city-ventures team) in the house style, like `mobile/assets/supporters/example.jpg`: "A round two-color screen-print emblem of IDEA: ink #1C1F1A and signal orange #D9531E on cream #F3F0E6, thick outlines, flat shapes, no text, letters, logos, real people or characters." Save it as a 512 by 512 JPEG under 40 KB at `mobile/assets/supporters/N.jpg`.
+6. Add `{ n, name, date, message, avatar, key }` to `SUPPORTERS`, with the day it was bought (`YYYY-MM-DD`, UTC) and the receipt's `key`, and run the phone app's check.
 7. Ask the maintainer yes or no on each new spot, with its avatar and words. Push only the approved ones, then resolve their feedback in Sentry, and the turned-down ones too.
 
 ## Guardrails
