@@ -190,7 +190,7 @@ jobs:
           yes | "$tools/sdkmanager" --install platform-tools emulator "$img" > /dev/null
           echo no | "$tools/avdmanager" create avd -n ci -k "$img" --device pixel_7
           # SwiftShader's GL leaves out the map's place names, icons and location dot, which SwANGLE draws for store.yml;
-          # but on SwANGLE the emulator drops off adb every few minutes, too often for a test this long
+          # but on SwANGLE the app's first launch fails about half the time
           "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
@@ -223,32 +223,23 @@ jobs:
       - name: Test the app
         run: |
           python3 mobile/e2e/internet.py 19100 "$RUNNER_TEMP/zim" "$RUNNER_TEMP/protomaps" > "$RUNNER_TEMP/internet.log" 2>&1 &
-          # MapLibre's own log, for the whole run, as the emulator's log, made bigger, keeps only its last minutes: every
-          # 15 s what's new since the last look, without Maestro's busy lines, through any drop (set +e), picked out here,
-          # as the emulator's grep crashes on it. React Native's note on each of MapLibre's views at each launch is left
-          # out. The first line, logged here, shows the capture works, so an empty log can't pass for a quiet MapLibre.
-          (set +e
-            adb logcat -G 16M
-            adb shell log -t Mbgl capture-check
-            since="01-01 00:00:00.000"
-            while :; do
-              now=$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
-              [ -n "$now" ] && adb logcat -d -v time -t "$since" Maestro:S && since=$now
-              sleep 15
-            done | grep --line-buffered -iE "mbgl|maplibre|mlrn" | grep --line-buffered -v ViewManagerPropertyUpdater
-          ) < /dev/null > "$RUNNER_TEMP/maplibre.log" 2> /dev/null &
+          # The emulator's log, made bigger, for MapLibre's lines once the test is over. Read every 15 s through the test,
+          # the emulator dropped off adb every few minutes. The line logged here shows whether it reaches back to the start.
+          adb logcat -G 16M || true
+          adb shell log -t Mbgl capture-check || true
           python3 mobile/e2e/qa.py run android mobile/android/app/build/outputs/apk/release/app-release.apk
-      # The map's log on every run, for what a screen can't say: why a part of the map doesn't draw
+      # The map's log on every run, for what a screen can't say: why a part of the map doesn't draw. Without Maestro's
+      # busy lines and React Native's note on each of MapLibre's views at each launch, picked out here, as the
+      # emulator's grep crashes on it.
       - name: Show the map's log
         if: ${{ !cancelled() }}
         run: |
           adb logcat -d -v time Maestro:S 2> /dev/null | grep -iE "mbgl|maplibre|mlrn" | grep -v ViewManagerPropertyUpdater \
-            >> "$RUNNER_TEMP/maplibre.log" || true
-          awk '!seen[$0]++' "$RUNNER_TEMP/maplibre.log" > "$RUNNER_TEMP/maplibre-once.log" || true
-          echo "== MapLibre's log: $(wc -l < "$RUNNER_TEMP/maplibre-once.log") lines. Its warnings and errors:"
-          grep -E "^[0-9-]+ [0-9:.]+ [WEF]/" "$RUNNER_TEMP/maplibre-once.log" | head -n 80 || true
+            > "$RUNNER_TEMP/maplibre.log" || true
+          echo "== MapLibre's log: $(wc -l < "$RUNNER_TEMP/maplibre.log") lines. Its warnings and errors:"
+          grep -E "^[0-9-]+ [0-9:.]+ [WEF]/" "$RUNNER_TEMP/maplibre.log" | head -n 80 || true
           echo "== Its first lines"
-          head -n 60 "$RUNNER_TEMP/maplibre-once.log" || true
+          head -n 60 "$RUNNER_TEMP/maplibre.log" || true
       # What was on screen when a test failed, what the app asked of the stand-in internet, and the app's log
       - name: Show what went wrong
         if: always() # a job out of time too; and when a part passed only on a fresh install: how it failed the first time
