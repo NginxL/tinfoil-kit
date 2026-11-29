@@ -1,0 +1,16 @@
+# Support Tinfoil Kit, from Settings: its last row, scrolled to the end, where it clears iOS's see-through tab bar
+appId: com.tinfoilkit.app
+---
+- scrollUntilVisible:
+    element:
+      id: "support"
+    timeout: 60000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn:
+    id: "support"
+- extendedWaitUntil:
+    visible:
+      id: "support-title"
+    timeout: 10000

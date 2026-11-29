@@ -15,4 +15,5 @@ executionOrder:
     - reading
     - hard-cases
     - share
+    - tips
     - testing

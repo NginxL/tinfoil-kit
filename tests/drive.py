@@ -335,9 +335,9 @@ TITLES = {
     "linux": "Linux: the drive the Mac made, started on Ubuntu, then Ubuntu 24.04 and 22.04, Debian 12 and Fedora; "
     "the page in Chrome; then a home server, and uninstall",
     "iphone": "iPhone (the simulator): the first run, the map, the Library, a kit at home, Ask and the phone's AI, "
-    "reading a book, hard cases, sharing with a phone, and the testing menu",
+    "reading a book, hard cases, sharing with a phone, the tip jar and the testing menu",
     "android": "Android (the emulator): the first run, the map, the Library, a kit at home, Ask and the phone's AI, "
-    "reading a book, hard cases, sharing with a phone, and the testing menu",
+    "reading a book, hard cases, sharing with a phone, the tip jar and the testing menu",
 }
 PHONES = ("iphone", "android")  # filmed by the phone app's test, not the drive test
 # How the scripts' questions end, so `type` knows when to answer: "[Y/n] ", "[y/N] ", "then press Return: ", "press

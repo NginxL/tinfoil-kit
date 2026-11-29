@@ -12,11 +12,15 @@ A kit at home, shared with the access code 48217736, which gives a phone that se
 the world map, a map of Alabama from the next day's world map, with the fonts and icons, as the kit's gate and notes
 server answer. The app reaches it when the address is typed in.
 
+The website's phone.json (site/public/phone.json), which says which words the tip jar shows, so no test reads the
+real one.
+
 python3 mobile/e2e/internet.py [PORT [BOOKS [MAP]]], and build the app with
 EXPO_PUBLIC_KIWIX_CATALOG=http://localhost:PORT/catalog/v2/entries
 EXPO_PUBLIC_PROTOMAPS_BUILDS=http://localhost:PORT/protomaps/builds.json
 EXPO_PUBLIC_PROTOMAPS_BUILD_BASE=http://localhost:PORT/protomaps
 EXPO_PUBLIC_BASEMAPS_ASSETS=http://localhost:PORT/assets
+EXPO_PUBLIC_PHONE_SETTINGS=http://localhost:PORT/phone.json
 """
 
 import hashlib
@@ -39,6 +43,7 @@ KIT_BOOK = "downloads/library/ready.gov_en_all_2026-04.zim"  # a book the try-it
 KIT_MAP = "downloads/maps/tiles/basemap.pmtiles"
 KIT_ASSETS = "downloads/maps/viewer/basemaps-assets/2026-11-01/basemaps-assets-main"
 REGIONS = Path(__file__).resolve().parents[2] / "site" / "regions.json"
+PHONE = Path(__file__).resolve().parents[2] / "site" / "public" / "phone.json"
 
 
 def world_map() -> Path | None:
@@ -105,6 +110,8 @@ class Internet(BaseHTTPRequestHandler):
         base = f"http://{self.headers.get('Host', f'localhost:{PORT}')}"
         if url.path.startswith("/data/"):
             return self.kit(url.path)
+        if url.path == "/phone.json":
+            return self.send(PHONE.read_bytes(), "application/json")
         if url.path == "/catalog/v2/entries":
             entries = ""
             for name in parse_qs(url.query).get("name", []):

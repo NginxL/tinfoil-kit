@@ -1,0 +1,138 @@
+# The tip jar: a card at the end of the Library when the website's switch turns it on, and Support Tinfoil Kit at the end
+# of Settings, with three tips in each version's words, thanks when one goes through, and a tip that doesn't. A simulator
+# or an emulator has no store products, so the testing menu's pretend store stands in, until the app restarts.
+appId: com.tinfoilkit.app
+---
+- runFlow:
+    file: steps/open.yaml
+    label: "The tip jar, with a pretend store from the testing menu"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tips-work"
+- tapOn:
+    id: "tips-work"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-version-a"
+- tapOn:
+    id: "tip-version-a"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "fake-tip-card"
+- tapOn:
+    id: "fake-tip-card"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+# The card is the last thing in the Library: to the end, where it clears iOS's see-through tab bar
+- tapOn: "Library"
+- scrollUntilVisible:
+    element:
+      id: "tip-card"
+    timeout: 60000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- takeScreenshot: library-tip
+- tapOn:
+    id: "leave-a-tip"
+    label: "The website's switch on: the Library's card leads to the tips"
+# Each tip shows its price once the store gives it, and can't be tapped before
+- extendedWaitUntil:
+    visible: ".*Keep the lights on, \\$1\\.00.*"
+    timeout: 10000
+- assertVisible: "Tinfoil Kit is free"
+- assertVisible: ".*Buy me a coffee.*"
+- scrollUntilVisible: # the third tip, near the foot of a small screen
+    element:
+      text: ".*Fund the next update.*"
+- takeScreenshot: support-a
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Library"
+- tapOn:
+    id: "no-tip"
+    label: "Not now: the card is gone for good"
+- assertNotVisible:
+    id: "tip-card"
+# Support Tinfoil Kit is the last row in Settings: to the end, then a tip that goes through
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "support"
+    timeout: 60000
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- takeScreenshot: settings-support
+- tapOn:
+    id: "support"
+- extendedWaitUntil:
+    visible: ".*Keep the lights on, \\$1\\.00.*"
+    timeout: 10000
+- tapOn:
+    id: "tip-1"
+    label: "A tip goes through: thanks, and the globe tips its hat"
+- extendedWaitUntil:
+    visible: "Thank you!"
+    timeout: 10000
+- takeScreenshot: support-thanks
+# The other half's words: a supply run
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-version-b"
+- tapOn:
+    id: "tip-version-b"
+    label: "The other half's words: a supply run"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/support.yaml
+- extendedWaitUntil:
+    visible: ".*A can of beans.*"
+    timeout: 10000
+- assertVisible: ".*A cup of coffee.*"
+- scrollUntilVisible: # the third tip, near the foot of a small screen
+    element:
+      text: ".*A pack of batteries.*"
+- takeScreenshot: support-b
+# A tip that doesn't go through
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tips-fail"
+- tapOn:
+    id: "tips-fail"
+- runFlow:
+    file: steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: steps/support.yaml
+- extendedWaitUntil:
+    visible: ".*A cup of coffee, \\$5\\.00.*"
+    timeout: 10000
+- tapOn:
+    id: "tip-2"
+    label: "A tip that doesn't go through says so"
+- extendedWaitUntil:
+    visible: "That tip didn.t go through. Try again in a moment."
+    timeout: 10000
+- takeScreenshot: support-failed
