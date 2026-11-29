@@ -73,6 +73,16 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: library
+# A book of web pages for Ask to search, while the map comes: the try-it kit's books are collections of PDFs, whose
+# words Search can't read
+- runFlow: ../e2e/steps/settings.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "get-wwwnc.cdc.gov_en_all"
+    timeout: 60000
+- tapOn:
+    id: "get-wwwnc.cdc.gov_en_all"
 
 # The map of Washington, DC: the world to its towns and main roads, and the city to every street
 - tapOn: "Map"
@@ -101,7 +111,14 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: map-here
 
-# Ask: Search, as on a phone without an AI of its own (the iPhone simulator's says it's ready, then doesn't answer)
+# Ask: Search, as on a phone without an AI of its own (the iPhone simulator's says it's ready, then doesn't answer),
+# once CDC Travelers' Health is in
+- tapOn: "Library"
+- extendedWaitUntil:
+    notVisible:
+      id: "getting-.*"
+    timeout: 900000
+    optional: true
 - runFlow: ../e2e/steps/menu.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -121,8 +138,13 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "Best passages from your library"
     timeout: 60000
-- hideKeyboard:
-    optional: true
+# Enter put the keyboard away. Android's hideKeyboard is the back button, which would leave the app from Ask.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard:
+          optional: true
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: ask
@@ -135,7 +157,7 @@ appId: com.tinfoilkit.app
     timeout: 60000
     optional: true
 - waitForAnimationToEnd:
-    timeout: 10000
+    timeout: 20000
 - takeScreenshot: reading
 
 # The books' own first pages: the first in the Library, one in the middle, and the last, clear of iOS's tab bar

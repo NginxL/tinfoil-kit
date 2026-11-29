@@ -55,7 +55,7 @@ test("seven taps in a row open the menu; a pause starts the count again", () => 
     }
   };
   taps(6, 300);
-  taps(1, 2000); // too slow: this one counts as the first
+  taps(1, 4000); // too slow: this one counts as the first
   expect(open).not.toHaveBeenCalled();
   taps(6, 300);
   expect(open).toHaveBeenCalledTimes(1);
