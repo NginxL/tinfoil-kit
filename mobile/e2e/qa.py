@@ -43,6 +43,7 @@ OUTPUT = Path("e2e-output")
 PARTS = {
     "first-run": "The first run",
     "map": "The map",
+    "directions": "Directions",
     "library": "The Library",
     "kit-at-home": "Kit at home",
     "ask": "Ask",
@@ -754,8 +755,8 @@ def summary(out):
         lines += [*notes, ""]
     lines += [
         "The videos show each phone's screen while the test ran, captioned with what it was doing; they play in "
-        "QuickTime or a browser. The books are short test books, the kit at home a stand-in the test serves, and the "
-        "map a real piece of Protomaps' world map.",
+        "QuickTime or a browser. The books are short test books, the kit at home a stand-in the test serves, the map "
+        "a real piece of Protomaps' world map, and the directions a made-up town's roads.",
         "",
         "To try a build, which uses the real internet: unzip the iPhone one and drag TinfoilKit.app onto a simulator "
         "on a Mac; open the Android one on a phone to install it. In Settings, tap This phone seven times for the "

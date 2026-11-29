@@ -262,11 +262,14 @@ export function MapSearch() {
   const pick = (f?: Found) => {
     const trip = getTrip();
     setTrip(start ? { ...trip, from: f } : { mode: trip.mode, to: f });
+    bar.current?.blur(); // the keyboard away, not left over the map on Android
     router.back();
   };
+  // A kind of place, as if typed, with the keyboard put away so that the whole list shows
   const nearest = (label: string) => {
     setTyped(label);
     bar.current?.setText(label);
+    bar.current?.blur();
   };
   const list = found && found.words === words ? found : undefined;
 

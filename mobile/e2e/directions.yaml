@@ -1,0 +1,136 @@
+# Directions and search, from the place's road data, which comes with its map: the nearest hospital, found in search and
+# shown on the map, the way there from where you are by car and on foot, then from a start picked in search. The
+# stand-in internet serves the made-up town of the engine's test (src/kit/test-roads.ts) as Alabama's road data, and the
+# phone is set in the town, on its Main Street, before the app starts.
+appId: com.tinfoilkit.app
+---
+- setLocation:
+    latitude: 34.7000
+    longitude: -86.5989
+- runFlow:
+    file: steps/open.yaml
+    label: "Directions: search finds the nearest hospital"
+- runFlow: steps/map.yaml
+# Directions come after the map: from the stand-in, the made-up town, prepared in a moment
+- extendedWaitUntil:
+    notVisible:
+      id: "roads-note"
+    timeout: 120000
+# Where you are, so that search measures from there
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    notVisible: "Finding where you are"
+    timeout: 30000
+- tapOn:
+    id: "map-search"
+- extendedWaitUntil:
+    visible:
+      id: "nearest-hospital"
+    timeout: 60000
+- assertVisible: ".*Nearest to you.*"
+# iOS's search bar takes the keyboard half a second after the screen is in, and moves up as it does
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: directions-search
+# Typed words, in iOS's search bar (Android's opens with the keyboard up): made-up words find nothing, an address finds
+# itself. iOS's simulator can drop a typed letter, so each is typed again if what it finds doesn't show.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Search Alabama"
+          label: "Typed words: made-up ones find nothing, an address finds itself"
+      - retry:
+          maxRetries: 2
+          commands:
+            - eraseText: 20
+            - inputText: "Qwxzy"
+            - extendedWaitUntil:
+                visible: "Nothing by that name"
+                timeout: 10000
+      - retry:
+          maxRetries: 2
+          commands:
+            - eraseText: 20
+            - inputText: "101 Main"
+            - extendedWaitUntil:
+                visible: ".*101 Main Street.*"
+                timeout: 10000
+      - takeScreenshot: directions-typed
+      - eraseText: 20
+      - extendedWaitUntil:
+          visible:
+            id: "nearest-hospital"
+          timeout: 10000
+- tapOn:
+    id: "nearest-hospital"
+    label: "The nearest hospital"
+- extendedWaitUntil:
+    visible: ".*Testville General Hospital.*"
+    timeout: 15000
+- takeScreenshot: directions-found
+- tapOn:
+    id: "found-0"
+    label: "Picked: it shows on the map"
+- extendedWaitUntil:
+    visible:
+      id: "trip-card"
+    timeout: 15000
+- assertVisible: "Testville General Hospital"
+# The map flies there, and its names fade in, slowly on Android's emulator, which draws in software
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: directions-place
+- tapOn:
+    id: "trip-go"
+    label: "Directions from where you are, by car, with each turn"
+# Each turn's row reads as its icon's name and its words on iOS
+- extendedWaitUntil:
+    visible: ".*Head .*"
+    timeout: 30000
+- assertVisible: "[0-9]+ (min|hr).*"
+- assertVisible: ".*From where you are to Testville General Hospital.*"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: directions-way
+- tapOn:
+    id: "mode-foot"
+    label: "On foot"
+- extendedWaitUntil:
+    visible: ".*Head .*"
+    timeout: 30000
+- assertNotVisible: "There's no way there.*"
+- tapOn:
+    id: "way-from"
+    label: "From a start picked in search: the nearest pharmacy"
+- extendedWaitUntil:
+    visible:
+      id: "from-here"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "nearest-pharmacy"
+- extendedWaitUntil:
+    visible: ".*Pharmacy.*"
+    timeout: 15000
+- tapOn:
+    id: "found-0"
+- extendedWaitUntil:
+    visible: ".*From Pharmacy to Testville General Hospital.*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*Head .*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: directions-from
+- tapOn:
+    id: "trip-close"
+    label: "Close: the map as it was"
+- assertNotVisible:
+    id: "way-card"
+- assertVisible:
+    id: "map-search"

@@ -9,6 +9,7 @@ executionOrder:
   flowsOrder:
     - first-run
     - map
+    - directions
     - library
     - kit-at-home
     - ask
