@@ -125,7 +125,10 @@
         "@sentry/react-native/expo",
         { "organization": "dotheysupportit", "project": "tinfoil-kit", "url": "https://sentry.io/" }
       ],
-      ["expo-build-properties", { "android": { "usesCleartextTraffic": true, "minSdkVersion": 26 } }],
+      [
+        "expo-build-properties",
+        { "android": { "usesCleartextTraffic": true, "minSdkVersion": 26, "kotlinVersion": "2.3.0" } }
+      ],
       [
         "expo-splash-screen",
         {

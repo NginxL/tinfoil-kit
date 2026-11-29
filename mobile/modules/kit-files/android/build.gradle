@@ -39,12 +39,9 @@ android {
 }
 
 dependencies {
-  // Google's LiteRT-LM, which runs Ask's AI on the phone: see AI.kt. It's built for Kotlin 2.1's library, but asks for
-  // the newest coroutines and Kotlin library, which the app's Kotlin can't read: it gets the app's
-  implementation('com.google.ai.edge.litertlm:litertlm-android:0.19.1') {
-    exclude group: 'org.jetbrains.kotlin'
-    exclude group: 'org.jetbrains.kotlinx'
-  }
+  // Google's LiteRT-LM, which runs Ask's AI on the phone: see AI.kt. Its classes and the Kotlin library it brings need
+  // Kotlin 2.3 or later to read: app.json raises the app's (kotlinVersion)
+  implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'
   // Tips through Google Play: see Tips.kt
   implementation 'com.android.billingclient:billing:9.1.0'
   // zstd's decoder, for the books' clusters: see Clusters in Books.kt. Its later builds need compileSdk 37

@@ -27,9 +27,9 @@ pluginManagement { repositories { $repos; gradlePluginPortal() } }
 rootProject.name = "check-android"
 EOF
 cat > "$work/build.gradle.kts" << EOF
-plugins { kotlin("jvm") version "2.2.0" }
+plugins { kotlin("jvm") version "2.3.0" } // app.json's kotlinVersion
 repositories { $repos }
-dependencies { compileOnly($android); compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2") }
+dependencies { compileOnly($android); compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0") }
 sourceSets["main"].kotlin.setSrcDirs(listOf("stubs", "$here/modules"))
 sourceSets["main"].kotlin.exclude("**/KitFilesModule.kt", "**/BookView.kt", "**/ScannerView.kt")
 // Android's target, whatever JDK runs this: Java and Kotlin must agree, and this Kotlin can't target the newest JDKs
