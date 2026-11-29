@@ -283,9 +283,11 @@ jobs:
               if m.get("status") == "FAILED":  # dict(): find puts the file name in place of every empty pair of braces
                   print((m.get("error") or dict()).get("message"))' {} \; || true
           echo "== On screen"
-          maestro hierarchy 2> /dev/null | python3 -c '
+          maestro hierarchy 2> "$RUNNER_TEMP/hierarchy.err" | python3 -c '
           import json, sys
           s = sys.stdin.read()
+          if "{" not in s:  # no screen to read: what Maestro said instead
+              sys.exit(print(*(s + open(sys.argv[1]).read()).strip().splitlines()[-5:], sep="\n"))
           tree, _ = json.JSONDecoder().raw_decode(s[s.index("{"):])
           def walk(n):
               a = n.get("attributes", {})
@@ -294,7 +296,7 @@ jobs:
                   print(t)
               for c in n.get("children", []):
                   walk(c)
-          walk(tree)' || true
+          walk(tree)' "$RUNNER_TEMP/hierarchy.err" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -470,6 +472,7 @@ jobs:
           archive: false
           retention-days: 90
       - name: Put the app on the simulator
+        id: installed
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
@@ -499,7 +502,7 @@ jobs:
           if-no-files-found: ignore
       # The same app on an iPad, upright and on its side, light and dark: screens to look at, printed by the report job
       - name: Look at it on an iPad
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.installed.outcome == 'success' }} # not when the build failed
         continue-on-error: true
         run: python3 mobile/e2e/qa.py ipad mobile/ios/build/Build/Products/Release-iphonesimulator/TinfoilKit.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
