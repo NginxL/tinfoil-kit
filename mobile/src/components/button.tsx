@@ -64,6 +64,7 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title} // its words, not its icon's name too
       accessibilityState={{ disabled: !onPress, busy: !!busy }}
       disabled={!onPress}
       onPress={onPress}
