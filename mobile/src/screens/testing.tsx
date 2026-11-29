@@ -9,6 +9,7 @@ import { libraryPath, removeBook } from "@/kit/downloads";
 import { mapsPath } from "@/kit/maps";
 import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
+import { readSettings, useJar } from "@/kit/tips";
 import { space, useColors } from "@/theme";
 
 // What each platform's AI can say it is (modules/kit-files), to pretend
@@ -19,6 +20,18 @@ const AI: [Fakes["ai"], string][] = [
   Platform.OS === "android" ? ["downloadable", "Can download"] : ["off", "Turned off in the iPhone's Settings"],
   ["downloading", "Downloading"],
   ["none", "None on this phone"],
+];
+
+// The tip jar's store and version, to pretend
+const TIPS: [Fakes["tips"], string][] = [
+  [undefined, "As they are"],
+  ["work", "A pretend store: tips go through"],
+  ["fail", "A pretend store: tips fail"],
+];
+const VERSIONS: [Fakes["tipVersion"], string][] = [
+  [undefined, "This phone's own version"],
+  ["a", "Version a"],
+  ["b", "Version b"],
 ];
 
 const stand = process.env.EXPO_PUBLIC_KIWIX_CATALOG;
@@ -67,6 +80,7 @@ export function Testing() {
   const c = useColors();
   const kit = useKit();
   const fakes = useFakes();
+  const jar = useJar();
   // Bug reports are public: the codes that let a phone in stay out of what Send it shares
   const hidden = { home: kit.home && { ...kit.home, code: "(hidden)" }, shareCode: kit.shareCode && "(hidden)" };
   const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
@@ -97,6 +111,46 @@ export function Testing() {
             onPress={() => fake({ ai: value })}
           />
         ))}
+      </Group>
+      <Group
+        label="Tips"
+        footer={`Version ${jar.version}: ${jar.tiers[0].title} and the rest, in Settings${jar.library ? " and on the Library" : ""}. The website's settings were read ${kit.tips ? new Date(kit.tips.at).toLocaleString() : "never"}.`}
+      >
+        {TIPS.map(([value, title]) => (
+          <Row
+            key={title}
+            testID={`tips-${value ?? "real"}`}
+            title={title}
+            right={fakes.tips === value ? <Icon name="ready" color={c.accent} /> : undefined}
+            onPress={() => fake({ tips: value })}
+          />
+        ))}
+        {VERSIONS.map(([value, title]) => (
+          <Row
+            key={title}
+            testID={`tip-version-${value ?? "own"}`}
+            title={title}
+            right={fakes.tipVersion === value ? <Icon name="ready" color={c.accent} /> : undefined}
+            onPress={() => fake({ tipVersion: value })}
+          />
+        ))}
+        <Row
+          title="The tip card on the Library"
+          detail="Whatever the website says, once a book is ready"
+          right={
+            <Switch
+              testID="fake-tip-card"
+              value={!!fakes.tipCard}
+              onValueChange={(tipCard) => fake({ tipCard: tipCard || undefined })}
+              trackColor={{ true: c.accent }}
+            />
+          }
+        />
+        <Row
+          testID="read-settings"
+          title="Read the website's settings now"
+          onPress={() => readSettings(Date.now(), true)}
+        />
       </Group>
       <Group label="Pretend">
         <Row

@@ -9,16 +9,17 @@ import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
 import { keepPace } from "@/kit/status";
 import { store, useKit, useLoaded } from "@/kit/store";
+import { startTips } from "@/kit/tips";
 import { useColors } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
 store.subscribe(() => keepPace(store.get())); // before the screens' own, so they show the time left it works out
 store.load().then(() => {
-  for (const start of [startDownloads, startMaps, startAdding])
+  for (const start of [startDownloads, startMaps, startAdding, startTips])
     try {
       start();
     } catch (e) {
-      console.error(e); // in the phone's log, and the other still starts
+      console.error(e); // in the phone's log, and the others still start
     }
 });
 
@@ -27,6 +28,13 @@ export default function RootLayout() {
   const { welcomed } = useKit();
   const c = useColors();
   const [opening, setOpening] = useState(true);
+  const header = {
+    headerShown: true,
+    headerShadowVisible: false,
+    headerStyle: { backgroundColor: c.background },
+    headerTitleStyle: { color: c.ink },
+    headerTintColor: c.accent,
+  };
 
   return (
     <>
@@ -35,16 +43,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
           <Stack.Protected guard={welcomed}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="book/[id]"
-              options={{
-                headerShown: true,
-                headerShadowVisible: false,
-                headerStyle: { backgroundColor: c.background },
-                headerTitleStyle: { color: c.ink },
-                headerTintColor: c.accent,
-              }}
-            />
+            <Stack.Screen name="book/[id]" options={header} />
+            <Stack.Screen name="support" options={{ ...header, title: "Support Tinfoil Kit" }} />
           </Stack.Protected>
           <Stack.Protected guard={!welcomed}>
             <Stack.Screen name="welcome" />

@@ -155,7 +155,7 @@ Experimental for now. A computer that stays on (Linux, a Mac mini or a Windows P
 
 ## Phone app
 
-Not released yet. Tinfoil Kit for iPhone and Android (`mobile/`) puts the kit's books, a map of your area and Ask on a phone. It downloads them from the internet, the books in their smallest editions, or copies them from a kit at home behind its access code, and one phone can share them with another. Ask uses the AI built into the phone where there is one (Apple's on iPhone, Gemini Nano on Android) and Search where there isn't. It's free, with no account.
+Not released yet. Tinfoil Kit for iPhone and Android (`mobile/`) puts the kit's books, a map of your area and Ask on a phone. It downloads them from the internet, the books in their smallest editions, or copies them from a kit at home behind its access code, and one phone can share them with another. Ask uses the AI built into the phone where there is one (Apple's on iPhone, Gemini Nano on Android) and Search where there isn't. It's free, with no account, and a tip through the App Store or Google Play unlocks nothing.
 
 To try it, open the newest run of the [phone app workflow](https://github.com/tudor-city-ventures/tinfoil-kit/actions/workflows/mobile.yml?query=branch%3Amain+is%3Asuccess), signed in to GitHub: its page links an Android app to install on a phone, and an iPhone simulator app for a Mac with Xcode. Report what breaks with the [phone app form](https://github.com/tudor-city-ventures/tinfoil-kit/issues/new?template=phone.yml). Help is welcome, most of all from people with real phones: [CONTRIBUTING](.github/CONTRIBUTING.md#the-phone-app) says how to start.
 

@@ -182,6 +182,18 @@ export function Settings() {
       </Group>
       {offline ? down : prepare}
       {offline ? prepare : down}
+      {offline ? null : (
+        <Group>
+          <Row
+            testID="support"
+            icon="heart"
+            title="Support Tinfoil Kit"
+            detail="Leave a tip if it's helped you"
+            right={<Icon name="forward" color={c.mute} />}
+            onPress={() => router.push("/support")}
+          />
+        </Group>
+      )}
       <View style={styles.end} />
     </ScrollView>
   );

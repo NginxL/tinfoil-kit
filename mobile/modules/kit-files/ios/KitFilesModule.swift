@@ -149,6 +149,19 @@ public class KitFilesModule: Module {
       throw Exception(name: "NoAI", description: "This phone has no AI built in")
     }
 
+    // Tips through the App Store: see Tips.swift
+    Function("settleTips") {
+      Tips.shared.settle()
+    }
+
+    AsyncFunction("tipPrices") { (ids: [String]) async throws -> [[String: String]] in
+      try await Tips.shared.prices(ids)
+    }
+
+    AsyncFunction("tip") { (id: String) async throws -> String in
+      try await Tips.shared.tip(id)
+    }
+
     View(BookView.self) {
       Events("onAsk", "onPage", "onLeave", "onOpen")
 

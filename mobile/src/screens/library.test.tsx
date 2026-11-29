@@ -144,3 +144,36 @@ test("with no internet, an ink band says everything here still works, and downlo
   mockReachable = undefined;
   await act(async () => store.startOver(false));
 });
+
+test("when the website's switch says so, a tip card ends the Library once a book is ready, until a tip or Not now", async () => {
+  const [a] = starter;
+  const user = userEvent.setup();
+  await act(async () => fake({ tipCard: true })); // as phone.json's library: true
+  const { unmount } = await render(<Library />);
+  expect(screen.queryByTestId("tip-card")).toBeNull(); // nothing has helped yet
+  await act(async () => {
+    store.queue(a.id);
+    store.update(a.id, { status: "ready", file: "a.zim", received: 5e8, total: 5e8 });
+  });
+  expect(screen.getByText("Tinfoil Kit is free")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Leave a tip" }));
+  expect(router.push).toHaveBeenCalledWith("/support");
+
+  await act(async () => fake({ offline: true }));
+  expect(screen.queryByTestId("tip-card")).toBeNull(); // a tip needs the internet
+  await act(async () => fake({ offline: false }));
+  await user.press(screen.getByRole("button", { name: "Not now" }));
+  expect(screen.queryByTestId("tip-card")).toBeNull();
+  expect(store.get().noTipCard).toBe(true);
+  await unmount();
+
+  await act(async () => fake({ tipCard: undefined }));
+  await act(async () => store.startOver(false));
+  await render(<Library />);
+  await act(async () => {
+    store.queue(a.id);
+    store.update(a.id, { status: "ready", file: "a.zim", received: 5e8, total: 5e8 });
+  });
+  expect(screen.queryByTestId("tip-card")).toBeNull(); // the switch as built: Settings only
+  await act(async () => store.startOver(false));
+});

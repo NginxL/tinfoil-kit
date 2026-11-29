@@ -17,11 +17,13 @@ test("with internet, getting ready comes first; with none, what works when it's 
   expect(screen.getByText("Needs the internet")).toBeOnTheScreen();
   expect(screen.getByText("Works without the internet")).toBeOnTheScreen();
   expect(screen.getByTestId("kit-at-home")).toBeOnTheScreen();
+  expect(screen.getByText("Support Tinfoil Kit")).toBeOnTheScreen(); // tips, last
 
   mockReachable = false;
   await rerender(<Settings />);
   expect(order()).toEqual(["chapter-offline", "chapter-online"]);
   expect(screen.getByText("There's no internet right now. Books you pick download once it's back.")).toBeOnTheScreen();
+  expect(screen.queryByText("Support Tinfoil Kit")).toBeNull(); // a tip needs the internet
 
   mockReachable = undefined; // not known yet: as with internet
   await rerender(<Settings />);

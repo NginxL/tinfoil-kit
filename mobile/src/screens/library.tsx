@@ -13,6 +13,7 @@ import { libraryPath, removeBook } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
+import { useJar } from "@/kit/tips";
 import { radius, space, useColors } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
@@ -80,9 +81,26 @@ function TryIt() {
   );
 }
 
+// Tips, at the end of the Library, when the website's switch says so (phone.json): once a book has helped, and never
+// again after a tip or Not now
+function TipCard() {
+  return (
+    <Prep
+      testID="tip-card"
+      title="Tinfoil Kit is free"
+      text="No ads and no accounts. If it's helped you, a tip keeps it going."
+      style={styles.tips}
+    >
+      <Button testID="leave-a-tip" title="Leave a tip" onPress={() => router.push("/support")} />
+      <Button testID="no-tip" plain title="Not now" onPress={() => store.skipTipCard()} />
+    </Prep>
+  );
+}
+
 // The books on this phone and the ones on their way, each a page of the manual
 export function Library() {
-  const { items, cellular, noTryIt } = useKit();
+  const { items, cellular, noTryIt, tipped, noTipCard } = useKit();
+  const jar = useJar();
   const c = useColors();
   const offline = useOffline();
   const net = useNetworkState().type;
@@ -151,6 +169,7 @@ export function Library() {
           Touch and hold a book to send it to another phone or remove it.
         </Text>
       ) : null}
+      {jar.library && !offline && ready.length > 0 && !tipped && !noTipCard ? <TipCard /> : null}
     </ScrollView>
   );
 }
@@ -172,4 +191,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "700" },
   detail: { fontSize: 14, marginTop: 3 },
   footer: { fontSize: 13, lineHeight: 18, marginTop: space.s, marginHorizontal: space.xs },
+  tips: { marginTop: space.xl },
 });

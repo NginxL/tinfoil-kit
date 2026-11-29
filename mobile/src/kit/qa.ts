@@ -13,6 +13,9 @@ export type Fakes = {
   full?: boolean; // the phone has hardly any room left
   failing?: boolean; // every download fails as it starts
   offline?: boolean; // the app looks as it does with no internet, though downloads go on
+  tips?: "work" | "fail"; // a pretend store, whose tips go through, or fail
+  tipCard?: boolean; // the Library's tip card, on or off, whatever the website says
+  tipVersion?: "a" | "b"; // a test's version, whichever this phone is in
 };
 
 export const FULL = 2e8; // the room a full phone has left, in bytes

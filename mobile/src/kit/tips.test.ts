@@ -1,0 +1,127 @@
+import { beforeEach, expect, jest, test } from "@jest/globals";
+
+import site from "../../../site/public/phone.json";
+import { fake } from "./qa";
+import { store } from "./store";
+import { BUILT, give, jar, parse, prices, readSettings, share, STYLES, versionOf, type Tips } from "./tips";
+
+const mockPrices = jest.fn<(ids: string[]) => Promise<{ id: string; price: string }[]>>();
+const mockTip = jest.fn<(id: string) => Promise<string>>();
+jest.mock("../../modules/kit-files", () => ({
+  tipPrices: (ids: string[]) => mockPrices(ids),
+  tip: (id: string) => mockTip(id),
+  settleTips: () => {},
+}));
+
+const TEST: Tips = { test: "t", a: { style: "pays", library: false }, b: { style: "supply", library: true } };
+
+beforeEach(() => {
+  fake({ tips: undefined, tipVersion: undefined, tipCard: undefined });
+});
+
+test("reads the website's switch, and ignores what it doesn't understand", () => {
+  expect(parse({ tips: TEST })).toEqual(TEST);
+  expect(parse({ tips: { a: { style: "supply", library: true } } })).toEqual({ a: { style: "supply", library: true } });
+  expect(parse({ tips: { a: { style: "pays" } } })).toEqual({ a: { style: "pays", library: false } });
+  // a second version only counts with a test's name, which splits the phones
+  expect(parse({ tips: { a: TEST.a, b: TEST.b } })).toEqual({ a: TEST.a });
+  expect(parse({ tips: { a: { style: "hats", library: true } } })).toBeUndefined();
+  expect(parse({ tips: { a: { style: "toString" } } })).toBeUndefined();
+  expect(parse({ tips: {} })).toBeUndefined();
+  expect(parse("hello")).toBeUndefined();
+  expect(parse(null)).toBeUndefined();
+});
+
+test("until it reads the website, the app goes by the switch it was built with", () => {
+  expect(BUILT).toEqual(parse(site));
+});
+
+test("a test splits phones about half and half, each always the same way, and a new test splits them afresh", () => {
+  const seeds = Array.from({ length: 4000 }, (_, i) => `seed${i}`);
+  const inB = seeds.filter((s) => versionOf(TEST, s) === "b");
+  expect(inB.length / seeds.length).toBeGreaterThan(0.46);
+  expect(inB.length / seeds.length).toBeLessThan(0.54);
+  expect(seeds.every((s) => versionOf(TEST, s) === versionOf(TEST, s))).toBe(true);
+  const again = seeds.filter((s) => versionOf({ ...TEST, test: "t2" }, s) === "b");
+  const both = inB.filter((s) => again.includes(s));
+  expect(both.length / inB.length).toBeLessThan(0.6); // about half of b stays in b
+  expect(share("x", "t")).toBeGreaterThanOrEqual(0);
+  expect(share("x", "t")).toBeLessThan(1);
+  expect(versionOf({ a: TEST.a }, "anything")).toBe("a");
+});
+
+test("each version tips with its own store products, in its own words", () => {
+  const seed = Array.from({ length: 50 }, (_, i) => `s${i}`).find((s) => versionOf(TEST, s) === "b")!;
+  const b = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { ...TEST, at: 1 } });
+  expect(b).toEqual({
+    version: "b",
+    style: "supply",
+    library: true,
+    ids: ["tip.b.1", "tip.b.2", "tip.b.3"],
+    tiers: STYLES.supply,
+  });
+  const a = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { a: TEST.a, at: 1 } });
+  expect(a.ids).toEqual(["tip.a.1", "tip.a.2", "tip.a.3"]);
+  expect(a.tiers.map((t) => t.title)).toEqual(["Keep the lights on", "Buy me a coffee", "Fund the next update"]);
+  // the testing menu picks a version, and the Library card, whatever the website says
+  const faked = jar({ welcomed: true, cellular: false, items: {}, tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
+  expect(faked.version).toBe("b");
+  expect(jar({ welcomed: true, cellular: false, items: {} }, { tipCard: true }).library).toBe(true);
+});
+
+test("reads the switch at most once a day, without cookies, and keeps the last good one", async () => {
+  const fetch = jest.fn<typeof global.fetch>(async () => new Response(JSON.stringify({ tips: TEST })));
+  global.fetch = fetch;
+  await readSettings(1000);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: "omit" });
+  expect(store.get().tips).toEqual({ ...TEST, at: 1000 });
+
+  await readSettings(1000 + 60 * 60 * 1000); // an hour on
+  expect(fetch).toHaveBeenCalledTimes(1);
+
+  fetch.mockImplementation(async () => new Response("{ not json"));
+  await readSettings(1000 + 25 * 60 * 60 * 1000); // a day on
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(store.get().tips).toEqual({ ...TEST, at: 1000 });
+
+  fetch.mockImplementation(async () => {
+    throw new TypeError("Network request failed");
+  });
+  await readSettings(1000 + 26 * 60 * 60 * 1000);
+  expect(store.get().tips).toEqual({ ...TEST, at: 1000 });
+
+  fetch.mockImplementation(async () => new Response(JSON.stringify({ tips: { a: TEST.b } })));
+  await readSettings(2000, true); // the testing menu's "now"
+  expect(store.get().tips).toEqual({ a: TEST.b, at: 2000 });
+});
+
+test("shows the store's prices only when it has every tip", async () => {
+  const ids = ["tip.a.1", "tip.a.2", "tip.a.3"];
+  mockPrices.mockResolvedValueOnce([
+    { id: "tip.a.3", price: "$10.00" },
+    { id: "tip.a.1", price: "$1.00" },
+    { id: "tip.a.2", price: "$5.00" },
+  ]);
+  expect(await prices(ids)).toEqual(["$1.00", "$5.00", "$10.00"]);
+  mockPrices.mockResolvedValueOnce([{ id: "tip.a.1", price: "$1.00" }]);
+  expect(await prices(ids)).toBeUndefined();
+  fake({ tips: "work" });
+  expect(await prices(ids)).toEqual(["$1.00", "$5.00", "$10.00"]);
+});
+
+test("a tip that goes through is remembered, so the Library stops offering; one waiting or cancelled isn't", async () => {
+  mockTip.mockResolvedValueOnce("pending");
+  expect(await give("tip.a.1")).toBe("pending");
+  mockTip.mockResolvedValueOnce("cancelled");
+  expect(await give("tip.a.1")).toBe("cancelled");
+  expect(store.get().tipped).toBeUndefined();
+  mockTip.mockResolvedValueOnce("done");
+  expect(await give("tip.a.2")).toBe("done");
+  expect(mockTip).toHaveBeenLastCalledWith("tip.a.2");
+  expect(store.get().tipped).toBe(true);
+
+  fake({ tips: "fail" });
+  await expect(give("tip.a.1")).rejects.toThrow("Failed on purpose");
+  expect(mockTip).toHaveBeenCalledTimes(3);
+});

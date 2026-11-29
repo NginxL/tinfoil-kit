@@ -26,6 +26,7 @@ export const icons = {
   water: { ios: "drop", android: "water_drop", web: "water_drop" },
   place: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
   aid: { ios: "cross.case", android: "medical_services", web: "medical_services" },
+  heart: { ios: "heart.fill", android: "favorite", web: "favorite" },
 } satisfies Record<string, Names>;
 
 export function Icon({ name, color, size = 18 }: { name: keyof typeof icons; color: string; size?: number }) {

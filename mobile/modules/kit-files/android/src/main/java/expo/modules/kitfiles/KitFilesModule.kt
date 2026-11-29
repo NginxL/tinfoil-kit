@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
 class KitFilesModule : Module() {
   private val downloads = Downloads { appContext.reactContext }
   private val ai = AI { appContext.reactContext }
+  private val tips = Tips { appContext.reactContext }
   private var watching: ConnectivityManager.NetworkCallback? = null
 
   private fun connectivity() = appContext.reactContext?.getSystemService(ConnectivityManager::class.java)
@@ -140,8 +141,22 @@ class KitFilesModule : Module() {
       ai.answer(instructions, prompt)
     }
 
+    // Tips through Google Play: see Tips.kt
+    AsyncFunction("settleTips") Coroutine { ->
+      tips.settle()
+    }
+
+    AsyncFunction("tipPrices") Coroutine { ids: List<String> ->
+      tips.prices(ids)
+    }
+
+    AsyncFunction("tip") Coroutine { id: String ->
+      tips.tip(id, appContext.currentActivity)
+    }
+
     OnDestroy {
       ai.close()
+      tips.close()
     }
 
     // A view's functions run on the main thread

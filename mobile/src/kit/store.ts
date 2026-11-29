@@ -3,6 +3,7 @@ import { File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 
 import type { HomeKit, KitFile, KitMapFrom } from "./home";
+import type { Tips } from "./tips";
 
 export type Status = "queued" | "downloading" | "checking" | "ready" | "failed";
 export type Item = {
@@ -34,6 +35,10 @@ export type State = {
   mapDownload?: MapDownload;
   home?: HomeKit; // the kit at home, or a phone shared like one, once its code worked
   shareCode?: string; // the code another phone types to copy from this one
+  tipSeed?: string; // this phone's own random value, for which half of a tip test it's in: it never leaves the phone
+  tips?: Tips & { at: number }; // the website's tip settings, as last read, at `at` (ms)
+  tipped?: boolean; // a tip went through, so the Library no longer offers
+  noTipCard?: boolean; // the Library's tip card put away with Not now
 };
 
 export type Storage = { read(): Promise<string | null>; write(text: string): Promise<void> };
@@ -96,6 +101,18 @@ export function createStore(storage: Storage) {
     },
     setShareCode(shareCode: string) {
       set({ ...state, shareCode });
+    },
+    seedTips() {
+      if (!state.tipSeed) set({ ...state, tipSeed: Math.random().toString(36).slice(2, 10) });
+    },
+    setTips(tips: Tips & { at: number }) {
+      set({ ...state, tips });
+    },
+    tipped() {
+      set({ ...state, tipped: true });
+    },
+    skipTipCard() {
+      set({ ...state, noTipCard: true });
     },
     update,
     retry(id: string) {

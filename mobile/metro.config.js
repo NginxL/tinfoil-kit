@@ -1,4 +1,5 @@
-// The app reads the kit's list from the website's data (../site/kit.json and sources.json), so Metro looks there too.
+// The app reads the kit's list from the website's data (../site/kit.json and sources.json), and the switch for tips it's
+// built with from ../site/public/phone.json, so Metro looks there too.
 const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
 

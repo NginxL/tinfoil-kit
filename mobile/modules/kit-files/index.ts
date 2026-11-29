@@ -2,7 +2,7 @@
 // books from a file checked the same way, unpacking the books' pages fast, keeping books out of iOS backups, downloads
 // that take exactly the part of a file asked for, the view that shows a book's pages, asking the app for each file they
 // need and reaching nothing else, finding a kit shared on the Wi-Fi, sharing this phone like one, whether the connection
-// is a phone's hotspot, and the AI built into the phone.
+// is a phone's hotspot, the AI built into the phone, and tips through the App Store or Google Play.
 import { requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType, type Ref } from "react";
 import type { ViewProps } from "react-native";
@@ -28,6 +28,9 @@ const native = requireOptionalNativeModule<{
   aiState?(): string | Promise<string>; // a promise on Android
   aiDownload?(cellular: boolean): Promise<void>; // Android only
   aiAnswer?(instructions: string, prompt: string): Promise<string>;
+  settleTips?(): void | Promise<void>; // missing from builds before tips; a promise on Android
+  tipPrices?(ids: string[]): Promise<{ id: string; price: string }[]>;
+  tip?(id: string): Promise<"done" | "pending" | "cancelled">;
   addListener(event: "onMetered", listener: (e: { metered: boolean }) => void): { remove(): void };
 }>("KitFiles");
 
@@ -246,4 +249,23 @@ export function aiDownload(cellular: boolean): Promise<void> {
 export function aiAnswer(instructions: string, prompt: string): Promise<string> {
   if (!native?.aiAnswer) return Promise.reject(new Error("This phone has no AI built in"));
   return native.aiAnswer(instructions, prompt);
+}
+
+// Tips (Tips.swift, Tips.kt) that went through with the app closed, finished: Google Play refunds one that isn't
+export function settleTips() {
+  Promise.resolve(native?.settleTips?.()).catch(() => {}); // no store on this phone: nothing to finish
+}
+
+// Each tip's price as the App Store or Google Play shows it, in the person's own currency. Products the store doesn't
+// have are left out. Its errors' code: ERR_TIP_UNAVAILABLE (the store can't be reached).
+export async function tipPrices(ids: string[]): Promise<{ id: string; price: string }[]> {
+  if (!native?.tipPrices) throw new Error("Tips work in the phone app");
+  return native.tipPrices(ids);
+}
+
+// A tip, through the store's own sheet: "done", "pending" (waiting for someone's approval, or a payment that goes
+// through later) or "cancelled". Its errors' codes: ERR_TIP_UNAVAILABLE (no store, or no such product), ERR_TIP_FAILED.
+export function tip(id: string): Promise<"done" | "pending" | "cancelled"> {
+  if (!native?.tip) return Promise.reject(new Error("Tips work in the phone app"));
+  return native.tip(id);
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Type-checks the phone app's native Android code (modules/*/android) in about a minute, without an Android build: a
-# few lines below stand in for the Expo types the code uses, for Google's ML Kit as its reference describes it, which
-# cloud machines can't download, and for the one class of zstd-jni the code uses. It only compiles, and leaves the
+# few lines below stand in for the Expo types the code uses, for Google's ML Kit and Play Billing as their references
+# describe them, which cloud machines can't download, and for the one class of zstd-jni the code uses. It only compiles, and leaves the
 # files in Expo's module and view DSL (KitFilesModule.kt, BookView.kt) to CI's build. Needs a JDK, and Gradle or the
 # app's packages (React Native's Gradle downloads itself). The first run downloads the Kotlin compiler and, without the
 # Android SDK, Robolectric's copy of Android's classes: up to 300 MB.
@@ -11,7 +11,8 @@ work="${TMPDIR:-/tmp}/tinfoilkit-check-android"
 expo="$work/stubs/expo/modules/kotlin"
 mlkit="$work/stubs/com/google/mlkit/genai"
 zstd="$work/stubs/com/github/luben/zstd"
-mkdir -p "$expo/exception" "$expo/records" "$mlkit/common" "$mlkit/prompt" "$zstd"
+billing="$work/stubs/com/android/billingclient/api"
+mkdir -p "$expo/exception" "$expo/records" "$mlkit/common" "$mlkit/prompt" "$zstd" "$billing"
 
 # Google's copy of Maven Central first: Maven Central itself often answers cloud machines with 429
 repos='maven("https://maven-central.storage-download.googleapis.com/maven2"); mavenCentral()'
@@ -105,6 +106,73 @@ EOF
 cat > "$zstd/ZstdInputStreamNoFinalizer.kt" << 'EOF'
 package com.github.luben.zstd
 open class ZstdInputStreamNoFinalizer(input: java.io.InputStream) : java.io.FilterInputStream(input)
+EOF
+cat > "$billing/Billing.kt" << 'EOF'
+package com.android.billingclient.api
+import android.app.Activity
+import android.content.Context
+class BillingResult(val responseCode: Int, val debugMessage: String)
+abstract class BillingClient {
+  annotation class BillingResponseCode { companion object { const val OK = 0; const val USER_CANCELED = 1; const val ITEM_ALREADY_OWNED = 7 } }
+  annotation class ProductType { companion object { const val INAPP = "inapp" } }
+  class Builder {
+    fun setListener(listener: PurchasesUpdatedListener) = this
+    fun enablePendingPurchases(params: PendingPurchasesParams) = this
+    fun enableAutoServiceReconnection() = this
+    fun build(): BillingClient = throw NotImplementedError()
+  }
+  abstract val isReady: Boolean
+  abstract fun startConnection(listener: BillingClientStateListener)
+  abstract fun endConnection()
+  abstract fun queryProductDetailsAsync(params: QueryProductDetailsParams, listener: ProductDetailsResponseListener)
+  abstract fun launchBillingFlow(activity: Activity, params: BillingFlowParams): BillingResult
+  abstract fun consumeAsync(params: ConsumeParams, listener: ConsumeResponseListener)
+  abstract fun queryPurchasesAsync(params: QueryPurchasesParams, listener: PurchasesResponseListener)
+  companion object { fun newBuilder(context: Context) = Builder() }
+}
+interface BillingClientStateListener {
+  fun onBillingSetupFinished(result: BillingResult)
+  fun onBillingServiceDisconnected()
+}
+interface PurchasesUpdatedListener { fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) }
+fun interface ProductDetailsResponseListener { fun onProductDetailsResponse(result: BillingResult, found: QueryProductDetailsResult) }
+fun interface ConsumeResponseListener { fun onConsumeResponse(result: BillingResult, token: String) }
+fun interface PurchasesResponseListener { fun onQueryPurchasesResponse(result: BillingResult, purchases: List<Purchase>) }
+class Purchase(val purchaseState: Int, val purchaseToken: String) {
+  annotation class PurchaseState { companion object { const val PURCHASED = 1; const val PENDING = 2 } }
+}
+class ProductDetails(val productId: String, val oneTimePurchaseOfferDetails: OneTimePurchaseOfferDetails?) {
+  class OneTimePurchaseOfferDetails(val formattedPrice: String, val offerToken: String)
+}
+class QueryProductDetailsResult(val productDetailsList: List<ProductDetails>)
+class QueryProductDetailsParams {
+  class Product {
+    class Builder { fun setProductId(id: String) = this; fun setProductType(type: String) = this; fun build() = Product() }
+    companion object { fun newBuilder() = Builder() }
+  }
+  class Builder { fun setProductList(list: List<Product>) = this; fun build() = QueryProductDetailsParams() }
+  companion object { fun newBuilder() = Builder() }
+}
+class BillingFlowParams {
+  class ProductDetailsParams {
+    class Builder { fun setProductDetails(d: ProductDetails) = this; fun setOfferToken(token: String) = this; fun build() = ProductDetailsParams() }
+    companion object { fun newBuilder() = Builder() }
+  }
+  class Builder { fun setProductDetailsParamsList(list: List<ProductDetailsParams>) = this; fun build() = BillingFlowParams() }
+  companion object { fun newBuilder() = Builder() }
+}
+class PendingPurchasesParams {
+  class Builder { fun enableOneTimeProducts() = this; fun build() = PendingPurchasesParams() }
+  companion object { fun newBuilder() = Builder() }
+}
+class QueryPurchasesParams {
+  class Builder { fun setProductType(type: String) = this; fun build() = QueryPurchasesParams() }
+  companion object { fun newBuilder() = Builder() }
+}
+class ConsumeParams {
+  class Builder { fun setPurchaseToken(token: String) = this; fun build() = ConsumeParams() }
+  companion object { fun newBuilder() = Builder() }
+}
 EOF
 gradle=gradle
 command -v gradle > /dev/null || gradle="$here/node_modules/@react-native/gradle-plugin/gradlew"
