@@ -8,7 +8,7 @@ import UIKit
 // the phone finds it again after a reinstall; its receipt, the JWS Apple signs, proves the purchase to whoever reads
 // the backer's card, offline, against Apple's root certificate. A purchase that goes through outside the sheet (one a
 // parent approves, or a payment that needed fixing) arrives as a transaction update, and finishing it is all there is
-// to do.
+// to do. It says StoreKit.Transaction because another module in the app has a Transaction of its own.
 final class Tips: @unchecked Sendable {
   static let shared = Tips()
   private var updates: Task<Void, Never>?
@@ -16,7 +16,7 @@ final class Tips: @unchecked Sendable {
   func settle() {
     guard updates == nil else { return }
     updates = Task.detached(priority: .utility) {
-      for await update in Transaction.updates {
+      for await update in StoreKit.Transaction.updates {
         await update.unsafePayloadValue.finish()
       }
     }
@@ -44,7 +44,7 @@ final class Tips: @unchecked Sendable {
   // can ask the person to sign in; whatever it answers, the phone's own record of what's owned is read after.
   func backed(_ ids: [String], restore: Bool) async -> [String: String] {
     if restore { try? await AppStore.sync() }
-    for await owned in Transaction.currentEntitlements {
+    for await owned in StoreKit.Transaction.currentEntitlements {
       let t = owned.unsafePayloadValue
       if ids.contains(t.productID) && t.revocationDate == nil { return proof(owned) }
     }
@@ -77,7 +77,7 @@ final class Tips: @unchecked Sendable {
 
   // The receipt, and the key that finds the backer's spot among the Supporters: the first 16 hex digits of the SHA-256
   // of the purchase's original transaction ID, the same for every copy of the purchase
-  private func proof(_ result: VerificationResult<Transaction>) -> [String: String] {
+  private func proof(_ result: VerificationResult<StoreKit.Transaction>) -> [String: String] {
     let t = result.unsafePayloadValue
     let key = SHA256.hash(data: Data(String(t.originalID).utf8)).map { String(format: "%02x", $0) }.joined()
     return [
