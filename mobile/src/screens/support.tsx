@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from "react-native";
 
 import { Button } from "@/components/button";
@@ -221,6 +222,8 @@ export function Support() {
   const [given, setGiven] = useState<Yearly>(); // the yearly tip given now
   const [busy, setBusy] = useState<string>();
   const [said, setSaid] = useState<Said>();
+  const still = useStill();
+  const page = useRef<ScrollViewInstance>(null);
 
   const wanted = [...ids, backer].join(" ");
   const wantedYearly = yearly.join(" ");
@@ -246,18 +249,21 @@ export function Support() {
     setBusy(id);
     try {
       const got = id === backer ? await back(id) : await give(id);
+      if (got === "cancelled") return;
       if (got === "done" && id === backer) {
         setSaid("backed");
         router.push("/backer");
       } else if (got === "done" && yearly.includes(id)) {
         setSaid("yearly");
         setGiven(await yearlyTip());
-      } else if (got !== "cancelled") setSaid(got);
+      } else setSaid(got);
     } catch {
       setSaid("failed");
     } finally {
       setBusy(undefined);
     }
+    // What happened takes the title's place at the top, out of view after a tap further down
+    page.current?.scrollTo({ y: 0, animated: !still });
   }
 
   // Restore purchases, on iPhone: the App Store is asked first, which can ask the person to sign in, and then the
@@ -311,7 +317,7 @@ export function Support() {
   ];
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
+    <ScrollView ref={page} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
       <View style={styles.top}>
         <Mark tipped={said === "done" || said === "yearly" || said === "pending" || said === "backed"} />
