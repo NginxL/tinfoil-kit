@@ -1,7 +1,7 @@
 # The screens for the App Store and Google Play (.github/workflows/store.yml), from the app as people get it: the build
 # to try, on the real internet. The first slides; the try-it kit downloaded from Kiwix; the map of Washington, DC, from
-# Protomaps; a question in Ask; pages of the books; Settings; sharing with a phone; and the tabs with no internet. A
-# step past the downloads and the map that fails leaves the rest to run, so one run takes every screen it can.
+# Protomaps; a question in Ask; pages of the books; Settings; sharing with a phone; the tip jar; and the tabs with no
+# internet. A step past the downloads and the map that fails leaves the rest to run, so a run takes every screen it can.
 appId: com.tinfoilkit.app
 ---
 # Where the phone is, for Show where I am: the National Mall
@@ -210,6 +210,87 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: share
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+
+# The tip jar in each version's words, from the testing menu's pretend store: App Review wants a picture of each tip.
+# Support Tinfoil Kit is the last row in Settings: to the end, where it clears iOS's see-through tab bar.
+- runFlow: ../e2e/steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tips-work"
+    optional: true
+- tapOn:
+    id: "tips-work"
+    optional: true
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-version-a"
+    optional: true
+- tapOn:
+    id: "tip-version-a"
+    optional: true
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "support"
+    timeout: 60000
+    optional: true
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn:
+    id: "support"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Keep the lights on, \\$1\\.00.*"
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: tips-a
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+- runFlow: ../e2e/steps/menu.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "tip-version-b"
+    optional: true
+- tapOn:
+    id: "tip-version-b"
+    optional: true
+- runFlow:
+    file: ../e2e/steps/back.yaml
+    env:
+      TO: "Settings"
+- scrollUntilVisible:
+    element:
+      id: "support"
+    timeout: 60000
+    optional: true
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 30%"
+- tapOn:
+    id: "support"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*A can of beans, \\$1\\.00.*"
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: tips-b
 - runFlow:
     file: ../e2e/steps/back.yaml
     env:

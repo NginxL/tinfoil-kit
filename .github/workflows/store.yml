@@ -170,6 +170,12 @@ jobs:
           "$tools/zipalign" -f -p 4 "$w/app.apk" "$w/aligned.apk"
           "$tools/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android --key-pass pass:android \
             --out "$RUNNER_TEMP/store.apk" "$w/aligned.apk"
+      # What Google Play's forms ask about: the permissions and hardware the app asks for, and its Android versions
+      - name: List what the app asks for
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/aapt2" dump badging "$RUNNER_TEMP/store.apk" |
+            grep -E "^(package|sdkVersion|targetSdkVersion|uses-)"
       # A Pixel 7 (1080 x 2400) on Wi-Fi, with its status bar in demo mode: 9:41, full bars and battery, no notifications
       - name: Start an Android emulator
         timeout-minutes: 15
