@@ -1,7 +1,7 @@
-# The app on an iPad, for a person to look at: each screen upright, with the menu behind its button as on a phone, and
-# on its side, with the menu a column beside it. Not a part of the test, though it starts as each part does
-# (steps/open.yaml): after the iPhone's test, qa.py ipad runs it on an iPad simulator in light and then in dark (LOOK),
-# and the report job prints its screens.
+# The app on an iPad, for a person to look at: each screen upright and on its side, with the menu a column beside it
+# where the screen is 900 points wide or more, as the biggest iPad is either way, and else behind its button as on a
+# phone. Not a part of the test, though it starts as each part does (steps/open.yaml): after the iPhone's test, qa.py
+# ipad runs it on an iPad simulator in light and then in dark (LOOK), and the report job prints its screens.
 appId: com.tinfoilkit.app
 ---
 - runFlow: ../steps/open.yaml
@@ -35,9 +35,13 @@ appId: com.tinfoilkit.app
 - takeScreenshot: answer-wide-${LOOK}
 - setOrientation: PORTRAIT
 - takeScreenshot: answer-${LOOK}
-- tapOn:
-    text: "Menu"
-- takeScreenshot: menu-${LOOK}
+- runFlow:
+    when:
+      visible: "Menu"
+    commands:
+      - tapOn:
+          text: "Menu"
+      - takeScreenshot: menu-${LOOK}
 - runFlow:
     file: ../steps/go.yaml
     env:

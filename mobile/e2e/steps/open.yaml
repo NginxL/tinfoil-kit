@@ -8,7 +8,7 @@ appId: com.tinfoilkit.app
     commands:
       - launchApp
       - extendedWaitUntil:
-          visible: "Menu|Know what to do"
+          visible: "Menu|New chat|Know what to do" # the menu's button, its column on a wide screen, or the first slides
           timeout: 60000
 # A fresh install: the first slides, then the download guide, which gets the essentials
 - runFlow:
