@@ -12,6 +12,7 @@ import type { ViewProps } from "react-native";
 const native = requireOptionalNativeModule<{
   excludeFromBackup?(path: string): void; // iOS only: app.json turns Android's backups off
   download(o: DownloadOptions): Promise<number>;
+  look?(o: DownloadOptions): Promise<Looked>; // Android only
   stopDownloads(): void;
   libraryPath(): string;
   startBook(o: BookOptions): Promise<void>;
@@ -178,6 +179,14 @@ export function excludeFromBackup(path: string) {
 export function download(o: DownloadOptions): Promise<number> {
   if (!native) return Promise.reject(new Error("Maps download in the phone app"));
   return native.download(o);
+}
+
+// Where a file on the internet ends up once redirects are followed, its status (200 when it's there), size and when it
+// last changed, asked by Android's own downloader as a download's parts are, with download's errors. Undefined on an
+// iPhone, where fetch is the phone's own.
+export type Looked = { url: string; status: number; size: number; modified: string };
+export function look(url: string, cellular: boolean): Promise<Looked> | undefined {
+  return native?.look?.({ url, path: "", cellular });
 }
 
 export function stopDownloads() {

@@ -12,6 +12,7 @@ import {
   closeRoads,
   download,
   excludeFromBackup,
+  look,
   roadsBuild,
   stopRoads,
   type Found,
@@ -79,21 +80,23 @@ const TRIES = 3; // a part that fails this many times running stops the download
 const SPARE = 5e8; // room it leaves free on the phone
 const EVERY = 1000; // ms between saves of how far it got
 const GONE = /^ERR_HTTP_(404|410|416)$/;
+const AGAIN = 60_000; // after a request that got no answer while the app is open, it asks again after this long
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const coded = (code: string) => Object.assign(new Error(code), { code });
+const coded = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 export function createRoads(
   store: Store,
   phone: RoadsPhone,
   // tests' parts and waits: smaller, and none
-  { part = PART, wait = sleep }: { part?: number; wait?: typeof sleep } = {},
+  { part = PART, wait = sleep, again = AGAIN }: { part?: number; wait?: typeof sleep; again?: number } = {},
 ) {
   const nextFile = `${phone.dir}/next.json`;
   const path = (name: string) => `${phone.dir}/${name}`;
   let busy: string | undefined; // the place being downloaded or prepared
   let run = 0; // goes up when what's going must stop
   let active = true; // the app is on screen
+  let later: ReturnType<typeof setTimeout> | undefined; // asking again, after a request that got no answer
   const current = () => store.get().roadsDownload;
   // The place's map comes first, even one whose download stopped: it's tried again, or stopped with its directions
   const mapFirst = () => !!current() && store.get().mapDownload?.place === current()?.place;
@@ -272,16 +275,23 @@ export function createRoads(
     } catch (e) {
       if (live()) {
         const c = code(e);
+        const why = e instanceof Error ? e.message : String(e);
         if (c === NOT_ON_WIFI) store.updateRoads({ waiting: "wifi" });
-        else if (c === OFFLINE || (!active && current()?.status === "downloading"))
+        else if (c === OFFLINE || (!active && current()?.status === "downloading")) {
           store.updateRoads({ waiting: "internet" });
-        else if (c === "ERR_DAMAGED" || c === "ERR_UNREADABLE") {
+          if (c === OFFLINE) console.warn(`Road data: ${why}`); // which the note doesn't say, in the phone's log
+          // With the app open, it asks again a minute later, as a book does: a network that's there may answer then
+          if (active) {
+            clearTimeout(later);
+            later = setTimeout(resume, again);
+          }
+        } else if (c === "ERR_DAMAGED" || c === "ERR_UNREADABLE") {
           forget(); // downloaded again from the start next time
           failed(c === "ERR_DAMAGED" ? "The road data came through damaged" : "This version can't read that road data");
         } else if (c === "ERR_ROOM") failed("Not enough free space to prepare it");
         else if (c === "ERR_MEMORY") failed("This phone hasn't the memory to prepare a place this big");
         else if (GONE.test(c)) failed("Geofabrik has no road data for this place right now");
-        else failed(e instanceof Error ? e.message : String(e));
+        else failed(why);
       }
     } finally {
       busy = undefined;
@@ -312,9 +322,9 @@ export function createRoads(
       void go();
   }
 
-  const resume = () => {
+  function resume() {
     if (active && !busy && current()?.waiting && current()?.waiting !== "map") void go();
-  };
+  }
 
   return {
     // Clears away what an earlier run left half done, then carries on with the download under way
@@ -352,6 +362,23 @@ export function roadsFile(): string | undefined {
   return roads && `${roadsPath()}/${roads.file}`;
 }
 
+// fetch, given up on after 30 s, answer and all, as Kiwix's lookups are; one that got no answer is OFFLINE
+async function within(url: string, method: "GET" | "HEAD") {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 30_000);
+  try {
+    const res = await fetch(url, { method, signal: stop.signal });
+    return { res, text: method === "GET" ? await res.text() : "" };
+  } catch (e) {
+    throw coded(OFFLINE, e instanceof Error ? e.message : String(e));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Android asks Geofabrik with its own downloader, as it downloads the parts: React Native's fetch there (OkHttp) failed
+// every time it asked Geofabrik on Android's emulator, while the same phone got the map. An iPhone's fetch is the
+// phone's own.
 function phone(): RoadsPhone {
   const dir = roadsPath();
   const file = (path: string) => new File(`file://${path}`);
@@ -359,23 +386,25 @@ function phone(): RoadsPhone {
   return {
     dir,
     async head(url) {
-      try {
-        const res = await fetch(url, { method: "HEAD" });
-        const size = Number(res.headers.get("content-length") ?? 0);
-        return { url: res.url || url, status: res.status, size, modified: res.headers.get("last-modified") ?? "" };
-      } catch {
-        throw coded(OFFLINE);
-      }
+      const own = look(url, kitStore.get().cellular);
+      if (own) return own;
+      const { res } = await within(url, "HEAD");
+      const size = Number(res.headers.get("content-length") ?? 0);
+      return { url: res.url || url, status: res.status, size, modified: res.headers.get("last-modified") ?? "" };
     },
     async text(url) {
-      let res: Response;
-      try {
-        res = await fetch(url);
-      } catch {
-        throw coded(OFFLINE);
+      if (Platform.OS === "android") {
+        const temp = `${dir}/next.txt`;
+        try {
+          await download({ url, path: temp, cellular: kitStore.get().cellular });
+          return file(temp).textSync();
+        } finally {
+          if (file(temp).exists) file(temp).delete();
+        }
       }
+      const { res, text } = await within(url, "GET");
       if (!res.ok) throw coded(`ERR_HTTP_${res.status}`);
-      return res.text();
+      return text;
     },
     download: (o) => (faked().failing ? Promise.reject(new Error(FAILED)) : download(o)),
     list: () =>

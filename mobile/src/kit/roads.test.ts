@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // Directions and address search: roads.c built for this computer, on a made-up town (test-roads.ts), and the app's
 // side of it, which downloads a place's road data, has roads.c prepare it and puts its answers into words (roads.ts)
-import { beforeAll, describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, jest, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -425,6 +425,23 @@ describe("road data on the phone", () => {
     await until(() => !!store.get().roads);
     expect(new Set(t.got).size).toBe(t.got.length); // no part twice
     expect(t.requests.at(-1)?.cellular).toBe(true);
+  });
+
+  test("asks Geofabrik again a minute later while the app is open, when a request got no answer", async () => {
+    const { phone, t } = fakePhone();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      t.online = false;
+      const store = await newStore();
+      createRoads(store, phone, { ...OPTIONS, again: 1 }).start();
+      store.getRoads("us/alabama");
+      await until(() => store.get().roadsDownload?.waiting === "internet");
+      expect(warn).toHaveBeenCalledWith("Road data: ERR_OFFLINE"); // why, in the phone's log
+      t.online = true;
+      await until(() => !!store.get().roads);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("takes the newest file of the week before when the day's isn't up yet", async () => {

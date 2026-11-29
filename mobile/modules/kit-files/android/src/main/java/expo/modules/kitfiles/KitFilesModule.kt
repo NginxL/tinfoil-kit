@@ -40,6 +40,10 @@ class KitFilesModule : Module() {
       downloads.start(o, promise)
     }
 
+    AsyncFunction("look") { o: DownloadOptions, promise: Promise ->
+      downloads.look(o, promise)
+    }
+
     Function("stopDownloads") {
       downloads.stop()
     }

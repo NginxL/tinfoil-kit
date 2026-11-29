@@ -38,11 +38,46 @@ class Downloads(private val context: () -> Context?) {
   private val open = Collections.synchronizedSet(mutableSetOf<HttpURLConnection>())
   @Volatile private var stops = 0
 
-  fun start(o: DownloadOptions, promise: Promise) {
+  fun start(o: DownloadOptions, promise: Promise) = answer(promise) { download(o, it).toDouble() }
+
+  // Where a file ends up once redirects are followed, its status (200 when it's there), size and when it last changed,
+  // asked as its parts will be, for its first byte. The road data's (roads.ts): React Native's fetch (OkHttp) failed
+  // every time it asked Geofabrik from Android's emulator, while this downloader got the map on the same phone.
+  fun look(o: DownloadOptions, promise: Promise) = answer(promise) { stopsAtStart ->
+    val conn = connect(o)
+    open.add(conn)
+    try {
+      if (stops != stopsAtStart) throw Failure("ERR_STOPPED", "Stopped")
+      conn.connectTimeout = 30_000
+      conn.readTimeout = 30_000
+      conn.useCaches = false
+      conn.setRequestProperty("Accept-Encoding", "identity")
+      conn.setRequestProperty("Range", "bytes=0-0")
+      val status = conn.responseCode
+      // bytes 0-0/size; or, from a server that ignored the range, the whole file's length, whose bytes aren't read
+      val size = if (status == 206) {
+        conn.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: 0L
+      } else {
+        conn.getHeaderFieldLong("Content-Length", 0L)
+      }
+      mapOf(
+        "url" to conn.url.toString(),
+        "status" to (if (status == 206) 200 else status),
+        "size" to size.toDouble(),
+        "modified" to (conn.getHeaderField("Last-Modified") ?: ""),
+      )
+    } finally {
+      open.remove(conn)
+      conn.disconnect()
+    }
+  }
+
+  // The promise, answered from the pool: what the work gives, or why it failed
+  private fun answer(promise: Promise, work: (stopsAtStart: Int) -> Any) {
     val stopsAtStart = stops
     pool.execute {
       try {
-        promise.resolve(download(o, stopsAtStart).toDouble())
+        promise.resolve(work(stopsAtStart))
       } catch (e: CodedException) {
         promise.reject(e)
       } catch (e: IOException) {
