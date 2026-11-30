@@ -2,7 +2,10 @@
 // adds MapLibre Native as one, at an exact version. When an upgrade moves that version, pin the new one's commit:
 // git ls-remote https://github.com/maplibre/maplibre-gl-native-distribution 'refs/tags/VERSION^{}'
 import { expect, test } from "@jest/globals";
-import { readFileSync } from "node:fs";
+import { getSentryProperties } from "@sentry/react-native/plugin/build/withSentry";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
@@ -20,4 +23,21 @@ test("Package.resolved pins the MapLibre Native that MapLibre React Native asks 
       state: { revision: expect.stringMatching(/^[0-9a-f]{40}$/), version: wanted },
     },
   ]);
+});
+
+// The script adds the token to the sentry.properties Expo's Sentry plugin writes, whose last line is a comment with no
+// newline: run on that file, the script's own line must leave the token on a line of its own, or uploads go without it
+test("the Sentry token goes on a line of its own in sentry.properties", () => {
+  const plugins: unknown[] = JSON.parse(read("app.json")).expo.plugins;
+  const sentry = plugins.find((p) => Array.isArray(p) && p[0] === "@sentry/react-native/expo") as [string, object];
+  const dir = mkdtempSync(join(tmpdir(), "xcode-cloud-"));
+  mkdirSync(join(dir, "ios"));
+  writeFileSync(join(dir, "ios", "sentry.properties"), getSentryProperties(sentry[1]) ?? "");
+  const append = /^\s*printf .*auth\.token=.*$/m.exec(read("ci_scripts/ci_post_clone.sh"))?.[0] ?? "";
+  expect(append).not.toBe("");
+  execFileSync("bash", ["-c", append], { cwd: dir, env: { ...process.env, SENTRY_AUTH_TOKEN: "sntrys_test" } });
+  const lines = readFileSync(join(dir, "ios", "sentry.properties"), "utf8").split("\n");
+  rmSync(dir, { recursive: true });
+  expect(lines).toContain("auth.token=sntrys_test");
+  expect(lines).toContain("defaults.project=tinfoil-kit");
 });

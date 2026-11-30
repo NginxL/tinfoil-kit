@@ -28,10 +28,11 @@ npx expo prebuild --platform ios --no-install
 echo "export NODE_BINARY=$node" > ios/.xcode.env.local
 # Crash reports name the app's code once the build has sent Sentry its symbols and source maps, with the token kept as a
 # secret in this workflow's settings (SENTRY_AUTH_TOKEN). It goes in sentry.properties, not .xcode.env.local, whose
-# lines the upload step prints. Without it the build goes on and sends nothing, and a failed upload doesn't stop it.
+# lines the upload step prints, on a line of its own: the file Expo writes ends in a comment with no newline. Without it
+# the build goes on and sends nothing, and a failed upload doesn't stop it.
 echo "export SENTRY_ALLOW_FAILURE=true" >> ios/.xcode.env.local
 if [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
-  printf 'auth.token=%s\n' "$SENTRY_AUTH_TOKEN" >> ios/sentry.properties
+  printf '\nauth.token=%s\n' "$SENTRY_AUTH_TOKEN" >> ios/sentry.properties
 else
   echo "export SENTRY_DISABLE_AUTO_UPLOAD=true" >> ios/.xcode.env.local
 fi
