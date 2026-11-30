@@ -1,8 +1,8 @@
 # The screens for the App Store and Google Play (.github/workflows/store.yml), from the app as people get it: the build
 # to try, on the real internet. The first slides; the download guide, and its essentials from Kiwix; the map of
-# Washington, DC, from Protomaps, and the way to a hospital there; a question in Ask; pages of the books; Settings and
-# all downloads; sharing with a phone; the tip jar; and the tabs with no internet. A step past the downloads and the map
-# that fails leaves the rest to run, so a run takes every screen it can.
+# Washington, DC, from Protomaps, the way to a hospital there and Android's notification of it; a question in Ask; pages
+# of the books; Settings and all downloads; sharing with a phone; the tip jar; and the tabs with no internet. A step
+# past the downloads and the map that fails leaves the rest to run, so a run takes every screen it can.
 appId: com.tinfoilkit.app
 ---
 # Where the phone is, for Show where I am: the National Mall
@@ -256,6 +256,22 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: directions
+# Android's notification, which keeps the way going with the app out of sight, its foreground service: the end of the
+# video of directions Google Play asks for (store.yml films it)
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - swipe:
+          start: "50%, 0%"
+          end: "50%, 70%"
+      - extendedWaitUntil:
+          visible: "End|END"
+          timeout: 15000
+          optional: true
+      - takeScreenshot: directions-notification
+      - pressKey: Back
 - launchApp
 # Up once the menu's button shows on a phone, or its column on an iPad, which has no button
 - extendedWaitUntil:

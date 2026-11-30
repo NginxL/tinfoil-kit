@@ -3,7 +3,7 @@ name: store screenshots
 # the real internet (Kiwix's books, Protomaps' map, the website's phone.json), on the screens the stores ask for: an
 # iPhone with a 6.9-inch display, a 13-inch iPad and an Android phone. It runs mobile/store/screens.yaml and puts each
 # device's screens in an artifact, and each screen, whole, in base64 in the log of one of the print jobs, where an agent
-# in a cloud session can read it.
+# in a cloud session can read it, with the Android phone's video of directions for Google Play.
 # Run it by hand once the phone app workflow has built the same native code on main: it reuses those builds, so its
 # cache keys and paths must stay the same as the phone app workflow's.
 on:
@@ -252,10 +252,18 @@ jobs:
         run: *maestro
       # On SwANGLE Maestro sometimes can't launch the app, stops partway with no error (store runs 46252132644 and
       # 46254148009) or loses the emulator for a moment (46330308621): then it starts over once, from a fresh install's
-      # state, once the emulator is back, and its screens replace the first ones
+      # state, once the emulator is back, and its screens replace the first ones.
+      # Google Play asks for a video of directions going on with the app out of sight (its foreground service): the
+      # phone films from the first map screen, as directions come next, to their notification's, as Maestro's own films
+      # are too blurry to read.
       - name: Take the screens
         run: |
+          shot() { until [ -n "$(find store-output -name "$1.png" 2> /dev/null)" ]; do sleep 1; done; }
+          (shot map-here && adb shell screenrecord --size 720x1280 --bit-rate 2000000 --time-limit 0 \
+            /sdcard/directions.mp4) > "$RUNNER_TEMP/film.log" 2>&1 &
+          (shot directions-notification && sleep 2 && adb shell pkill -INT screenrecord) > /dev/null 2>&1 &
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml && exit 0
+          adb shell pkill -INT screenrecord || true
           timeout 300 adb wait-for-device
           adb shell pm clear com.tinfoilkit.app
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
@@ -271,6 +279,18 @@ jobs:
           adb logcat -d | grep -iE "mbgl|maplibre" | tail -n 80
           adb logcat -d -s ReactNativeJS | grep "Road data" | tail -n 20
           adb logcat -d -b crash | tail -n 60
+      # The video, small enough to print
+      - name: Make the directions video
+        if: always()
+        continue-on-error: true
+        run: |
+          adb shell pkill -INT screenrecord && sleep 3 || true
+          cat "$RUNNER_TEMP/film.log" || true
+          adb pull /sdcard/directions.mp4 "$RUNNER_TEMP/directions.mp4" || exit 0
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p store-output/Android
+          ffmpeg -v error -i "$RUNNER_TEMP/directions.mp4" -r 15 -c:v libx264 -crf 26 -preset slow -pix_fmt yuv420p \
+            -an store-output/Android/directions.mp4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -309,20 +329,20 @@ jobs:
           part, parts = int(os.environ["PART"]), int(os.environ["PARTS"])
           root = pathlib.Path("store-output")
           devices = {}
-          for png in sorted(root.rglob("*.png"), key=os.path.getmtime):
-              devices.setdefault(png.relative_to(root).parts[0], []).append(png)
+          for file in sorted([*root.rglob("*.png"), *root.rglob("*.mp4")], key=os.path.getmtime):
+              devices.setdefault(file.relative_to(root).parts[0], []).append(file)
           shots = []
-          for device, pngs in sorted(devices.items()):
-              named = {p.name: p for p in pngs if re.fullmatch(r"[a-z0-9-]+\.png", p.name)}
+          for device, files in sorted(devices.items()):
+              named = {p.name: p for p in files if re.fullmatch(r"[a-z0-9-]+\.(png|mp4)", p.name)}
               # and the screen when a step failed, which Maestro saves under a name of its own
-              named.update({"failed.png": p for p in pngs if not re.fullmatch(r"[a-z0-9-]+\.png", p.name)})
+              named.update({"failed.png": p for p in files if p.name not in named and p.suffix == ".png"})
               shots += [(device + "/" + n, p) for n, p in sorted(named.items())]
           total = sum(p.stat().st_size for _, p in shots) or 1
           start = 0
-          for name, png in shots:
-              size = png.stat().st_size
+          for name, file in shots:
+              size = file.stat().st_size
               if start * parts // total == part:
-                  data = base64.b64encode(png.read_bytes()).decode()
+                  data = base64.b64encode(file.read_bytes()).decode()
                   print("== store", name, size, flush=True)
                   for i in range(0, len(data), 1000000):
                       print(data[i : i + 1000000], flush=True)
