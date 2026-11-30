@@ -3,12 +3,18 @@ name: phone app
 # emulator, filmed (mobile/e2e/qa.py), and a build of each to try by hand. The report job checks the videos, compares the
 # test's screens with the last run's, and sums the run up on its page, with the videos and the builds to try. GitHub's
 # runners cost nothing for a public repo. Signing and the stores come later, from a workflow of their own.
+#
+# A push runs only the checks. The full test runs once a day, at the end of the day in New York, and when someone asks
+# (Actions > phone app > Run workflow, at main), so that runs for every push don't queue up for the Mac runners for
+# hours; and on a fork's pull request, whose code can't be run by hand.
 on:
   pull_request:
     paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
   push:
     branches: [main]
     paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
+  schedule:
+    - cron: "13 1 * * *"
   workflow_dispatch:
     inputs:
       map_sizes:
@@ -17,10 +23,11 @@ on:
         default: false
 permissions:
   contents: read
-# A push to main never cancels another's run: each tests its own commit. A pull request's newer push does.
+# Each push's checks run for their own commit. A full test that's asked for or due waits for the one that's going,
+# in place of any other that's waiting, and a pull request's newer push cancels its older run.
 concurrency:
   group: mobile-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   CI: "1"
   # Maestro runs the tests in mobile/e2e. The SHA-256 is of its release's maestro.zip.
@@ -80,6 +87,7 @@ jobs:
 
   android:
     needs: check
+    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90 # a part that fails runs again, and a broken recording means the whole test again
     outputs:
@@ -314,6 +322,7 @@ jobs:
 
   ios:
     needs: check
+    if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork) }}
     runs-on: macos-26
     timeout-minutes: 120 # a full build takes about 30 minutes, less once its compiled files are kept; then the test
     outputs:

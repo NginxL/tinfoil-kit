@@ -32,7 +32,7 @@ A checkout's `kit/` is a kit too: `kit/kit` builds its program the first time, a
 cd mobile && npm ci --ignore-scripts && npm run check   # types, lint and the app's tests
 ```
 
-To run the app, build it with Xcode on a Mac (`npx expo run:ios`) or with Android Studio (`npx expo run:android`), or try a build from the newest run of the [phone app workflow](https://github.com/tudor-city-ventures/tinfoil-kit/actions/workflows/mobile.yml?query=branch%3Amain+is%3Asuccess): its page links an Android app, for a phone or an emulator, and an iPhone simulator app (downloading them needs a GitHub account). `npm run check:android` checks the Android code in about a minute, with Java 17. A pull request that changes the app gets the same run: both apps built, tested on an iPhone simulator and an Android emulator, and filmed. [AGENTS.md](../AGENTS.md#the-phone-app) says where everything is.
+To run the app, build it with Xcode on a Mac (`npx expo run:ios`) or with Android Studio (`npx expo run:android`), or try a build from the newest daily run of the [phone app workflow](https://github.com/tudor-city-ventures/tinfoil-kit/actions/workflows/mobile.yml?query=event%3Aschedule+is%3Asuccess): its page links an Android app, for a phone or an emulator, and an iPhone simulator app (downloading them needs a GitHub account). `npm run check:android` checks the Android code in about a minute, with Java 17. A pull request that changes the app gets the same run: both apps built, tested on an iPhone simulator and an Android emulator, and filmed. [AGENTS.md](../AGENTS.md#the-phone-app) says where everything is.
 
 ## Where things are
 
