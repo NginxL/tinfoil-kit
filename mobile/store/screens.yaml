@@ -257,8 +257,9 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - takeScreenshot: directions
 - launchApp
+# Up once the menu's button shows on a phone, or its column on an iPad, which has no button
 - extendedWaitUntil:
-    visible: "Menu"
+    visible: "Menu|New chat"
     timeout: 60000
 
 # Ask, once CDC Travelers' Health is in, with the pretend AI: the iPhone simulator's own says it's ready and doesn't
@@ -332,7 +333,7 @@ appId: com.tinfoilkit.app
 # clear of the bottom edge
 - launchApp
 - extendedWaitUntil:
-    visible: "Menu"
+    visible: "Menu|New chat"
     timeout: 60000
 - runFlow:
     file: ../e2e/steps/go.yaml
@@ -350,7 +351,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: book-medicine
 - launchApp
 - extendedWaitUntil:
-    visible: "Menu"
+    visible: "Menu|New chat"
     timeout: 60000
 - runFlow:
     file: ../e2e/steps/go.yaml
@@ -374,7 +375,7 @@ appId: com.tinfoilkit.app
 - takeScreenshot: book-water
 - launchApp
 - extendedWaitUntil:
-    visible: "Menu"
+    visible: "Menu|New chat"
     timeout: 60000
 - runFlow:
     file: ../e2e/steps/go.yaml
@@ -398,7 +399,7 @@ appId: com.tinfoilkit.app
 # Settings: getting books, all downloads, then what works when the internet is down, and sharing with a phone
 - launchApp
 - extendedWaitUntil:
-    visible: "Menu"
+    visible: "Menu|New chat"
     timeout: 60000
 - runFlow: ../e2e/steps/settings.yaml
 - takeScreenshot: settings
