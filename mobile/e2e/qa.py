@@ -575,6 +575,8 @@ def sheet(rows, path):
     made = []
     for i, (name, old, new) in enumerate(rows[:12]):
         w, h = size_of(new)
+        if not (w and h):  # a screenshot that can't be read can't be drawn; it's still listed as changed
+            continue
         tall = round(WIDE * h / w / 2) * 2
         label = (
             f",pad=iw:ih+30:0:30:white,drawtext=fontfile={FONT}:text='{name}\\:  before, after, what changed'"

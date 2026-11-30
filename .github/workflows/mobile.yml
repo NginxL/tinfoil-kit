@@ -14,7 +14,8 @@ on:
     branches: [main]
     paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
   schedule:
-    - cron: "13 1 * * *"
+    # GitHub starts this repo's scheduled runs 8 to 11 hours late, so 15:13 UTC starts it near 8 PM in New York
+    - cron: "13 15 * * *"
   workflow_dispatch:
     inputs:
       map_sizes:
