@@ -197,6 +197,14 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "map-locate"
     optional: true
+# If the phone hasn't given the app its location yet, the app's pop-up says why, and its Continue brings up the
+# phone's question. Maestro gives an app its permissions as it starts it, so neither usually comes.
+- tapOn:
+    id: "permission-continue"
+    optional: true
+- tapOn:
+    text: "Allow While Using App|While using the app"
+    optional: true
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: map-here
@@ -523,6 +531,12 @@ appId: com.tinfoilkit.app
     optional: true
 - tapOn:
     id: "map-locate"
+    optional: true
+- tapOn:
+    id: "permission-continue"
+    optional: true
+- tapOn:
+    text: "Allow While Using App|While using the app"
     optional: true
 - waitForAnimationToEnd:
     timeout: 10000
