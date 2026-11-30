@@ -177,14 +177,15 @@ appId: com.tinfoilkit.app
       - setLocation:
           latitude: 34.7018
           longitude: -86.5955
+# The label on the step, not the runFlow: a skipped runFlow's label still captions the iPhone's video
 - runFlow:
     when:
       platform: Android
-    label: "Android's notification says the next turn, and opens the app"
     commands:
       - swipe:
           start: "50%, 0%"
           end: "50%, 70%"
+          label: "Android's notification says the next turn, and opens the app"
       - extendedWaitUntil:
           visible: ".*Arrive at .*"
           timeout: 30000
