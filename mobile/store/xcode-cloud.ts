@@ -35,10 +35,10 @@ export function hide(text: string): string {
   return HIDE.reduce((t, [re, to]) => t.replace(re, to), text);
 }
 
-// A line that says something failed, in xcodebuild's, the compilers', CocoaPods', npm's or a shell's words; not one that
-// only mentions errors, as Swift's warnings and Objective-C's (NSError *error) do
+// A line that says something failed, in xcodebuild's, the compilers', npm's or a shell's words; not one that only
+// mentions errors, as Swift's warnings and Objective-C's (NSError *error) do, nor CocoaPods' notices ([!])
 const FAILING =
-  /\berror:|\bfatal error\b|\*\* [A-Z ]+ FAILED \*\*|The following build commands failed|command not found|No such file or directory|\[!\]|npm ERR!|npm error|non-?zero exit|exit(?:ed with)? (?:code|status) [1-9]/i;
+  /\berror:|\bfatal error\b|\*\* [A-Z ]+ FAILED \*\*|The following build commands failed|command not found|No such file or directory|npm ERR!|npm error|non-?zero exit|exit(?:ed with)? (?:code|status) [1-9]/i;
 
 // The lines of a log that say what failed, each with a couple of lines either side, at most MAX of them
 export function excerpt(text: string, max = 200, around = 2): string[] {
@@ -373,9 +373,9 @@ async function report(get: Get, run: any, out: string) {
     console.log(`::group::${line}`);
     summary.push(`- ${line}`);
     const issues = (await all(get, `/v1/ciBuildActions/${action.id}/issues?limit=200`)).data.map((i) => i.attributes);
-    const shown = issues
-      .filter((i) => i.issueType !== "WARNING" && i.issueType !== "ANALYZER_WARNING")
-      .concat(failed ? issues.filter((i) => i.issueType === "WARNING").slice(0, 15) : []);
+    // Errors and test failures, and a failed action's warnings only when it has nothing worse to say
+    const worse = issues.filter((i) => i.issueType !== "WARNING" && i.issueType !== "ANALYZER_WARNING");
+    const shown = worse.length || !failed ? worse : issues.filter((i) => i.issueType === "WARNING").slice(0, 15);
     const said = shown.map((i) => {
       const at = i.fileSource?.path
         ? ` (${i.fileSource.path}${i.fileSource.lineNumber ? `:${i.fileSource.lineNumber}` : ""})`
