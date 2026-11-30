@@ -4,8 +4,8 @@
 // OUT for the run's artifact.
 // usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA]
 // --build reports Xcode Cloud's build N, --commit the one Xcode Cloud starts for that commit if it starts one within a
-// few minutes, and neither the newest; a build that's still going is waited for, until its actions end. It exits 1
-// if the build failed, or is still in an action after two hours.
+// few minutes, and neither the newest; a build that's still going is waited for, short of Apple's review for
+// TestFlight's external testers. It exits 1 if the build failed, or is still going after two hours.
 // The key comes from APPLE_STORE_CONNECT_KEY_ID, APPLE_STORE_CONNECT_ISSUER_ID and APPLE_STORE_CONNECT_PRIVATE_KEY (the
 // .p8's text). Nothing here prints it, the tokens signed with it or the logs' download links, which anyone could use,
 // and the logs lose anything that looks like a token before they're shown or kept.
@@ -303,8 +303,16 @@ async function pick(get: Get, productId: string, build?: string, commit?: string
   return undefined;
 }
 
-// The build once it has ended, or once each of its actions has: TestFlight's steps come after them and can keep it
-// going, with no logs to read. After FINISH minutes, the build as it stands, and stuck.
+// Whether all a build still going waits on is TestFlight's external testing, which waits on Apple's review of the
+// build: that can take a day, and has no logs to read
+export function onlyReview(actions: any[]): boolean {
+  return (
+    actions.length > 0 &&
+    actions.every((x) => x.executionProgress === "COMPLETE" || /^TestFlight External/.test(x.name ?? ""))
+  );
+}
+
+// The build once it has ended, or once all it waits on is Apple's review. After FINISH minutes, as it stands, and stuck.
 async function finished(get: Get, run: any): Promise<{ run: any; stuck: boolean }> {
   const start = Date.now();
   let said = 0;
@@ -313,8 +321,8 @@ async function finished(get: Get, run: any): Promise<{ run: any; stuck: boolean 
     if (run.attributes.executionProgress === "COMPLETE") return { run, stuck: false };
     const actions = (await all(get, `/v1/ciBuildRuns/${run.id}/actions?limit=200`)).data.map((x) => x.attributes);
     const going = actions.filter((x) => x.executionProgress !== "COMPLETE");
-    if (actions.length && !going.length) {
-      console.log(`Build ${n}'s actions have ended, and what comes after them, TestFlight's steps, hasn't yet`);
+    if (onlyReview(actions)) {
+      if (going.length) console.log(`Build ${n} waits only on Apple's review for TestFlight's external testers`);
       return { run, stuck: false };
     }
     if (Date.now() - start > FINISH * MINUTE) {

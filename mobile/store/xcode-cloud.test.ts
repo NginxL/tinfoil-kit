@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { expect, test } from "@jest/globals";
 
-import { counts, excerpt, forCommit, headline, hide, key, starts } from "./xcode-cloud";
+import { counts, excerpt, forCommit, headline, hide, key, onlyReview, starts } from "./xcode-cloud";
 
 test("the logs lose anything that looks like a token", () => {
   const log = [
@@ -62,6 +62,18 @@ test("a commit's build is the newest Xcode Cloud made of it", () => {
   const runs = [run(5, "aaa"), run(7, "bbb"), run(6, "bbb")];
   expect(forCommit(runs, "bbb")?.attributes.number).toBe(7);
   expect(forCommit(runs, "ccc")).toBeUndefined();
+});
+
+test("a build in TestFlight that waits only on Apple's review is read, not waited for", () => {
+  const action = (name: string, executionProgress: string) => ({ name, executionProgress });
+  const archive = action("Archive - iOS", "COMPLETE");
+  const internal = action("TestFlight Internal Testing - iOS", "COMPLETE");
+  const external = action("TestFlight External Testing - iOS", "RUNNING");
+  expect(onlyReview([archive, internal, external])).toBe(true);
+  expect(onlyReview([archive, internal])).toBe(true);
+  expect(onlyReview([action("Archive - iOS", "RUNNING"), external])).toBe(false);
+  expect(onlyReview([archive, action("TestFlight Internal Testing - iOS", "RUNNING"), external])).toBe(false);
+  expect(onlyReview([])).toBe(false);
 });
 
 test("a build and its workflow, in words", () => {
