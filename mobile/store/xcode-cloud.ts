@@ -73,13 +73,14 @@ export const newestFirst = (runs: any[]) => [...runs].sort((a, b) => b.attribute
 
 // When an Xcode Cloud workflow starts a build, in words
 export function starts(w: any): string {
+  const branches = (source: any) =>
+    source?.isAllMatch
+      ? "any branch"
+      : (source?.patterns ?? []).map((p: any) => p.pattern + (p.isPrefix ? "*" : "")).join(", ");
   const said: string[] = [];
   const b = w.branchStartCondition;
   if (b) {
-    const branches = b.source?.isAllMatch
-      ? "any branch"
-      : (b.source?.patterns ?? []).map((p: any) => p.pattern + (p.isPrefix ? "*" : "")).join(", ");
-    let s = `a change to ${branches}`;
+    let s = `a change to ${branches(b.source)}`;
     const matchers = b.filesAndFoldersRule?.matchers ?? [];
     if (matchers.length) {
       const where = matchers
@@ -92,9 +93,22 @@ export function starts(w: any): string {
     }
     said.push(s + (b.autoCancel ? ", a newer one cancelling it" : ""));
   }
+  const on = w.scheduledStartCondition;
+  if (on) {
+    const t = on.schedule ?? {};
+    const days = t.days?.length
+      ? ` on ${t.days.map((d: string) => d[0] + d.slice(1, 3).toLowerCase()).join(", ")}`
+      : "";
+    const two = (n: number) => String(n ?? 0).padStart(2, "0");
+    const at = t.hour === undefined ? "" : ` at ${two(t.hour)}:${two(t.minute)}${t.timezone ? ` ${t.timezone}` : ""}`;
+    said.push(
+      `a schedule, ${(t.frequency ?? "").toLowerCase()}${days}${at}, of ${branches(on.source) || "its branch"}`,
+    );
+  }
   if (w.pullRequestStartCondition) said.push("a pull request");
   if (w.tagStartCondition) said.push("a tag");
-  if (w.scheduledStartCondition) said.push("a schedule");
+  if (w.manualBranchStartCondition || w.manualTagStartCondition || w.manualPullRequestStartCondition)
+    said.push("by hand");
   return said.join("; ") || "only by hand";
 }
 
@@ -103,7 +117,8 @@ const minutes = (from?: string, to?: string) =>
 const when = (at?: string) => (at ? at.replace("T", " ").slice(0, 16) + " UTC" : "not yet");
 const status = (a: any) => a.completionStatus ?? a.executionProgress;
 
-export function counts(c: any = {}): string {
+export function counts(c: any): string {
+  c ??= {};
   const said = [
     [c.errors, "error"],
     [c.testFailures, "test failure"],
@@ -115,13 +130,22 @@ export function counts(c: any = {}): string {
   return said.join(", ") || "no issues";
 }
 
+const REASONS: Record<string, string> = {
+  GIT_REF_CHANGE: "by a push",
+  MANUAL: "by hand",
+  MANUAL_REBUILD: "again by hand",
+  PULL_REQUEST_OPEN: "by a pull request",
+  PULL_REQUEST_UPDATE: "by a pull request",
+  SCHEDULE: "by its schedule",
+};
+
 export function headline(run: any): string {
   const a = run.attributes;
   const commit = a.sourceCommit ?? {};
   const message = (commit.message ?? "").split("\n")[0];
   return (
     `Xcode Cloud build ${a.number}: ${status(a)} · commit ${(commit.commitSha ?? "").slice(0, 7)} "${message}" · ` +
-    `started ${when(a.startedDate)}, ${minutes(a.startedDate, a.finishedDate)}`
+    `started ${REASONS[a.startReason] ?? a.startReason ?? ""} ${when(a.startedDate)}, ${minutes(a.startedDate, a.finishedDate)}`
   );
 }
 
@@ -247,6 +271,7 @@ async function workflows(get: Get, productId: string) {
       );
     if (a.containerFilePath) console.log(`  from ${a.containerFilePath}`);
   }
+  return data;
 }
 
 async function runs(get: Get, productId: string, every = false) {
@@ -438,7 +463,13 @@ async function main() {
   mkdirSync(out, { recursive: true });
   const ours = await product(get);
   console.log(`Xcode Cloud's product: ${ours.attributes.name}`);
-  await workflows(get, ours.id);
+  const flows = await workflows(get, ours.id);
+  if (values.commit && !flows.some((w) => w.attributes.isEnabled !== false && w.attributes.branchStartCondition)) {
+    console.log(
+      "Xcode Cloud doesn't build on a push (see when its workflows start, above): no build of this commit to read",
+    );
+    return;
+  }
   let run = await pick(get, ours.id, values.build || undefined, values.commit || undefined);
   if (!run) {
     console.log(

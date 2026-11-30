@@ -66,20 +66,36 @@ test("a build and its workflow, in words", () => {
       },
     }),
   ).toBe("a change to main in mobile, a newer one cancelling it");
+  expect(
+    starts({
+      scheduledStartCondition: {
+        source: { patterns: [{ pattern: "main" }] },
+        schedule: {
+          frequency: "WEEKLY",
+          days: ["MONDAY", "THURSDAY"],
+          hour: 2,
+          minute: 5,
+          timezone: "America/New_York",
+        },
+      },
+      manualBranchStartCondition: { source: { isAllMatch: true } },
+    }),
+  ).toBe("a schedule, weekly on Mon, Thu at 02:05 America/New_York, of main; by hand");
   expect(starts({})).toBe("only by hand");
   expect(counts({ errors: 1, warnings: 40, testFailures: 0 })).toBe("1 error, 40 warnings");
-  expect(counts()).toBe("no issues");
+  expect(counts(null)).toBe("no issues");
   const run = {
     attributes: {
       number: 6,
       completionStatus: "FAILED",
       sourceCommit: { commitSha: "1a2b3c4d5e6f", message: "Phone app: talk to type\n\nMore words" },
+      startReason: "MANUAL",
       startedDate: "2026-11-30T03:01:00.000Z",
       finishedDate: "2026-11-30T03:15:00.000Z",
     },
   };
   expect(headline(run)).toBe(
-    'Xcode Cloud build 6: FAILED · commit 1a2b3c4 "Phone app: talk to type" · started 2026-11-30 03:01 UTC, 14 min',
+    'Xcode Cloud build 6: FAILED · commit 1a2b3c4 "Phone app: talk to type" · started by hand 2026-11-30 03:01 UTC, 14 min',
   );
 });
 
