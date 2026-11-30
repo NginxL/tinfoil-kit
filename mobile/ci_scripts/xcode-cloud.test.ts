@@ -3,6 +3,7 @@
 // git ls-remote https://github.com/maplibre/maplibre-gl-native-distribution 'refs/tags/VERSION^{}'
 import { expect, test } from "@jest/globals";
 import { getSentryProperties } from "@sentry/react-native/plugin/build/withSentry";
+import { getDebugFilesUploadScript } from "@sentry/react-native/plugin/build/withSentryIOS";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,4 +41,19 @@ test("the Sentry token goes on a line of its own in sentry.properties", () => {
   rmSync(dir, { recursive: true });
   expect(lines).toContain("auth.token=sntrys_test");
   expect(lines).toContain("defaults.project=tinfoil-kit");
+});
+
+// Sentry's plugin adds a step that finds its symbols script with ${NODE_BINARY:-node}, before anything reads
+// .xcode.env.local, and Xcode Cloud has no node on Xcode's PATH: the script's own lines must name the Node it installed
+test("Sentry's symbols step finds the Node that Xcode Cloud installs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "xcode-cloud-"));
+  mkdirSync(join(dir, "ios", "TinfoilKit.xcodeproj"), { recursive: true });
+  const pbxproj = join(dir, "ios", "TinfoilKit.xcodeproj", "project.pbxproj");
+  writeFileSync(pbxproj, `shellScript = ${JSON.stringify(getDebugFilesUploadScript())};\n`);
+  const lines = /^pbxproj=.*\n.*\n.*$/m.exec(read("ci_scripts/ci_post_clone.sh"))?.[0] ?? "";
+  expect(lines).toContain("sed ");
+  execFileSync("bash", ["-euc", `node=/nvm/bin/node\n${lines}`], { cwd: dir });
+  const script: string = JSON.parse(readFileSync(pbxproj, "utf8").replace(/^shellScript = (.*);\n$/, "$1"));
+  rmSync(dir, { recursive: true });
+  expect(script).toMatch(/^\/bin\/sh "`\/nvm\/bin\/node --print .*sentry-xcode-debug-files\.sh/);
 });

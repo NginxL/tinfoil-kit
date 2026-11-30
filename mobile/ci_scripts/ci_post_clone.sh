@@ -24,8 +24,12 @@ PATH="$(dirname "$node"):$PATH"
 cd mobile
 npm ci --ignore-scripts
 npx expo prebuild --platform ios --no-install
-# Xcode's step that bundles the JavaScript reads Node's place here, as it isn't on the PATH Xcode builds with
+# Xcode's step that bundles the JavaScript reads Node's place here, as it isn't on the PATH Xcode builds with. Sentry's
+# step that sends the symbols looks for its script with Node before it reads this file, so the project names it there.
 echo "export NODE_BINARY=$node" > ios/.xcode.env.local
+pbxproj=ios/TinfoilKit.xcodeproj/project.pbxproj
+sed -i.bak "s|\${NODE_BINARY:-node}|$node|" "$pbxproj"
+rm "$pbxproj.bak"
 # Crash reports name the app's code once the build has sent Sentry its symbols and source maps, with the token kept as a
 # secret in this workflow's settings (SENTRY_AUTH_TOKEN). It goes in sentry.properties, not .xcode.env.local, whose
 # lines the upload step prints, on a line of its own: the file Expo writes ends in a comment with no newline. Without it
@@ -34,6 +38,7 @@ echo "export SENTRY_ALLOW_FAILURE=true" >> ios/.xcode.env.local
 if [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
   printf '\nauth.token=%s\n' "$SENTRY_AUTH_TOKEN" >> ios/sentry.properties
 else
+  echo "No SENTRY_AUTH_TOKEN in this workflow's environment, so the build sends Sentry nothing"
   echo "export SENTRY_DISABLE_AUTO_UPLOAD=true" >> ios/.xcode.env.local
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $CI_BUILD_NUMBER" ios/TinfoilKit/Info.plist
