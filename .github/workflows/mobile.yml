@@ -537,7 +537,8 @@ jobs:
     needs: [android, ios]
     if: ${{ !cancelled() && (needs.android.result == 'success' || needs.android.result == 'failure' || needs.ios.result == 'success' || needs.ios.result == 'failure') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Making the videos takes about a quarter as long as the tests ran: half an hour after a long iPhone test
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

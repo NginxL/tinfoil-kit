@@ -4,7 +4,8 @@
 // OUT for the run's artifact.
 // usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA]
 // --build reports Xcode Cloud's build N, --commit the one Xcode Cloud starts for that commit if it starts one within a
-// few minutes, and neither the newest; a build that's still going is waited for. It exits 1 if the build failed.
+// few minutes, and neither the newest; a build that's still going is waited for, until its actions end. It exits 1
+// if the build failed, or is still in an action after two hours.
 // The key comes from APPLE_STORE_CONNECT_KEY_ID, APPLE_STORE_CONNECT_ISSUER_ID and APPLE_STORE_CONNECT_PRIVATE_KEY (the
 // .p8's text). Nothing here prints it, the tokens signed with it or the logs' download links, which anyone could use,
 // and the logs lose anything that looks like a token before they're shown or kept.
@@ -302,20 +303,32 @@ async function pick(get: Get, productId: string, build?: string, commit?: string
   return undefined;
 }
 
-async function finished(get: Get, run: any) {
+// The build once it has ended, or once each of its actions has: TestFlight's steps come after them and can keep it
+// going, with no logs to read. After FINISH minutes, the build as it stands, and stuck.
+async function finished(get: Get, run: any): Promise<{ run: any; stuck: boolean }> {
   const start = Date.now();
   let said = 0;
-  while (run.attributes.executionProgress !== "COMPLETE") {
-    if (Date.now() - start > FINISH * MINUTE)
-      throw new Error(`Build ${run.attributes.number} is still ${status(run.attributes)} after ${FINISH} minutes`);
+  for (;;) {
+    const n = run.attributes.number;
+    if (run.attributes.executionProgress === "COMPLETE") return { run, stuck: false };
+    const actions = (await all(get, `/v1/ciBuildRuns/${run.id}/actions?limit=200`)).data.map((x) => x.attributes);
+    const going = actions.filter((x) => x.executionProgress !== "COMPLETE");
+    if (actions.length && !going.length) {
+      console.log(`Build ${n}'s actions have ended, and what comes after them, TestFlight's steps, hasn't yet`);
+      return { run, stuck: false };
+    }
+    if (Date.now() - start > FINISH * MINUTE) {
+      console.log(`Build ${n} is still going after ${FINISH} minutes: this is how it stands`);
+      return { run, stuck: true };
+    }
     if (Date.now() - said >= 5 * MINUTE) {
-      console.log(`Build ${run.attributes.number} is ${status(run.attributes).toLowerCase()}, waiting for it to end`);
+      const which = going.map((x) => `${x.name} ${status(x).toLowerCase()}`).join(", ");
+      console.log(`Build ${n} is ${status(run.attributes).toLowerCase()}${which ? ` (${which})` : ""}, waiting for it`);
       said = Date.now();
     }
     await wait(MINUTE);
     run = (await get(`/v1/ciBuildRuns/${run.id}`)).data;
   }
-  return run;
 }
 
 // Every file below DIR, leaving out any link, which a downloaded zip has no business holding
@@ -422,7 +435,9 @@ async function report(get: Get, run: any, out: string) {
   }
   writeFileSync(join(out, "build.json"), hide(JSON.stringify(kept, null, 1)));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join("\n") + "\n");
-  return status(a);
+  // A build still going has failed once an action has
+  const failed = kept.actions.some((x: any) => ["FAILED", "ERRORED"].includes(x.status));
+  return failed && a.executionProgress !== "COMPLETE" ? "FAILED" : status(a);
 }
 
 // The team key, however its text was pasted: the .p8 as it came, with its lines run together or turned into \n, its
@@ -481,11 +496,12 @@ async function main() {
     );
     return;
   }
-  run = await finished(get, run);
-  const result = await report(get, run, out);
+  const done = await finished(get, run);
+  const result = await report(get, done.run, out);
   if (result === "CANCELED" || result === "SKIPPED")
-    console.log(`Build ${run.attributes.number} didn't run to the end`);
-  if (result === "FAILED" || result === "ERRORED") process.exitCode = 1;
+    console.log(`Build ${done.run.attributes.number} didn't run to the end`);
+  // A build stuck in an action for hours fails this too, so someone looks
+  if (result === "FAILED" || result === "ERRORED" || done.stuck) process.exitCode = 1;
 }
 
 if (process.argv[1]?.endsWith("xcode-cloud.ts"))
