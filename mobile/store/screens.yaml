@@ -256,30 +256,36 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: directions
-# Android's notification, which keeps the way going with the app out of sight, its foreground service: the end of the
-# video of directions Google Play asks for (store.yml films it). It says the next turn. The shade can miss a swipe.
+# On Android, Start, then the notification that keeps the way going with the app out of sight, its foreground
+# service, saying the next turn: the video of directions Google Play asks for (store.yml films it). Home, not Back,
+# closes the shade, which Back only folds.
 - runFlow:
     when:
       platform: Android
     commands:
+      - tapOn:
+          id: "way-start"
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "guide-next"
+          timeout: 15000
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 10000
       - pressKey: Home
       - waitForAnimationToEnd:
           timeout: 5000
-      - repeat:
-          times: 2
-          while:
-            notVisible: ".*Head .*"
-          commands:
-            - swipe:
-                start: "50%, 0%"
-                end: "50%, 70%"
-                duration: 1000
-            - extendedWaitUntil:
-                visible: ".*Head .*"
-                timeout: 10000
-                optional: true
+      - swipe:
+          start: "50%, 0%"
+          end: "50%, 70%"
+          duration: 1000
+      - extendedWaitUntil:
+          visible: ".*Head .*"
+          timeout: 10000
+          optional: true
       - takeScreenshot: directions-notification
-      - pressKey: Back
+      - pressKey: Home
 - launchApp
 # Up once the menu's button shows on a phone, or its column on an iPad, which has no button
 - extendedWaitUntil:

@@ -264,7 +264,7 @@ jobs:
           film() {
             kill $(jobs -p) 2> /dev/null || true
             touch "$RUNNER_TEMP/try"
-            (shot map-here && sleep 2 && adb shell screenrecord --size 720x1280 --bit-rate 2000000 --time-limit 0 \
+            (shot map-here && sleep 2 && adb shell screenrecord --size 576x1280 --bit-rate 2000000 --time-limit 0 \
               /sdcard/directions.mp4) >> "$RUNNER_TEMP/film.log" 2>&1 &
             (shot directions-notification && sleep 2 && adb shell pkill -INT screenrecord) > /dev/null 2>&1 &
           }
