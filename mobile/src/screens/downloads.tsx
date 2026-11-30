@@ -3,8 +3,9 @@
 // internet's down, what's inside, what it can answer, its sizes, and Get or Remove. A phone that takes the AI the app
 // downloads (ai.ts) has it on the list too.
 import { router, Stack } from "expo-router";
+import { openBrowserAsync } from "expo-web-browser";
 import { useEffect, useState } from "react";
-import { ActionSheetIOS, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
@@ -35,6 +36,7 @@ import {
 import { findFile, monthOf, viewerUrl, ZIM, type ZimFile } from "@/kit/kiwix";
 import { mapDay } from "@/kit/maps";
 import { place } from "@/kit/places";
+import { report } from "@/kit/sentry";
 import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { usePlan } from "@/screens/guide";
@@ -503,7 +505,7 @@ function BookPage({ id }: { id: string }) {
               title="Look inside"
               detail="On Kiwix's website"
               go
-              onPress={() => Linking.openURL(viewerUrl(found.file))}
+              onPress={() => lookInside(found.file)}
             />
           ) : null}
         </Group>
@@ -514,6 +516,15 @@ function BookPage({ id }: { id: string }) {
       {action ? <Bar>{action}</Bar> : <PageEnd />}
     </View>
   );
+}
+
+// Kiwix's viewer over the app, in the phone's own browser view, so it needs no other app to take the link: iOS 27
+// once wouldn't hand it to Safari, and nothing happened
+function lookInside(file: string) {
+  openBrowserAsync(viewerUrl(file)).catch((e: unknown) => {
+    report(e);
+    Alert.alert("Kiwix's website didn't open", "Try again, or look for the book at library.kiwix.org in a browser.");
+  });
 }
 
 function MapPage() {

@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
-import { act, render, screen, userEvent, within } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { ActionSheetIOS, Alert, Linking, type AlertButton } from "react-native";
+import { ActionSheetIOS, Alert, type AlertButton } from "react-native";
 
 import { book, MODEL } from "@/kit/catalog";
 import { ESSENTIALS, MAP } from "@/kit/guide";
@@ -56,6 +56,13 @@ jest.mock("@/kit/downloads", () => ({
     mockRemoved.push(id);
     jest.requireActual<typeof import("@/kit/store")>("@/kit/store").store.remove(id);
   },
+}));
+const mockBrowse = jest.fn<(url: string) => Promise<unknown>>();
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => mockBrowse(url) }));
+const mockReported: unknown[] = [];
+jest.mock("@/kit/sentry", () => ({
+  ...jest.requireActual<object>("@/kit/sentry"),
+  report: (e: unknown) => mockReported.push(e),
 }));
 let mockFound: object | undefined;
 jest.mock("@/kit/kiwix", () => ({
@@ -140,14 +147,24 @@ test("a book's page: what it is, why, what's inside, what it answers, and its si
   expect(screen.getByRole("button", { name: "Stop downloading" })).toBeOnTheScreen();
 });
 
-test("while there's internet, how recent it is and a look inside on Kiwix's website", async () => {
+test("while there's internet, how recent it is and a look inside on Kiwix's website, which says so if it won't open", async () => {
   mockFound = { name: "zimgit-water_en", date: "2026-10", file: "zimgit-water_en_2026-10.zim", url: "u", bytes: 1 };
-  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  mockBrowse.mockResolvedValueOnce({ type: "cancel" });
   const user = userEvent.setup();
   await render(<Download id="zimgit-water_en" />);
   expect(await screen.findByText("October 2026")).toBeOnTheScreen();
   await user.press(screen.getByTestId("look-inside"));
-  expect(open).toHaveBeenCalledWith("https://library.kiwix.org/viewer#zimgit-water_en_2026-10");
+  expect(mockBrowse).toHaveBeenLastCalledWith("https://library.kiwix.org/viewer#zimgit-water_en_2026-10");
+  expect(alert).not.toHaveBeenCalled();
+
+  // The phone wouldn't open it, as iOS 27 once wouldn't hand it to Safari: it says so, and Sentry hears of it
+  const refused = new Error("Unable to open URL: https://library.kiwix.org/viewer#zimgit-water_en_2026-10");
+  mockBrowse.mockRejectedValueOnce(refused);
+  await user.press(screen.getByTestId("look-inside"));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith("Kiwix's website didn't open", expect.any(String)));
+  expect(alert.mock.calls[0][1]).toContain("library.kiwix.org");
+  expect(mockReported).toEqual([refused]);
 });
 
 test("one on the phone opens, or comes off it once that's confirmed; another size replaces it", async () => {
