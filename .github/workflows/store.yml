@@ -254,18 +254,26 @@ jobs:
       # 46254148009) or loses the emulator for a moment (46330308621): then it starts over once, from a fresh install's
       # state, once the emulator is back, and its screens replace the first ones.
       # Google Play asks for a video of directions going on with the app out of sight (its foreground service): the
-      # phone films from the first map screen, as directions come next, to their notification's, as Maestro's own films
-      # are too blurry to read.
+      # phone films each try from its map screen, as directions come next, to their notification's, as Maestro's own
+      # films are too blurry to read.
       - name: Take the screens
         run: |
-          shot() { until [ -n "$(find store-output -name "$1.png" 2> /dev/null)" ]; do sleep 1; done; }
-          (shot map-here && adb shell screenrecord --size 720x1280 --bit-rate 2000000 --time-limit 0 \
-            /sdcard/directions.mp4) > "$RUNNER_TEMP/film.log" 2>&1 &
-          (shot directions-notification && sleep 2 && adb shell pkill -INT screenrecord) > /dev/null 2>&1 &
+          shot() {
+            until [ -n "$(find store-output -name "$1.png" -newer "$RUNNER_TEMP/try" 2> /dev/null)" ]; do sleep 1; done
+          }
+          film() {
+            kill $(jobs -p) 2> /dev/null || true
+            touch "$RUNNER_TEMP/try"
+            (shot map-here && sleep 2 && adb shell screenrecord --size 720x1280 --bit-rate 2000000 --time-limit 0 \
+              /sdcard/directions.mp4) >> "$RUNNER_TEMP/film.log" 2>&1 &
+            (shot directions-notification && sleep 2 && adb shell pkill -INT screenrecord) > /dev/null 2>&1 &
+          }
+          film
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml && exit 0
           adb shell pkill -INT screenrecord || true
           timeout 300 adb wait-for-device
           adb shell pm clear com.tinfoilkit.app
+          film
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
       # Maestro's own log, which says why a step failed
       - name: Print Maestro's log
