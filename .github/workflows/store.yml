@@ -250,11 +250,13 @@ jobs:
           demo notifications -e visible false
       - name: Install Maestro
         run: *maestro
-      # On SwANGLE Maestro sometimes can't launch the app, or stops partway with no error (store runs 46252132644 and
-      # 46254148009): then it starts over once, from a fresh install's state, and its screens replace the first ones
+      # On SwANGLE Maestro sometimes can't launch the app, stops partway with no error (store runs 46252132644 and
+      # 46254148009) or loses the emulator for a moment (46330308621): then it starts over once, from a fresh install's
+      # state, once the emulator is back, and its screens replace the first ones
       - name: Take the screens
         run: |
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml && exit 0
+          timeout 300 adb wait-for-device
           adb shell pm clear com.tinfoilkit.app
           maestro test --test-output-dir store-output/Android mobile/store/screens.yaml
       # Maestro's own log, which says why a step failed

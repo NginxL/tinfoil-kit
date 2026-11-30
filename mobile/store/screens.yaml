@@ -1,8 +1,8 @@
 # The screens for the App Store and Google Play (.github/workflows/store.yml), from the app as people get it: the build
 # to try, on the real internet. The first slides; the download guide, and its essentials from Kiwix; the map of
-# Washington, DC, from Protomaps; a question in Ask; pages of the books; Settings and all downloads; sharing with a phone;
-# the tip jar; the tabs with no internet; and the way to a hospital. A step past the downloads and the map that fails
-# leaves the rest to run, so a run takes every screen it can.
+# Washington, DC, from Protomaps, and the way to a hospital there; a question in Ask; pages of the books; Settings and
+# all downloads; sharing with a phone; the tip jar; and the tabs with no internet. A step past the downloads and the map
+# that fails leaves the rest to run, so a run takes every screen it can.
 appId: com.tinfoilkit.app
 ---
 # Where the phone is, for Show where I am: the National Mall
@@ -208,6 +208,58 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: map-here
+
+# The way to the nearest hospital by car, each turn listed, from the road data that came after the map: here, before
+# the app starts again, since Android's emulator then draws its map without names. Each step optional, so road data
+# that never came costs no other screen, and starting the app again leaves the trip.
+- extendedWaitUntil:
+    notVisible:
+      id: "roads-note"
+    timeout: 300000
+    optional: true
+- tapOn:
+    id: "map-search"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "nearest-hospital"
+    timeout: 60000
+    optional: true
+# iOS's search bar takes the keyboard half a second after the screen is in
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "nearest-hospital"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "found-0"
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "found-0"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "trip-go"
+    timeout: 30000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- tapOn:
+    id: "trip-go"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Head .*"
+    timeout: 60000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 20000
+- takeScreenshot: directions
+- launchApp
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 60000
 
 # Ask, once CDC Travelers' Health is in, with the pretend AI: the iPhone simulator's own says it's ready and doesn't
 # answer, and the emulator has none. Its answers say they're pretend, so Ask's screen is the one it starts on.
@@ -521,61 +573,3 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 20000
 - takeScreenshot: map-offline
-
-# The way to the nearest hospital by car, each turn listed, with no internet: from the road data that came after the
-# map. Last, and each step optional, so road data that never came costs no other screen.
-- extendedWaitUntil:
-    notVisible:
-      id: "roads-note"
-    timeout: 600000
-    optional: true
-- tapOn:
-    id: "map-locate"
-    optional: true
-- tapOn:
-    id: "permission-continue"
-    optional: true
-- tapOn:
-    text: "Allow While Using App|While using the app"
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 10000
-- tapOn:
-    id: "map-search"
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: "nearest-hospital"
-    timeout: 60000
-    optional: true
-# iOS's search bar takes the keyboard half a second after the screen is in
-- waitForAnimationToEnd:
-    timeout: 5000
-- tapOn:
-    id: "nearest-hospital"
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: "found-0"
-    timeout: 30000
-    optional: true
-- tapOn:
-    id: "found-0"
-    optional: true
-- extendedWaitUntil:
-    visible:
-      id: "trip-go"
-    timeout: 30000
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 15000
-- tapOn:
-    id: "trip-go"
-    optional: true
-- extendedWaitUntil:
-    visible: ".*Head .*"
-    timeout: 60000
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 20000
-- takeScreenshot: directions
