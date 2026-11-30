@@ -35,9 +35,10 @@ export function hide(text: string): string {
   return HIDE.reduce((t, [re, to]) => t.replace(re, to), text);
 }
 
-// A line that says something failed, in xcodebuild's, CocoaPods', npm's or a script's words
+// A line that says something failed, in xcodebuild's, the compilers', CocoaPods', npm's or a shell's words; not one that
+// only mentions errors, as Swift's warnings and Objective-C's (NSError *error) do
 const FAILING =
-  /\berror\b|\*\* [A-Z ]+ FAILED \*\*|The following build commands failed|\bfatal\b|\[!\]|npm ERR!|non-?zero exit|exit(?:ed with)? (?:code|status) [1-9]/i;
+  /\berror:|\bfatal error\b|\*\* [A-Z ]+ FAILED \*\*|The following build commands failed|command not found|No such file or directory|\[!\]|npm ERR!|npm error|non-?zero exit|exit(?:ed with)? (?:code|status) [1-9]/i;
 
 // The lines of a log that say what failed, each with a couple of lines either side, at most MAX of them
 export function excerpt(text: string, max = 200, around = 2): string[] {
@@ -145,7 +146,8 @@ export function headline(run: any): string {
   const message = (commit.message ?? "").split("\n")[0];
   return (
     `Xcode Cloud build ${a.number}: ${status(a)} · commit ${(commit.commitSha ?? "").slice(0, 7)} "${message}" · ` +
-    `started ${REASONS[a.startReason] ?? a.startReason ?? ""} ${when(a.startedDate)}, ${minutes(a.startedDate, a.finishedDate)}`
+    `started ${[REASONS[a.startReason] ?? a.startReason, when(a.startedDate)].filter(Boolean).join(" ")}, ` +
+    `${minutes(a.startedDate, a.finishedDate)}`
   );
 }
 
@@ -393,6 +395,8 @@ async function report(get: Get, run: any, out: string) {
     const texts: string[] = [];
     for (const f of artifacts.filter((f) => f.fileType === "LOG_BUNDLE" && f.downloadUrl))
       texts.push(...(await logs(f.downloadUrl, dir)));
+    if (texts.length)
+      console.log(`  its logs: ${texts.map((t) => `${relative(dir, t)} (${size(statSync(t).size)})`).join(", ")}`);
     console.log("::endgroup::");
     if (failed && texts.length) {
       for (const path of texts) {
@@ -403,8 +407,8 @@ async function report(get: Get, run: any, out: string) {
         console.log("::endgroup::");
       }
       const main = texts[0];
-      console.log(`::group::${x.name}: the last 80 lines of ${relative(out, main)}`);
-      for (const l of readFileSync(main, "utf8").trimEnd().split(/\r?\n/).slice(-80)) console.log(`  ${clip(l)}`);
+      console.log(`::group::${x.name}: the last 30 lines of ${relative(out, main)}`);
+      for (const l of readFileSync(main, "utf8").trimEnd().split(/\r?\n/).slice(-30)) console.log(`  ${clip(l)}`);
       console.log("::endgroup::");
     }
     kept.actions.push({

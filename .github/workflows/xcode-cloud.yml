@@ -2,9 +2,11 @@ name: xcode cloud
 # Xcode Cloud builds the iPhone app for TestFlight (mobile/ci_scripts). This reads each build's results from App Store
 # Connect, so a failure can be read here, in the job's log, rather than downloaded by hand: the Xcode Cloud workflows'
 # settings, each action's result, errors and warnings, and the lines of its logs that say what failed
-# (mobile/store/xcode-cloud.ts). After a push to main it waits for Xcode Cloud's build of that commit, if it starts one;
-# run by hand, it reads a build by its number, or the newest. The logs, as text with anything like a token hidden, are
-# the run's artifact. It fails when the build did.
+# (mobile/store/xcode-cloud.ts). Xcode Cloud builds main each night at midnight in New York, and when started by hand:
+# this reads the newest build after that, waiting for it if it's still going, and a build by its number, or the newest,
+# when run by hand. After a push to main it reads Xcode Cloud's build of that commit, should Xcode Cloud ever build on a
+# push, and otherwise stops at once. The logs, as text with anything like a token hidden, are the run's artifact. It
+# fails when the build did.
 #
 # The one workflow with secrets: an App Store Connect team key, which only its job gets, and which neither a pull
 # request nor anyone who can't push can start (SECRETS in tests/actions_test.py). The job checks out only its script.
@@ -12,6 +14,10 @@ on:
   push:
     branches: [main]
     paths: ["mobile/**", "site/kit.json", "site/sources.json", "site/public/phone.json"]
+  schedule:
+    # Xcode Cloud's nightly build starts at 05:00 UTC (04:00 in summer); GitHub starts this repo's scheduled runs hours
+    # late, so it's usually long done, and waited for if it isn't
+    - cron: "23 5 * * *"
   workflow_dispatch:
     inputs:
       build:

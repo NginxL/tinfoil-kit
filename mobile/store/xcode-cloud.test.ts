@@ -44,7 +44,15 @@ test("a log's excerpt keeps what failed, with the lines around it", () => {
     "Treating warnings as errors: no, -Werror isn't set, and 0 errors were found",
   ]);
   expect(excerpt("all well\nnothing failed here")).toEqual([]);
-  expect(excerpt("Treating warnings as errors: no, -Werror isn't set, and 0 errors were found")).toEqual([]);
+  for (const noise of [
+    "Treating warnings as errors: no, -Werror isn't set, and 0 errors were found",
+    "Roads.swift:41:10: warning: instance method 'lock' is unavailable; this is an error in the Swift 6 language mode",
+    "17 |     NSError *error,",
+  ])
+    expect(excerpt(noise)).toEqual([]);
+  expect(excerpt("Script-99BF.sh: line 2: node: command not found\n/bin/sh: : No such file or directory")).toHaveLength(
+    2,
+  );
   expect(excerpt(Array(500).fill("error: again").join("\n"))).toEqual(["error: again"]);
   expect(excerpt(Array.from({ length: 500 }, (_, i) => `error: ${i}`).join("\n"), 10)).toHaveLength(11);
 });
