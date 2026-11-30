@@ -234,76 +234,75 @@ export function YourSpot() {
     sendCard({ name, idea, message });
     router.back();
   }
-  return (
-    // iOS's scroll view keeps a field clear of the keyboard by itself. Android's doesn't, as the app runs edge to edge
-    // there, so the page pads itself up by as much as the keyboard covers, measured from where the page starts.
-    <View ref={page} onLayout={() => page.current?.measureInWindow((x, y) => setTop(y))} style={styles.fill}>
-      <KeyboardAvoidingView
-        style={styles.fill}
-        behavior="padding"
-        enabled={Platform.OS === "android"}
-        keyboardVerticalOffset={top}
+  const form = (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={[column, styles.page]}
+    >
+      <View style={styles.top}>
+        <Text testID="your-spot-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+          {backer.sent ? "Your spot" : "Thank you!"}
+        </Text>
+        <Text style={[styles.topLede, { color: c.mute }]}>
+          Tell us what to put on your spot on the Supporters page. Each part is optional.
+        </Text>
+      </View>
+      <Group label="Name to show" footer="A nickname is fine. Left empty, your spot says “A founding backer”.">
+        <TextInput
+          testID="card-name"
+          value={name}
+          onChangeText={setName}
+          maxLength={LIMITS.name}
+          placeholder="Your name or a nickname"
+          placeholderTextColor={c.mute}
+          autoComplete="off"
+          textContentType="none"
+          style={field}
+        />
+      </Group>
+      <Group
+        label="Avatar idea"
+        footer="We make your avatar from this in Tinfoil Kit's own style. No real people, brands or characters."
       >
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={[column, styles.page]}
-        >
-          <View style={styles.top}>
-            <Text testID="your-spot-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
-              {backer.sent ? "Your spot" : "Thank you!"}
-            </Text>
-            <Text style={[styles.topLede, { color: c.mute }]}>
-              Tell us what to put on your spot on the Supporters page. Each part is optional.
-            </Text>
-          </View>
-          <Group label="Name to show" footer="A nickname is fine. Left empty, your spot says “A founding backer”.">
-            <TextInput
-              testID="card-name"
-              value={name}
-              onChangeText={setName}
-              maxLength={LIMITS.name}
-              placeholder="Your name or a nickname"
-              placeholderTextColor={c.mute}
-              autoComplete="off"
-              textContentType="none"
-              style={field}
-            />
-          </Group>
-          <Group
-            label="Avatar idea"
-            footer="We make your avatar from this in Tinfoil Kit's own style. No real people, brands or characters."
-          >
-            <TextInput
-              testID="card-idea"
-              value={idea}
-              onChangeText={setIdea}
-              maxLength={LIMITS.idea}
-              multiline
-              placeholder="A lighthouse in a storm"
-              placeholderTextColor={c.mute}
-              style={[field, styles.many]}
-            />
-          </Group>
-          <Group label="Message" footer={`${message.length} of ${LIMITS.message} characters. No links.`}>
-            <TextInput
-              testID="card-message"
-              value={message}
-              onChangeText={setMessage}
-              maxLength={LIMITS.message}
-              multiline
-              placeholder="A few words for everyone who opens Tinfoil Kit"
-              placeholderTextColor={c.mute}
-              style={[field, styles.many]}
-            />
-          </Group>
-          <Text style={[styles.note, { color: c.mute }]}>{NOTE}</Text>
-          <View style={styles.buttons}>
-            <Button testID="send-card" title={backer.sent ? "Send changes" : "Send"} onPress={send} />
-          </View>
-        </ScrollView>
+        <TextInput
+          testID="card-idea"
+          value={idea}
+          onChangeText={setIdea}
+          maxLength={LIMITS.idea}
+          multiline
+          placeholder="A lighthouse in a storm"
+          placeholderTextColor={c.mute}
+          style={[field, styles.many]}
+        />
+      </Group>
+      <Group label="Message" footer={`${message.length} of ${LIMITS.message} characters. No links.`}>
+        <TextInput
+          testID="card-message"
+          value={message}
+          onChangeText={setMessage}
+          maxLength={LIMITS.message}
+          multiline
+          placeholder="A few words for everyone who opens Tinfoil Kit"
+          placeholderTextColor={c.mute}
+          style={[field, styles.many]}
+        />
+      </Group>
+      <Text style={[styles.note, { color: c.mute }]}>{NOTE}</Text>
+      <View style={styles.buttons}>
+        <Button testID="send-card" title={backer.sent ? "Send changes" : "Send"} onPress={send} />
+      </View>
+    </ScrollView>
+  );
+  // On iOS the scroll view is the screen itself and keeps a field clear of the keyboard. Android's doesn't, as the app
+  // runs edge to edge there, so the page pads itself up by as much as the keyboard covers, from where the page starts.
+  if (!android) return form;
+  return (
+    <View ref={page} onLayout={() => page.current?.measureInWindow((x, y) => setTop(y))} style={styles.fill}>
+      <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={top}>
+        {form}
       </KeyboardAvoidingView>
     </View>
   );
