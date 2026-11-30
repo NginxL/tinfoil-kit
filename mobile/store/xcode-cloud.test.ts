@@ -1,6 +1,8 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import { expect, test } from "@jest/globals";
 
-import { counts, excerpt, forCommit, headline, hide, starts } from "./xcode-cloud";
+import { counts, excerpt, forCommit, headline, hide, key, starts } from "./xcode-cloud";
 
 test("the logs lose anything that looks like a token", () => {
   const log = [
@@ -79,4 +81,26 @@ test("a build and its workflow, in words", () => {
   expect(headline(run)).toBe(
     'Xcode Cloud build 6: FAILED · commit 1a2b3c4 "Phone app: talk to type" · started 2026-11-30 03:01 UTC, 14 min',
   );
+});
+
+test("the team key reads however it was pasted", () => {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const middle = pem.split("\n").slice(1, -2).join("");
+  for (const pasted of [
+    pem,
+    pem.replace(/\n/g, " "),
+    pem.replace(/\n/g, "\\n"),
+    pem.replace(/\n/g, "\r\n"),
+    `"${pem.trim()}"`,
+    middle,
+    Buffer.from(pem).toString("base64"),
+  ])
+    expect(key(pasted).asymmetricKeyType).toBe("ec");
+  expect(() => key("KEY123ABC")).toThrow(/1 lines, without a BEGIN line, 9 characters between/);
+  try {
+    key(`-----BEGIN PRIVATE KEY-----\n${middle.slice(0, 50)}\n-----END PRIVATE KEY-----`);
+  } catch (e) {
+    expect((e as Error).message).not.toContain(middle.slice(0, 50));
+  }
 });

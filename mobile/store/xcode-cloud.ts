@@ -396,17 +396,28 @@ async function report(get: Get, run: any, out: string) {
   return status(a);
 }
 
-function key(text: string): KeyObject {
-  const pem = text.includes("\\n") ? text.replace(/\\n/g, "\n") : text;
-  try {
-    return createPrivateKey(
-      pem.includes("-----BEGIN") ? pem : `-----BEGIN PRIVATE KEY-----\n${pem.trim()}\n-----END PRIVATE KEY-----`,
-    );
-  } catch {
-    throw new Error(
-      "APPLE_STORE_CONNECT_PRIVATE_KEY can't be read: it should be the .p8 file's text, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----",
-    );
+// The team key, however its text was pasted: the .p8 as it came, with its lines run together or turned into \n, its
+// middle alone, or the whole file in base64. Only its DER bytes matter.
+export function key(text: string): KeyObject {
+  let pem = text
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\n/g, "\n");
+  if (!pem.includes("-----BEGIN")) {
+    const file = Buffer.from(pem, "base64").toString("utf8");
+    if (file.includes("-----BEGIN")) pem = file;
   }
+  const body = pem.replace(/-----(BEGIN|END)[A-Z ]*-----/g, "").replace(/\s+/g, "");
+  for (const type of ["pkcs8", "sec1"] as const)
+    try {
+      return createPrivateKey({ key: Buffer.from(body, "base64"), format: "der", type });
+    } catch {}
+  // What it looks like, which says nothing of the key itself
+  const looks = `${pem.split("\n").length} lines, ${pem.includes("-----BEGIN") ? "with" : "without"} a BEGIN line, ${body.length} characters between`;
+  throw new Error(
+    `APPLE_STORE_CONNECT_PRIVATE_KEY can't be read (${looks}): it should be the .p8 file's text, from ` +
+      "-----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----, about 200 characters between",
+  );
 }
 
 async function main() {
