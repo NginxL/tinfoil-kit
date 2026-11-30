@@ -3,7 +3,7 @@
 
 Write tokens only where WRITES allows them, actions pinned to full commit SHAs from GitHub (plus Scorecard),
 no outsider-triggered events that run with a write token, no ${{ }} pasted into shell or script code, GitHub's
-own runners only, and no git credentials left behind. Also that sizes.yml's commit job lets a weekly refresh change
+own runners only, no git credentials left behind, and secrets only where SECRETS allows them. Also that sizes.yml's commit job lets a weekly refresh change
 only sizes and checked download names in tools/regions.json, and pins.yml's only program versions and checksums. Usage: python3 tests/actions_test.py
 """
 
@@ -22,6 +22,16 @@ WRITES = {
     ("pins.yml", "commit"): {"contents"},  # commits program pins; runs no kit code
     ("scorecard.yml", "analysis"): {"security-events", "id-token"},  # publishes the Scorecard results
 }
+# The only jobs that get secrets, and which. A workflow that has them runs only on SECRET_EVENTS, which only people who
+# can push to the repo can start: never a pull request or an outsider's event.
+SECRETS = {
+    ("xcode-cloud.yml", "results"): {  # reads Xcode Cloud's results from App Store Connect, with a team key
+        "APPLE_STORE_CONNECT_ISSUER_ID",
+        "APPLE_STORE_CONNECT_KEY_ID",
+        "APPLE_STORE_CONNECT_PRIVATE_KEY",
+    },
+}
+SECRET_EVENTS = {"push", "workflow_dispatch", "schedule"}
 # Actions from GitHub itself and OpenSSF's Scorecard, at a full commit SHA: a tag can be moved to new code.
 ALLOWED = re.compile(r"^(actions/[\w.-]+(/[\w.-]+)?|github/codeql-action/[\w.-]+|ossf/scorecard-action)@[0-9a-f]{40}$")
 # Events an outsider can fire that run this repo's workflows with a write token and secrets.
@@ -134,10 +144,22 @@ def problems(name, text):
                 f"line {n}: runs-on {v}; only GitHub's own runners, since a self-hosted one would run "
                 f"outsiders' code on our machine"
             )
-    errs += [
-        f"uses the secret {s}; keep the repo free of secrets"
-        for s in sorted(set(re.findall(r"secrets\.(\w+)", text)) - {"GITHUB_TOKEN"})
-    ]
+    has = False
+    for p, v, _, n in nodes:
+        if p[0] == "jobs" and p[-1] == "secrets":
+            errs.append(f"line {n}: passes secrets on to another workflow; give each job only the ones SECRETS lists")
+        for expr in re.findall(r"\$\{\{(.*?)\}\}", v, re.S):
+            if re.search(r"\bsecrets\b(?!\.\w)", expr):
+                errs.append(f"line {n}: reads secrets as a whole; name each one, as SECRETS lists it")
+        for s in sorted(set(re.findall(r"\bsecrets\.(\w+)", v)) - {"GITHUB_TOKEN"}):
+            if p[0] == "jobs" and len(p) > 2 and s in SECRETS.get((name, p[1]), set()):
+                has = True
+            else:
+                errs.append(f"line {n}: uses the secret {s}, which SECRETS in tests/actions_test.py doesn't give it")
+    if has and events - SECRET_EVENTS:
+        errs.append(
+            f"has secrets, and {', '.join(sorted(events - SECRET_EVENTS))} can start it; only a push or a person may"
+        )
     if not jobs:
         errs.append("found no jobs, so the parser is out of step with this file")
     return errs
@@ -170,6 +192,17 @@ BAD = {
     "        with:\n          script: |\n            core.info('${{ github.head_ref }}')\n",
     "a self-hosted runner": JOB.replace("ubuntu-latest", "[self-hosted, linux]") + "      - run: true\n",
     "a secret": JOB + "      - run: deploy\n        env:\n          KEY: ${{ secrets.DEPLOY_KEY }}\n",
+}
+KEY = "${{ secrets.APPLE_STORE_CONNECT_KEY_ID }}"
+SECRET = "permissions: {}\non: push\njobs:\n  results:\n    runs-on: ubuntu-latest\n    steps:\n"
+# Checked as xcode-cloud.yml, whose results job SECRETS gives the App Store Connect key
+SECRET_BAD = {
+    "the key on a pull request": SECRET.replace("on: push", "on: [push, pull_request]")
+    + f"      - run: true\n        env:\n          KEY: {KEY}\n",
+    "the key in a job SECRETS doesn't list": SECRET.replace("results:", "other:")
+    + f"      - run: true\n        env:\n          KEY: {KEY}\n",
+    "the key for every job": SECRET.replace("jobs:", f"env:\n  KEY: {KEY}\njobs:") + "      - run: true\n",
+    "every secret at once": SECRET + "      - run: true\n        env:\n          ALL: ${{ toJSON(secrets) }}\n",
 }
 GATE_BAD = {
     "checkout in the gate": f"permissions: {{}}\non:\n  pull_request_target:\njobs:\n  gate:\n    runs-on: ubuntu-latest\n"
@@ -317,8 +350,8 @@ def main():
             print(f"FAIL: {f.name}: {e}")
             failed += 1
         passed += 1
-    for what, text in list(BAD.items()) + list(GATE_BAD.items()):
-        if problems(GATE if what in GATE_BAD else "x.yml", text):
+    for what, text in list(BAD.items()) + list(GATE_BAD.items()) + list(SECRET_BAD.items()):
+        if problems(GATE if what in GATE_BAD else "xcode-cloud.yml" if what in SECRET_BAD else "x.yml", text):
             passed += 1
         else:
             print(f"FAIL: the checks miss {what}")

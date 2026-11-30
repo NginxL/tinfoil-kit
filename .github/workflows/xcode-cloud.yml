@@ -1,0 +1,54 @@
+name: xcode cloud
+# Xcode Cloud builds the iPhone app for TestFlight (mobile/ci_scripts). This reads each build's results from App Store
+# Connect, so a failure can be read here, in the job's log, rather than downloaded by hand: the Xcode Cloud workflows'
+# settings, each action's result, errors and warnings, and the lines of its logs that say what failed
+# (mobile/store/xcode-cloud.ts). After a push to main it waits for Xcode Cloud's build of that commit, if it starts one;
+# run by hand, it reads a build by its number, or the newest. The logs, as text with anything like a token hidden, are
+# the run's artifact. It fails when the build did.
+#
+# The one workflow with secrets: an App Store Connect team key, which only its job gets, and which neither a pull
+# request nor anyone who can't push can start (SECRETS in tests/actions_test.py). The job checks out only its script.
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", "site/kit.json", "site/sources.json", "site/public/phone.json"]
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Xcode Cloud's build number (empty: the newest)"
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: xcode-cloud-${{ github.event_name == 'push' && github.sha || format('build-{0}', inputs.build) }}
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .nvmrc
+            mobile/store/xcode-cloud.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Read Xcode Cloud's build
+        env:
+          APPLE_STORE_CONNECT_ISSUER_ID: ${{ secrets.APPLE_STORE_CONNECT_ISSUER_ID }}
+          APPLE_STORE_CONNECT_KEY_ID: ${{ secrets.APPLE_STORE_CONNECT_KEY_ID }}
+          APPLE_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APPLE_STORE_CONNECT_PRIVATE_KEY }}
+          BUILD: ${{ inputs.build }}
+          COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
+        run: node --no-warnings mobile/store/xcode-cloud.ts "$RUNNER_TEMP/xcode-cloud" --build "$BUILD" --commit "$COMMIT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: xcode-cloud
+          path: ${{ runner.temp }}/xcode-cloud
+          retention-days: 14
+          if-no-files-found: ignore

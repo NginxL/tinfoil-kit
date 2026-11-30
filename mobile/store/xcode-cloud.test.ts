@@ -1,0 +1,82 @@
+import { expect, test } from "@jest/globals";
+
+import { counts, excerpt, forCommit, headline, hide, starts } from "./xcode-cloud";
+
+test("the logs lose anything that looks like a token", () => {
+  const log = [
+    "sentry-cli upload --auth-token sntrys_eyJpYXQiOjE3MDAwMDAwMDB9_abcDEF123+/=",
+    "Authorization: Bearer eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJ4eXoifQ.c2lnbmF0dXJlX2hlcmU",
+    "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----",
+    "GET https://x.s3.amazonaws.com/logs.zip?X-Amz-Signature=abc123&X-Amz-Expires=600&name=logs",
+    'SENTRY_AUTH_TOKEN="hunter2" and API_KEY=abc',
+    "push with ghp_abcdefghijklmnopqrstuvwxyz0123",
+  ].join("\n");
+  const shown = hide(log);
+  for (const secret of ["sntrys_", "eyJhbGci", "MIGTAgEA", "abc123", "hunter2", "API_KEY=abc", "ghp_"])
+    expect(shown).not.toContain(secret);
+  expect(shown).toContain("X-Amz-Signature=[hidden]&X-Amz-Expires=[hidden]&name=logs");
+  expect(shown).toContain("SENTRY_AUTH_TOKEN=[hidden]");
+  expect(hide("Compiling Dictation.swift")).toBe("Compiling Dictation.swift");
+});
+
+test("a log's excerpt keeps what failed, with the lines around it", () => {
+  const log = [
+    ...Array.from({ length: 50 }, (_, i) => `step ${i}`),
+    "CompileSwift normal arm64 Dictation.swift",
+    "Dictation.swift:12:8: error: cannot find 'SpeechAnalyzer' in scope",
+    "        let analyzer = SpeechAnalyzer(modules: [transcriber])",
+    ...Array.from({ length: 50 }, (_, i) => `more ${i}`),
+    "** ARCHIVE FAILED **",
+    "Treating warnings as errors: no, -Werror isn't set, and 0 errors were found",
+  ].join("\n");
+  expect(excerpt(log)).toEqual([
+    "step 49",
+    "CompileSwift normal arm64 Dictation.swift",
+    "Dictation.swift:12:8: error: cannot find 'SpeechAnalyzer' in scope",
+    "        let analyzer = SpeechAnalyzer(modules: [transcriber])",
+    "more 0",
+    "…",
+    "more 48",
+    "more 49",
+    "** ARCHIVE FAILED **",
+    "Treating warnings as errors: no, -Werror isn't set, and 0 errors were found",
+  ]);
+  expect(excerpt("all well\nnothing failed here")).toEqual([]);
+  expect(excerpt("Treating warnings as errors: no, -Werror isn't set, and 0 errors were found")).toEqual([]);
+  expect(excerpt(Array(500).fill("error: again").join("\n"))).toEqual(["error: again"]);
+  expect(excerpt(Array.from({ length: 500 }, (_, i) => `error: ${i}`).join("\n"), 10)).toHaveLength(11);
+});
+
+test("a commit's build is the newest Xcode Cloud made of it", () => {
+  const run = (number: number, commitSha: string) => ({ attributes: { number, sourceCommit: { commitSha } } });
+  const runs = [run(5, "aaa"), run(7, "bbb"), run(6, "bbb")];
+  expect(forCommit(runs, "bbb")?.attributes.number).toBe(7);
+  expect(forCommit(runs, "ccc")).toBeUndefined();
+});
+
+test("a build and its workflow, in words", () => {
+  expect(
+    starts({
+      branchStartCondition: {
+        source: { isAllMatch: false, patterns: [{ pattern: "main", isPrefix: false }] },
+        filesAndFoldersRule: { mode: "START_IF_ANY_FILE_MATCHES", matchers: [{ directory: "mobile" }] },
+        autoCancel: true,
+      },
+    }),
+  ).toBe("a change to main in mobile, a newer one cancelling it");
+  expect(starts({})).toBe("only by hand");
+  expect(counts({ errors: 1, warnings: 40, testFailures: 0 })).toBe("1 error, 40 warnings");
+  expect(counts()).toBe("no issues");
+  const run = {
+    attributes: {
+      number: 6,
+      completionStatus: "FAILED",
+      sourceCommit: { commitSha: "1a2b3c4d5e6f", message: "Phone app: talk to type\n\nMore words" },
+      startedDate: "2026-11-30T03:01:00.000Z",
+      finishedDate: "2026-11-30T03:15:00.000Z",
+    },
+  };
+  expect(headline(run)).toBe(
+    'Xcode Cloud build 6: FAILED · commit 1a2b3c4 "Phone app: talk to type" · started 2026-11-30 03:01 UTC, 14 min',
+  );
+});
