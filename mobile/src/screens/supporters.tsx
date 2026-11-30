@@ -1,6 +1,6 @@
 import { router } from "expo-router";
-import { useState } from "react";
-import { Image, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
 import { Group, Prep, useOffline } from "@/components/group";
@@ -226,6 +226,8 @@ export function YourSpot() {
   const [name, setName] = useState(backer?.card?.name ?? "");
   const [idea, setIdea] = useState(backer?.card?.idea ?? "");
   const [message, setMessage] = useState(backer?.card?.message ?? "");
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState(0); // where the page starts on the screen
   if (!backer) return null;
   const field = [styles.input, { color: c.ink }];
   function send() {
@@ -233,70 +235,82 @@ export function YourSpot() {
     router.back();
   }
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      contentContainerStyle={[column, styles.page]}
-    >
-      <View style={styles.top}>
-        <Text testID="your-spot-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
-          {backer.sent ? "Your spot" : "Thank you!"}
-        </Text>
-        <Text style={[styles.topLede, { color: c.mute }]}>
-          Tell us what to put on your spot on the Supporters page. Each part is optional.
-        </Text>
-      </View>
-      <Group label="Name to show" footer="A nickname is fine. Left empty, your spot says “A founding backer”.">
-        <TextInput
-          testID="card-name"
-          value={name}
-          onChangeText={setName}
-          maxLength={LIMITS.name}
-          placeholder="Your name or a nickname"
-          placeholderTextColor={c.mute}
-          autoComplete="off"
-          textContentType="none"
-          style={field}
-        />
-      </Group>
-      <Group
-        label="Avatar idea"
-        footer="We make your avatar from this in Tinfoil Kit's own style. No real people, brands or characters."
+    // iOS's scroll view keeps a field clear of the keyboard by itself. Android's doesn't, as the app runs edge to edge
+    // there, so the page pads itself up by as much as the keyboard covers, measured from where the page starts.
+    <View ref={page} onLayout={() => page.current?.measureInWindow((x, y) => setTop(y))} style={styles.fill}>
+      <KeyboardAvoidingView
+        style={styles.fill}
+        behavior="padding"
+        enabled={Platform.OS === "android"}
+        keyboardVerticalOffset={top}
       >
-        <TextInput
-          testID="card-idea"
-          value={idea}
-          onChangeText={setIdea}
-          maxLength={LIMITS.idea}
-          multiline
-          placeholder="A lighthouse in a storm"
-          placeholderTextColor={c.mute}
-          style={[field, styles.many]}
-        />
-      </Group>
-      <Group label="Message" footer={`${message.length} of ${LIMITS.message} characters. No links.`}>
-        <TextInput
-          testID="card-message"
-          value={message}
-          onChangeText={setMessage}
-          maxLength={LIMITS.message}
-          multiline
-          placeholder="A few words for everyone who opens Tinfoil Kit"
-          placeholderTextColor={c.mute}
-          style={[field, styles.many]}
-        />
-      </Group>
-      <Text style={[styles.note, { color: c.mute }]}>{NOTE}</Text>
-      <View style={styles.buttons}>
-        <Button testID="send-card" title={backer.sent ? "Send changes" : "Send"} onPress={send} />
-      </View>
-    </ScrollView>
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={[column, styles.page]}
+        >
+          <View style={styles.top}>
+            <Text testID="your-spot-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
+              {backer.sent ? "Your spot" : "Thank you!"}
+            </Text>
+            <Text style={[styles.topLede, { color: c.mute }]}>
+              Tell us what to put on your spot on the Supporters page. Each part is optional.
+            </Text>
+          </View>
+          <Group label="Name to show" footer="A nickname is fine. Left empty, your spot says “A founding backer”.">
+            <TextInput
+              testID="card-name"
+              value={name}
+              onChangeText={setName}
+              maxLength={LIMITS.name}
+              placeholder="Your name or a nickname"
+              placeholderTextColor={c.mute}
+              autoComplete="off"
+              textContentType="none"
+              style={field}
+            />
+          </Group>
+          <Group
+            label="Avatar idea"
+            footer="We make your avatar from this in Tinfoil Kit's own style. No real people, brands or characters."
+          >
+            <TextInput
+              testID="card-idea"
+              value={idea}
+              onChangeText={setIdea}
+              maxLength={LIMITS.idea}
+              multiline
+              placeholder="A lighthouse in a storm"
+              placeholderTextColor={c.mute}
+              style={[field, styles.many]}
+            />
+          </Group>
+          <Group label="Message" footer={`${message.length} of ${LIMITS.message} characters. No links.`}>
+            <TextInput
+              testID="card-message"
+              value={message}
+              onChangeText={setMessage}
+              maxLength={LIMITS.message}
+              multiline
+              placeholder="A few words for everyone who opens Tinfoil Kit"
+              placeholderTextColor={c.mute}
+              style={[field, styles.many]}
+            />
+          </Group>
+          <Text style={[styles.note, { color: c.mute }]}>{NOTE}</Text>
+          <View style={styles.buttons}>
+            <Button testID="send-card" title={backer.sent ? "Send changes" : "Send"} onPress={send} />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   page: { paddingTop: space.s, paddingBottom: space.xl },
   lede: { fontSize: 15, lineHeight: 21, marginHorizontal: space.l * 2, marginBottom: space.l },
   foot: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l * 2 },
