@@ -1,6 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
-import { render, screen, userEvent } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { Alert, Linking } from "react-native";
 
 import { Terms } from "./terms";
 
@@ -18,4 +18,27 @@ test("the terms: not medical advice, it can be wrong, no warranty, and where the
   expect(open).toHaveBeenLastCalledWith("https://tinfoilkit.com/privacy");
   await user.press(screen.getByText("hello@tudorcityventures.com"));
   expect(open).toHaveBeenLastCalledWith("mailto:hello@tudorcityventures.com");
+});
+
+test("a link nothing on the phone takes says where it goes instead", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  open.mockRejectedValue(new Error("Unable to open URL"));
+  try {
+    const user = userEvent.setup();
+    await render(<Terms />);
+    await user.press(screen.getByText("tinfoilkit.com/privacy"));
+    await waitFor(() =>
+      expect(alert).toHaveBeenLastCalledWith("The page didn't open", "It's at tinfoilkit.com/privacy."),
+    );
+    await user.press(screen.getByText("hello@tudorcityventures.com"));
+    await waitFor(() =>
+      expect(alert).toHaveBeenLastCalledWith(
+        "No email app opened",
+        "Write to hello@tudorcityventures.com from any email app.",
+      ),
+    );
+  } finally {
+    open.mockResolvedValue(undefined);
+    alert.mockRestore();
+  }
 });

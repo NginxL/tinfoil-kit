@@ -1,8 +1,8 @@
 import { Stack } from "expo-router";
 import type { ReactNode } from "react";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { PageEnd } from "@/components/group";
+import { PageEnd, TextLink } from "@/components/group";
 import { column, space, useColors } from "@/theme";
 
 const EMAIL = "hello@tudorcityventures.com";
@@ -11,12 +11,7 @@ const PRIVACY = "https://tinfoilkit.com/privacy";
 // Terms and privacy, from Settings: what Tinfoil Kit is, that it isn't medical advice and can be wrong, that it comes
 // without warranty, as its license says, and where the privacy page is. A lawyer reads these before the app is public.
 export function Terms() {
-  const c = useColors();
-  const link = (url: string, words: string) => (
-    <Text accessibilityRole="link" style={{ color: c.accent }} onPress={() => Linking.openURL(url)}>
-      {words}
-    </Text>
-  );
+  const link = (url: string, words: string) => <TextLink url={url}>{words}</TextLink>;
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <Stack.Screen options={{ title: "Terms and privacy", headerLargeTitle: false }} />

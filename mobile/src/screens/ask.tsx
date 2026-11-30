@@ -3,7 +3,6 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
-  Linking,
   Alert,
   Animated,
   Easing,
@@ -22,7 +21,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, Prep, useOnline } from "@/components/group";
+import { Group, NoInternet, openLink, Prep, useOnline } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
@@ -763,7 +762,7 @@ function AnswerPart({ part, onCite, children }: { part: Part; onCite(n: number):
         {children}
         <Pressable
           accessibilityRole="button"
-          onPress={() => Linking.openURL(`tel:${emergencyNumber()}`)}
+          onPress={() => openLink(`tel:${emergencyNumber()}`)}
           style={({ pressed }) => [styles.call, { backgroundColor: pressed ? c.pressed : c.cell }]}
         >
           <Icon name="call" color={c.accent} size={14} />

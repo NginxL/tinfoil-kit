@@ -1,5 +1,5 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Alert, Linking } from "react-native";
 
@@ -366,6 +366,15 @@ test("someone hurt: the warning signs first, the nearest hospital with the way t
 
   await user.press(screen.getByRole("button", { name: /^Call \d+ if you can$/ }));
   expect(call.mock.calls.at(-1)![0]).toMatch(/^tel:\d{3}$/);
+  // A device that can't call, such as a tablet: the number, to dial from one that can
+  call.mockRejectedValueOnce(new Error("Unable to open URL"));
+  await user.press(screen.getByRole("button", { name: /^Call \d+ if you can$/ }));
+  await waitFor(() =>
+    expect(alert).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Dial \d{3} from a phone$/),
+      "This device can't make calls.",
+    ),
+  );
 });
 
 test.each([

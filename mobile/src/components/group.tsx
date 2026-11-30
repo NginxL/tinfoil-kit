@@ -1,6 +1,17 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Alert,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useMetered } from "../../modules/kit-files";
@@ -385,6 +396,27 @@ const styles = StyleSheet.create({
   bandTitle: { fontSize: android ? 16 : 17, fontWeight: "600" },
   bandText: { fontSize: android ? 14 : 15, marginTop: 2 },
 });
+
+// Hands a link to the phone. When nothing takes it, as a tablet takes no call and a phone with no email app no email,
+// it says how to get there another way: iOS asks apps to try a link and handle the failure, not to check first.
+export function openLink(url: string) {
+  Linking.openURL(url).catch(() => {
+    if (url.startsWith("tel:")) Alert.alert(`Dial ${url.slice(4)} from a phone`, "This device can't make calls.");
+    else if (url.startsWith("mailto:"))
+      Alert.alert("No email app opened", `Write to ${url.slice(7)} from any email app.`);
+    else Alert.alert("The page didn't open", `It's at ${url.replace(/^https?:\/\//, "")}.`);
+  });
+}
+
+// A link in a line of words, opened as openLink does
+export function TextLink({ url, children }: { url: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <Text accessibilityRole="link" style={{ color: c.accent }} onPress={() => openLink(url)}>
+      {children}
+    </Text>
+  );
+}
 
 // The end of a page, clear of Android's navigation bar, which the page runs under. iOS's scroll views keep clear of the
 // home indicator themselves.

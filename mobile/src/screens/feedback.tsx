@@ -13,7 +13,7 @@ import {
 } from "react-native";
 
 import { Button } from "@/components/button";
-import { useOffline } from "@/components/group";
+import { TextLink, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { sendFeedback } from "@/kit/sentry";
 import { joined, useDictation, type Dictation } from "@/kit/speech";
@@ -134,11 +134,7 @@ export function Feedback() {
       ) : null}
       <Text style={[styles.footer, { color: c.mute }]}>
         It goes with the app&apos;s version and the phone&apos;s model and system, and nothing that says who you are.
-        For an answer, write to{" "}
-        <Text style={{ color: c.accent }} onPress={() => Linking.openURL(`mailto:${EMAIL}`)}>
-          {EMAIL}
-        </Text>
-        .
+        For an answer, write to <TextLink url={`mailto:${EMAIL}`}>{EMAIL}</TextLink>.
       </Text>
     </ScrollView>
   );
