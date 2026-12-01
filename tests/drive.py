@@ -526,9 +526,13 @@ class Parts:
             # from a new part. One that fails at once can be on a connection still settling, so the next waits a little
             # longer each time; five in a row, and it won't start at all.
             quick = quick + 1 if time.time() - began < 10 else 0
-            if quick == 5 or not self.back():
+            if quick == 5:
                 self.returncode = code
                 return
+            # A drop can last minutes, which the test waits out: so does the recording, a minute at a time
+            while not self.back():
+                if self.done.is_set():
+                    return
             self.done.wait(5 * quick)
 
     def back(self):

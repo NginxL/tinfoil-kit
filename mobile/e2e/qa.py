@@ -65,6 +65,7 @@ CHANGED = 0.5  # % of a screen that changes before it's flagged as looking diffe
 WIDE = 300  # the width screens are compared and shown at, and kept at (400) for the next run
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 STEADY = 60  # seconds the emulator's Wi-Fi must stay up after joining before a run
+FILM_AGAIN = 30 * 60  # a test that took longer isn't run again to film it: two don't fit in Android's 90-minute job
 offline = False  # the emulator's Wi-Fi wasn't online after the last try: tried once, not 3 times, till it is
 
 
@@ -405,21 +406,27 @@ def forget_recording(platform):
 
 
 def run(platform, app):
-    """The test, filmed; once more, from a fresh install, if the test passed and its recording broke"""
+    """The test, filmed; once more, from a fresh install, if the test passed and its recording broke, when there's
+    time for it"""
     for attempt in (1, 2):
         shutil.rmtree(OUTPUT, ignore_errors=True)
         if attempt == 2:
             forget_recording(platform)
             install(platform, app)
         test = [sys.executable, __file__, "maestro", platform, app, "--test-output-dir", str(OUTPUT)]
+        began = time.time()
         code = sh(sys.executable, str(ROOT / "tests" / "drive.py"), "record", platform, "--", *test).returncode
         problem = recording_problem(platform)
         if not problem or code or attempt == 2:
             break
         log = drive.VIDEO / f"{platform}.recorder.log"
         said = log.read_text(encoding="utf-8", errors="replace")[-800:].strip() if log.exists() else ""
-        print(f"(the recording broke: {problem}. The test passed: it runs again, to film it)", flush=True)
+        slow = time.time() - began > FILM_AGAIN
+        then = "it took too long to run again in time" if slow else "it runs again, to film it"
+        print(f"(the recording broke: {problem}. The test passed: {then})", flush=True)
         print(f"(the recorder's last words: {said or 'none'})", flush=True)
+        if slow:
+            break
     results = OUTPUT / "results.json"
     data = json.loads(results.read_text(encoding="utf-8")) if results.exists() else {"parts": [], "shots": {}}
     data.update(recording=problem, filmed_again=attempt == 2)

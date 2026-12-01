@@ -1,4 +1,5 @@
-# Back one screen: Android's back button, and on iOS the one at the top left, by its id, or else by its name (TO)
+# Back one screen: Android's back button, and on iOS the one at the top left, by its id, or else by its name (TO). Only
+# one of them: the screen it goes back to often has no back button either, and its name on it, which a second tap hits
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -6,6 +7,7 @@ appId: com.tinfoilkit.app
       platform: Android
     commands:
       - back
+- evalScript: ${output.back = false}
 - runFlow:
     when:
       platform: iOS
@@ -14,10 +16,12 @@ appId: com.tinfoilkit.app
     commands:
       - tapOn:
           id: "BackButton"
+      - evalScript: ${output.back = true}
 - runFlow:
     when:
       platform: iOS
       notVisible:
         id: "BackButton"
+      true: ${!output.back}
     commands:
       - tapOn: ${TO}

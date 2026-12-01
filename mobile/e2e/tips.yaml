@@ -64,6 +64,10 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Reading"
+- scrollUntilVisible:
+    element:
+      id: "no-tip"
+    timeout: 60000
 - tapOn:
     id: "no-tip"
     label: "Not now: the card is gone for good"
@@ -238,8 +242,8 @@ appId: com.tinfoilkit.app
 - inputText: "Stay ready, stay kind."
 - hideKeyboard
 - takeScreenshot: backer-form
+# Send is the form's last row: it can't be scrolled to the middle of the screen, so centerElement would never stop
 - scrollUntilVisible:
-    centerElement: true
     element:
       id: "send-card"
 - tapOn:
