@@ -2,7 +2,7 @@
 // Ask. The phone turns what's said into text itself, sending nothing anywhere, or the screen offers typing alone. The
 // testing menu can pretend each state, with pretend words.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import * as phone from "../../modules/kit-files";
 import { allow, turnOn } from "@/kit/permissions";
@@ -41,6 +41,17 @@ export async function speechSupport(): Promise<Dictation> {
   const said = FROM[f === "download" || f === "none" ? f : f ? "ready" : await phone.dictationState()];
   known = refused && said === "idle" ? "unsupported" : said;
   return known;
+}
+
+// Apple's speech model, asked for as the guide's downloads start, so talking to type works the first time it's tried.
+// Android may ask the person to approve its download, so there the microphone button asks for it.
+export async function getSpeechModel() {
+  if (Platform.OS !== "ios" || faked().dictation) return;
+  try {
+    if ((await phone.dictationState()) === "download") await phone.dictationDownload();
+  } catch {
+    // the microphone button asks for it again
+  }
 }
 
 type Session = { started: Promise<void>; stop(): Promise<string>; cancel(): void };

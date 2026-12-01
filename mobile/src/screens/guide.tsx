@@ -29,6 +29,7 @@ import {
 } from "@/kit/guide";
 import { findPlaces, place, type Place } from "@/kit/places";
 import { spaceLeft, useFakes } from "@/kit/qa";
+import { getSpeechModel } from "@/kit/speech";
 import { store, useKit, type Item } from "@/kit/store";
 import { GetReady } from "@/screens/welcome";
 import { column, space, useColors } from "@/theme";
@@ -264,6 +265,7 @@ export function GuidePlan({ first }: { first?: boolean }) {
   const download = () => {
     if (p && !mapHere) store.getMap(p.id);
     if (ai?.state === "downloadable") aiDownload();
+    void getSpeechModel();
     store.queueAll(planned(plan), plan.picked);
     close();
   };

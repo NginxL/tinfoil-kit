@@ -1,9 +1,10 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { act, renderHook } from "@testing-library/react-native";
+import { Platform } from "react-native";
 
 import { answer } from "@/kit/permissions";
 import { fake } from "@/kit/qa";
-import { SAID, speechSupport, useDictation } from "@/kit/speech";
+import { getSpeechModel, SAID, speechSupport, useDictation } from "@/kit/speech";
 
 type Words = (words: string) => void;
 type End = (words: string, code: string) => void;
@@ -14,10 +15,11 @@ const mockPhone = {
   ended: undefined as End | undefined,
   last: "",
   cancelled: false,
+  downloads: 0,
 };
 jest.mock("../../modules/kit-files", () => ({
   dictationState: async () => mockPhone.state,
-  dictationDownload: async () => {},
+  dictationDownload: async () => void mockPhone.downloads++,
   micAccess: async () => mockPhone.allowed,
   dictate: (heard: Words, ended: End) => {
     Object.assign(mockPhone, { heard, ended });
@@ -31,7 +33,7 @@ jest.mock("../../modules/kit-files", () => ({
 
 afterEach(() => {
   fake({ dictation: undefined });
-  Object.assign(mockPhone, { state: "ready", allowed: true, last: "", cancelled: false });
+  Object.assign(mockPhone, { state: "ready", allowed: true, last: "", cancelled: false, downloads: 0 });
   jest.useRealTimers();
 });
 
@@ -77,6 +79,21 @@ test("no microphone, no model and no talking to type each say so", async () => {
   expect(await speechSupport()).toBe("needs-model");
   mockPhone.state = "none";
   expect(await speechSupport()).toBe("unsupported");
+});
+
+test("an iPhone gets Apple's speech model as the guide's downloads start; Android asks at the microphone", async () => {
+  mockPhone.state = "download";
+  await getSpeechModel();
+  expect(mockPhone.downloads).toBe(1);
+  mockPhone.state = "ready";
+  await getSpeechModel();
+  expect(mockPhone.downloads).toBe(1); // there already
+
+  mockPhone.state = "download";
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  await getSpeechModel();
+  expect(mockPhone.downloads).toBe(1);
+  os.restore();
 });
 
 test("a minute without a word stops it", async () => {

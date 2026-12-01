@@ -55,6 +55,8 @@ let mockAI = { state: "ready", downloads: false }; // what the phone's AI can do
 const mockGetAI = jest.fn();
 jest.mock("@/kit/ai", () => ({ useAI: () => mockAI, aiDownload: () => mockGetAI() }));
 jest.mock("@/kit/downloads", () => ({ removeBook: () => {} }));
+const mockGetSpeech = jest.fn();
+jest.mock("@/kit/speech", () => ({ getSpeechModel: () => mockGetSpeech() }));
 jest.mock("@/kit/kiwix", () => ({
   ...jest.requireActual<object>("@/kit/kiwix"),
   findFile: async () => undefined,
@@ -173,6 +175,7 @@ test("the AI a phone downloads comes first and downloads with the rest; an iPhon
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/guide/item/[id]", params: { id: "gemma-4-E2B-it" } });
   await user.press(screen.getByTestId("guide-download"));
   expect(mockGetAI).toHaveBeenCalled();
+  expect(mockGetSpeech).toHaveBeenCalled(); // Apple's speech model, for talking to type
   await unmount();
 
   mockAI = { state: "off", downloads: false };
