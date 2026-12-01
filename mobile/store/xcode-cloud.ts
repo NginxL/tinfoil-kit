@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 const API = "https://api.appstoreconnect.apple.com";
@@ -465,16 +465,19 @@ async function report(get: Api, run: any, out: string) {
     if (texts.length)
       console.log(`  its logs: ${texts.map((t) => `${relative(dir, t)} (${size(statSync(t).size)})`).join(", ")}`);
     console.log("::endgroup::");
-    // A short log is shown whole, such as the one where Xcode Cloud fetches the Swift packages, which says what it
-    // fetched, from where, and with what command
-    const short = (path: string) => statSync(path).size <= SHORT;
-    for (const path of texts.filter(short)) {
+    // A short log at the top of the bundle is shown whole, such as the one where Xcode Cloud fetches the Swift
+    // packages, which says with what command and whether it downloaded anything. The export's logs, a folder down, are
+    // left to the artifact: their routine notices read like failures.
+    const depth = (path: string) => relative(dir, path).split(sep).length;
+    const top = Math.min(...texts.map(depth));
+    const whole = (path: string) => depth(path) === top && statSync(path).size > 0 && statSync(path).size <= SHORT;
+    for (const path of texts.filter(whole)) {
       console.log(`::group::${x.name}: ${relative(out, path)}`);
       for (const l of readFileSync(path, "utf8").trimEnd().split(/\r?\n/)) console.log(`  ${clip(l)}`);
       console.log("::endgroup::");
     }
     if (failed && texts.length) {
-      for (const path of texts.filter((t) => !short(t))) {
+      for (const path of texts.filter((t) => !whole(t))) {
         const lines = excerpt(readFileSync(path, "utf8"));
         if (!lines.length) continue;
         console.log(`::group::${x.name}: what failed, in ${relative(out, path)}`);
@@ -482,7 +485,7 @@ async function report(get: Api, run: any, out: string) {
         console.log("::endgroup::");
       }
       const main = texts[0];
-      if (!short(main)) {
+      if (!whole(main)) {
         console.log(`::group::${x.name}: the last 30 lines of ${relative(out, main)}`);
         for (const l of readFileSync(main, "utf8").trimEnd().split(/\r?\n/).slice(-30)) console.log(`  ${clip(l)}`);
         console.log("::endgroup::");
