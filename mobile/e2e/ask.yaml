@@ -34,6 +34,8 @@ appId: com.tinfoilkit.app
     id: "try-0"
 - assertVisible:
     id: "ask-notice"
+- assertVisible:
+    id: "ask-question"
 - takeScreenshot: ask-notice
 - tapOn:
     id: "ask-understood"
@@ -75,31 +77,26 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - assertVisible: "How do I make water safe to drink?"
 - takeScreenshot: ask-answer
-# Under the answer, that it can be wrong, and Report, which asks first
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "ask-report"
-- assertVisible: "AI can be wrong. Not medical advice: see a doctor when you can."
-- tapOn:
-    id: "ask-report"
-    label: "Under each answer, that it can be wrong, and Report"
-- extendedWaitUntil:
-    visible: "Report this answer\\?"
-    timeout: 10000
-- takeScreenshot: ask-report
-- tapOn: "Cancel"
-# Under the answer, the passages it read
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      text: "Show the passages"
-- tapOn: "Show the passages"
+# Under the answer, the passages it read and Report, which asks first; under the box, that AI can make mistakes
 - scrollUntilVisible:
     centerElement: true
     element:
       id: "passage-0"
 - assertVisible: ".*Water purification.*"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ask-report"
+- assertVisible:
+    id: "ask-careful"
+- tapOn:
+    id: "ask-report"
+    label: "Under each answer, its sources and Report; under the box, that AI can make mistakes"
+- extendedWaitUntil:
+    visible: "Report this answer\\?"
+    timeout: 10000
+- takeScreenshot: ask-report
+- tapOn: "Cancel"
 # Another app in the middle of it, then back: the chat is still there
 - pressKey: Home
 - launchApp:
@@ -133,11 +130,6 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: ".*Tap a source below to open its page.*"
     timeout: 30000
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      text: "Show the passages"
-- tapOn: "Show the passages"
 - scrollUntilVisible:
     centerElement: true
     element:

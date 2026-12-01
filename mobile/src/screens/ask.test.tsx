@@ -1,7 +1,7 @@
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, Share } from "react-native";
 
 import { closeMenu, SideMenu } from "@/components/menu";
 import { PermissionPopUp } from "@/components/permission";
@@ -113,6 +113,7 @@ jest.mock("@/kit/books", () => {
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 const call = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
 
 beforeEach(async () => {
   mockAI = "ready";
@@ -167,7 +168,7 @@ test("before the first question, a notice: for when there's no other help, and i
   const user = userEvent.setup();
   await render(<Ask />);
   expect(await screen.findByTestId("ask-notice")).toHaveTextContent(/It can be wrong, and it isn't a doctor/);
-  expect(screen.queryByPlaceholderText("Ask anything")).toBeNull();
+  expect(screen.getByPlaceholderText("Ask anything")).toBeOnTheScreen(); // the box stays, under the notice
 
   // A situation tapped waits for it, and is asked once it's understood
   writes("1. Boil it [1].");
@@ -209,7 +210,7 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   await render(<Ask />);
   writes("1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.");
   await ask("How do I purify water?");
-  expect(await screen.findByText(/rolling boil for 1 minute/)).toBeOnTheScreen();
+  expect(await screen.findByTestId("ask-answer")).toHaveTextContent(/rolling boil for 1 minute/); // its source says it too
   expect(screen.getByText("How do I purify water?")).toBeOnTheScreen(); // the question, above its answer
   expect(screen.getByText("Let it cool, covered.")).toBeOnTheScreen();
   expect(mockOpened).toContain("/library/survival.zim");
@@ -219,21 +220,27 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(prompt).toContain("Question: How do I purify water?");
   expect(chats.all()[0]).toMatchObject({ title: "How do I purify water?", turns: [{ state: "done" }] });
 
-  // Its sources, each opening its page, and the passages themselves when asked for
-  await user.press(screen.getByRole("button", { name: `Source 1: Water purification, ${b.title}` }));
+  // Its sources under it, each opening its page
+  expect(screen.getByText("From your books")).toBeOnTheScreen();
+  await user.press(screen.getByTestId("passage-0"));
   expect(mockPush).toHaveBeenCalledWith({
     pathname: "/book/[id]",
     params: { id: b.id, page: "/Water_purification", from: "ask" },
   });
-  expect(screen.queryByText("From your books")).toBeNull();
-  await user.press(screen.getByRole("button", { name: "Show the passages" }));
-  expect(screen.getByText("From your books")).toBeOnTheScreen();
 
   // Read aloud, in the phone's own voice
   await user.press(screen.getByRole("button", { name: "Read aloud" }));
   expect(mockSpeak).toHaveBeenCalledWith(
     "Step 1. Bring water to a rolling boil for 1 minute.\nStep 2. Let it cool, covered.",
   );
+
+  // Share sends the question and answer, with the line about mistakes
+  await user.press(screen.getByRole("button", { name: "Share" }));
+  expect(share).toHaveBeenCalledWith({
+    message:
+      "How do I purify water?\n\n1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.\n\n" +
+      "AI can make mistakes. It isn't medical advice.",
+  });
 
   // A follow-up carries the chat so far, and searches with the question before it
   writes("Boil it for 3 minutes above 2,000 metres [1].");
@@ -243,11 +250,11 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(chats.all()).toHaveLength(1);
   expect(chats.all()[0].turns).toHaveLength(2);
 
-  // Online, the internet first, above the box; under each answer, that it can be wrong, and Report
+  // Online, the internet first, above the box; under it, once, that AI can make mistakes; under each answer, Report
   expect(screen.getByTestId("ask-online")).toHaveTextContent(
     "You're online. Call for help or check a trusted health site first.",
   );
-  expect(screen.getAllByText("AI can be wrong. Not medical advice: see a doctor when you can.")).toHaveLength(2);
+  expect(screen.getByTestId("ask-careful")).toHaveTextContent("AI can make mistakes. It isn't medical advice.");
   await user.press(screen.getAllByRole("button", { name: "Report" })[0]);
   const [title, , buttons] = alert.mock.calls.at(-1)!;
   expect(title).toBe("Report this answer?");
@@ -287,8 +294,8 @@ test("Stop ends the answer where it is, and when the AI won't answer the passage
   }));
   await ask("How do I purify water?");
   expect(await screen.findByText(/wouldn't answer this one/)).toBeOnTheScreen();
-  expect(screen.getByText("From your books")).toBeOnTheScreen();
-  expect(screen.getByTestId("passage-0")).toHaveTextContent(/Water purification/);
+  expect(screen.getAllByText("From your books")).toHaveLength(2); // under the stopped answer, and in its place
+  expect(screen.getAllByTestId("passage-0")[1]).toHaveTextContent(/Water purification/);
 });
 
 test("situations to start from, for the books on this phone: a tap asks one", async () => {
@@ -377,6 +384,29 @@ test("someone hurt: the warning signs first, the nearest hospital with the way t
   );
 });
 
+test("asked before any book is in, Ask says how far along they are; with some in, it answers and says which are coming", async () => {
+  await act(async () => {
+    store.queue(starter[0].id);
+    store.update(starter[0].id, { status: "downloading", received: 25, total: 100 });
+  });
+  await render(<Ask />);
+  await ask("How do I purify water?");
+  expect(await screen.findByTestId("ask-no-books")).toHaveTextContent(
+    "Your books are still downloading, 25% so far. Ask again once they're in.",
+  );
+  expect(mockStream).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Nothing in your books/)).toBeNull();
+
+  await act(async () => store.update(starter[0].id, { status: "ready", file: "survival.zim" }));
+  expect(screen.getByTestId("ask-no-books")).toHaveTextContent("Your books are in now. Ask again.");
+  await act(async () => store.queue(starter[1].id));
+  writes("1. Boil it [1].");
+  await ask("How do I purify water?");
+  expect(
+    await screen.findByText(`Still downloading: ${starter[1].title}. Answers use them once they're in.`),
+  ).toBeOnTheScreen();
+});
+
 test("an everyday question gets no warning signs or call button, whatever the AI writes", async () => {
   await withBook();
   await render(<Ask />);
@@ -422,7 +452,7 @@ test("a phone with no AI built in that can run Gemma gets it when the person ask
   await act(async () => store.update(MODEL.id, { status: "ready", file: MODEL.file }));
   writes("1. Bring water to a rolling boil for 1 minute [1].");
   await ask("How do I purify water?");
-  expect(await screen.findByText(/rolling boil/)).toBeOnTheScreen();
+  expect(await screen.findByTestId("ask-answer")).toHaveTextContent(/rolling boil/);
   expect(mockStream.mock.calls.at(-1)![3]).toBe(`/library/${MODEL.file}`); // the AI the phone downloaded
 });
 

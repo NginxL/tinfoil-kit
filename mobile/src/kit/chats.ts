@@ -13,6 +13,7 @@ export type Turn = {
   state: "searching" | "writing" | "done" | "stopped" | "failed";
   why?: string; // why it failed: the AI's error code, e.g. ERR_AI_REFUSED
   seconds?: number; // how long it took, once it's done
+  coming?: string[]; // the books still downloading when it was asked: the answer comes from the rest
 };
 
 export type Chat = { id: string; title: string; updated: number; turns: Turn[] };

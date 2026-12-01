@@ -343,14 +343,6 @@ appId: com.tinfoilkit.app
 - scrollUntilVisible:
     centerElement: true
     element:
-      text: "Show the passages"
-    optional: true
-- tapOn:
-    text: "Show the passages"
-    optional: true
-- scrollUntilVisible:
-    centerElement: true
-    element:
       id: "passage-0"
     optional: true
 - tapOn:

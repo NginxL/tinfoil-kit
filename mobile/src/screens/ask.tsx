@@ -60,6 +60,16 @@ const withBefore = (question: string, before?: string) =>
 // Room under the bar at the top for the question brought up there: the bar's glass blurs what's just under it too
 const GAP = space.s;
 
+// Under the box, and on each answer shared: once, rather than under every answer
+const CAREFUL = "AI can make mistakes. It isn't medical advice.";
+
+// A question asked before any book was in, which the AI wasn't asked
+const NO_BOOKS = "ERR_NO_BOOKS_YET";
+
+// Names in a sentence: "A", "A and B", "A, B and C"
+const joinedNames = (names: string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+
 const SITUATIONS: { label: string; question: string; icon: keyof typeof icons; books: RegExp }[] = [
   {
     label: "Make water safe",
@@ -231,9 +241,17 @@ export function Ask() {
     const earlier = (chat?.turns ?? [])
       .filter((t) => t.answer)
       .map((t) => ({ question: t.question, answer: t.answer }));
-    const turn: Turn = { question: q, passages: [], answer: "", state: "searching" };
+    // With no book in yet there's nothing to answer from: the turn says how far along they are instead. With some in,
+    // the answer comes from those, and says which are still coming.
+    const still = mine
+      .filter(([, it]) => it.status !== "ready" && it.status !== "failed")
+      .map(([b]) => byId.get(b)!.title);
+    const turn: Turn = books.length
+      ? { question: q, passages: [], answer: "", state: "searching", ...(still.length ? { coming: still } : {}) }
+      : { question: q, passages: [], answer: "", state: "failed", why: NO_BOOKS };
     chats.put(chat ? { ...chat, turns: [...chat.turns, turn] } : { id, title: titleOf(q), updated: 0, turns: [turn] });
     openChat(id);
+    if (!books.length) return setBusy(false);
     // After the turn shows: the search holds up the screen while it reads
     setTimeout(() => {
       const started = Date.now();
@@ -339,26 +357,27 @@ export function Ask() {
           <Start ai={ai} ideas={ideas} books={books.length} coming={coming} onAsk={(q) => send(q)} />
         )}
       </ScrollView>
-      {understood || !ready ? (
-        <Composer
-          field={field}
-          value={question}
-          onChange={setQuestion}
-          onSend={() => send()}
-          onStop={() => writing.current?.stop()}
-          writing={busy}
-          off={!ready}
-          online={online}
-          talk={talk}
-        />
-      ) : (
-        <Notice
-          onUnderstood={() => {
-            store.understand();
-            if (question.trim()) send(question, true);
-          }}
-        />
-      )}
+      <Composer
+        field={field}
+        value={question}
+        onChange={setQuestion}
+        onSend={() => send()}
+        onStop={() => writing.current?.stop()}
+        writing={busy}
+        off={!ready}
+        online={online}
+        talk={talk}
+        notice={
+          understood || !ready ? undefined : (
+            <Notice
+              onUnderstood={() => {
+                store.understand();
+                if (question.trim()) send(question, true);
+              }}
+            />
+          )
+        }
+      />
     </KeyboardAvoidingView>
   );
 
@@ -452,24 +471,20 @@ function Start({
 function Notice({ onUnderstood }: { onUnderstood(): void }) {
   const c = useColors();
   return (
-    <SafeAreaView edges={["bottom"]} style={{ backgroundColor: c.background }}>
-      <View style={[column, styles.composer]}>
-        <View testID="ask-notice" style={[styles.notice, { backgroundColor: c.cell }]}>
-          <View style={styles.noticeHead}>
-            <Icon name="firstAid" color={c.accent} size={18} />
-            <Text accessibilityRole="header" style={[styles.noticeTitle, { color: c.ink }]}>
-              For when there&apos;s no other help
-            </Text>
-          </View>
-          <Text style={[styles.noticeText, { color: c.mute }]}>
-            Answers come from the AI on this phone, reading the books you downloaded. It can be wrong, and it isn&apos;t
-            a doctor. If you can call for help, reach a doctor or get online, do that first. Check with a doctor before
-            making medical decisions.
-          </Text>
-          <Button testID="ask-understood" title="I understand" onPress={onUnderstood} />
-        </View>
+    <View testID="ask-notice" style={[styles.notice, { backgroundColor: c.cell }]}>
+      <View style={styles.noticeHead}>
+        <Icon name="firstAid" color={c.accent} size={18} />
+        <Text accessibilityRole="header" style={[styles.noticeTitle, { color: c.ink }]}>
+          For when there&apos;s no other help
+        </Text>
       </View>
-    </SafeAreaView>
+      <Text style={[styles.noticeText, { color: c.mute }]}>
+        Answers come from the AI on this phone, reading the books you downloaded. It can be wrong, and it isn&apos;t a
+        doctor. If you can call for help, reach a doctor or get online, do that first. Check with a doctor before making
+        medical decisions.
+      </Text>
+      <Button testID="ask-understood" title="I understand" onPress={onUnderstood} />
+    </View>
   );
 }
 
@@ -487,7 +502,9 @@ function Composer({
   off,
   online,
   talk,
+  notice,
 }: {
+  notice?: React.ReactNode; // above the box, till it's understood: questions asked meanwhile wait for it
   field: React.RefObject<ComponentRef<typeof TextInput> | null>;
   value: string;
   onChange(text: string): void;
@@ -533,7 +550,8 @@ function Composer({
     // Clear of the home indicator or navigation bar, or right on the keyboard while it's up
     <SafeAreaView edges={keyboard ? [] : ["bottom"]} style={{ backgroundColor: c.background }} testID="ask-composer">
       <View style={[column, styles.composer]}>
-        {online && !off ? (
+        {notice}
+        {online && !off && !notice ? (
           <View testID="ask-online" style={[styles.online, { backgroundColor: c.tint }]}>
             <Icon name="wifi" color={c.accent} size={15} />
             <Text style={[styles.onlineText, { color: c.ink }]}>
@@ -601,6 +619,11 @@ function Composer({
             </Pressable>
           )}
         </View>
+        {off ? null : (
+          <Text testID="ask-careful" style={[styles.careful, { color: c.mute }]}>
+            {CAREFUL}
+          </Text>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -621,7 +644,6 @@ function TurnView({
   onY(y: number): void; // where it starts in the chat
 }) {
   const c = useColors();
-  const [passages, setPassages] = useState(false);
   const [reading, setReading] = useState(false);
   const [reported, setReported] = useState(false);
   const aloud = useRef(false); // this answer is being read, so it stops if the answer goes
@@ -664,7 +686,9 @@ function TurnView({
           ))}
         </View>
       ) : null}
-      {turn.state === "failed" ? (
+      {turn.why === NO_BOOKS ? (
+        <NoBooksYet />
+      ) : turn.state === "failed" ? (
         <Text style={[styles.para, { color: c.mute }]}>
           {turn.why === "ERR_AI_REFUSED"
             ? "The phone's AI wouldn't answer this one. The passages below are from your books."
@@ -673,61 +697,12 @@ function TurnView({
       ) : null}
       {turn.state === "stopped" ? <Text style={[styles.stopped, { color: c.mute }]}>Stopped</Text> : null}
       {!help && turn.state === "done" && turn.answer ? near : null}
-      {finished && turn.answer ? (
-        <>
-          {turn.passages.length > 0 ? <Chips passages={turn.passages} onOpen={onOpen} /> : null}
-          <View style={styles.actions}>
-            <Action
-              icon={reading ? "stop" : "speaker"}
-              label={reading ? "Stop reading" : "Read aloud"}
-              onPress={readAloud}
-            />
-            {turn.passages.length > 0 ? (
-              <Action
-                icon="quote"
-                label={passages ? "Hide the passages" : "Show the passages"}
-                onPress={() => setPassages(!passages)}
-              />
-            ) : null}
-            <Action
-              icon="share"
-              label="Share"
-              onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}` })}
-            />
-          </View>
-          <View style={styles.footnote}>
-            <Text style={[styles.note, { color: c.mute }]}>
-              AI can be wrong. Not medical advice: see a doctor when you can.
-            </Text>
-            <Action
-              icon="flag"
-              label={reported ? "Reported" : "Report"}
-              testID="ask-report"
-              onPress={
-                reported
-                  ? undefined
-                  : () =>
-                      Alert.alert(
-                        "Report this answer?",
-                        "The question, the answer and the titles of the passages it read go to Tinfoil Kit, so " +
-                          "answers can get better. Nothing that says who you are goes with them.",
-                        [
-                          { text: "Cancel", style: "cancel" },
-                          {
-                            text: "Report",
-                            onPress: () => {
-                              reportAnswer(turn);
-                              setReported(true);
-                            },
-                          },
-                        ],
-                      )
-              }
-            />
-          </View>
-        </>
+      {turn.coming?.length && turn.answer ? (
+        <Text style={[styles.coming, { color: c.mute }]}>
+          Still downloading: {joinedNames(turn.coming)}. Answers use them once they&apos;re in.
+        </Text>
       ) : null}
-      {finished && turn.passages.length > 0 && (passages || !turn.answer) ? (
+      {finished && turn.passages.length > 0 ? (
         <View style={styles.bleed}>
           <Group label="From your books">
             {turn.passages.map((p, i) => (
@@ -743,7 +718,46 @@ function TurnView({
           </Group>
         </View>
       ) : null}
-      {finished && turn.passages.length === 0 && !turn.answer ? (
+      {finished && turn.answer ? (
+        <View style={styles.actions}>
+          <Action
+            icon={reading ? "stop" : "speaker"}
+            label={reading ? "Stop reading" : "Read aloud"}
+            onPress={readAloud}
+          />
+          <Action
+            icon="share"
+            label="Share"
+            onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}\n\n${CAREFUL}` })}
+          />
+          <Action
+            icon="flag"
+            label={reported ? "Reported" : "Report"}
+            testID="ask-report"
+            onPress={
+              reported
+                ? undefined
+                : () =>
+                    Alert.alert(
+                      "Report this answer?",
+                      "The question, the answer and the titles of the passages it read go to Tinfoil Kit, so " +
+                        "answers can get better. Nothing that says who you are goes with them.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "Report",
+                          onPress: () => {
+                            reportAnswer(turn);
+                            setReported(true);
+                          },
+                        },
+                      ],
+                    )
+            }
+          />
+        </View>
+      ) : null}
+      {finished && turn.passages.length === 0 && !turn.answer && turn.why !== NO_BOOKS ? (
         <Text style={[styles.para, { color: c.mute }]}>Nothing in your books on this. Try other words.</Text>
       ) : null}
     </View>
@@ -820,37 +834,23 @@ function Cited({ text, onCite }: { text: string; onCite(n: number): void }) {
 }
 
 // The passages the answer cites, as a row of small cards, each opening its page
-function Chips({ passages, onOpen }: { passages: Passage[]; onOpen(p: Passage): void }) {
+// Asked before any book was in: how far along they are, as they come in, and when they're in
+function NoBooksYet() {
   const c = useColors();
+  const { items } = useKit();
+  const mine = Object.entries(items).filter(([id]) => byId.has(id));
+  const coming = mine.filter(([, it]) => it.status !== "ready" && it.status !== "failed");
+  const total = coming.reduce((sum, [id, it]) => sum + (it.total || byId.get(id)!.bytes || 0), 0);
+  const received = coming.reduce((sum, [, it]) => sum + it.received, 0);
+  const text = mine.some(([, it]) => it.status === "ready" && it.file)
+    ? "Your books are in now. Ask again."
+    : coming.length
+      ? `Your books are still downloading${total ? `, ${Math.floor((100 * received) / total)}% so far` : ""}. Ask again once they're in.`
+      : "There are no books on this phone to answer from yet.";
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.chipRow}
-      contentContainerStyle={styles.chips}
-    >
-      {passages.map((p, i) => (
-        <Pressable
-          key={`${p.book}${p.page}`}
-          accessibilityRole="button"
-          accessibilityLabel={`Source ${i + 1}: ${p.title}, ${p.bookTitle}`}
-          onPress={() => onOpen(p)}
-          style={({ pressed }) => [styles.chip, { backgroundColor: pressed ? c.pressed : c.cell }]}
-        >
-          <View style={[styles.chipNumber, { backgroundColor: c.accent }]}>
-            <Text style={[styles.chipNumberText, { color: c.onAccent }]}>{i + 1}</Text>
-          </View>
-          <View style={styles.chipWords}>
-            <Text style={[styles.chipTitle, { color: c.ink }]} numberOfLines={1}>
-              {p.title}
-            </Text>
-            <Text style={[styles.chipBook, { color: c.mute }]} numberOfLines={1}>
-              {p.bookTitle}
-            </Text>
-          </View>
-        </Pressable>
-      ))}
-    </ScrollView>
+    <Text testID="ask-no-books" style={[styles.para, { color: c.mute }]}>
+      {text}
+    </Text>
   );
 }
 
@@ -1051,7 +1051,7 @@ function Source({
             </Text>
           </View>
           {text ? (
-            <Text style={[styles.text, { color: c.mute }]} numberOfLines={4}>
+            <Text style={[styles.text, { color: c.mute }]} numberOfLines={2}>
               {text.split(/([\p{L}\p{N}][\p{L}\p{N}'’-]*)/u).map((part, i) =>
                 i % 2 && stems.some((s) => part.toLowerCase().startsWith(s)) ? (
                   <Text key={i} style={[styles.mark, { color: c.ink }]}>
@@ -1153,23 +1153,6 @@ const styles = StyleSheet.create({
   general: { marginBottom: space.s },
   generalLabel: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginBottom: 2 },
   cite: { fontSize: 13, fontWeight: "700" },
-  chipRow: { flexGrow: 0, marginHorizontal: -space.l }, // not as tall as the answer's room
-  chips: { gap: space.s, paddingVertical: space.xs, paddingHorizontal: space.l },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s,
-    borderRadius: 12,
-    borderCurve: "continuous",
-    paddingLeft: space.s,
-    paddingRight: space.m,
-    paddingVertical: space.s,
-  },
-  chipNumber: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  chipNumberText: { fontSize: 12, fontWeight: "700" },
-  chipWords: { maxWidth: 190 },
-  chipTitle: { fontSize: 14, fontWeight: "600" },
-  chipBook: { fontSize: 12 },
   actions: { flexDirection: "row", gap: space.l, marginTop: space.s },
   action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: space.xs },
   actionText: { fontSize: 14 },
@@ -1189,9 +1172,15 @@ const styles = StyleSheet.create({
   placeName: { fontSize: 16, fontWeight: "600" },
   placeLine: { fontSize: 13 },
   go: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  footnote: { flexDirection: "row", alignItems: "center", gap: space.m, marginTop: space.xs },
-  note: { flex: 1, fontSize: 13, lineHeight: 18 },
-  notice: { borderRadius: radius.group, borderCurve: "continuous", padding: space.l, gap: space.s },
+  notice: {
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    padding: space.l,
+    gap: space.s,
+    marginBottom: space.s,
+  },
+  careful: { fontSize: 12, lineHeight: 16, textAlign: "center", marginTop: 6 },
+  coming: { fontSize: 13, lineHeight: 18, marginBottom: space.s },
   noticeHead: { flexDirection: "row", alignItems: "center", gap: space.s },
   noticeTitle: { flexShrink: 1, fontSize: 17, fontWeight: "700" },
   noticeText: { fontSize: 15, lineHeight: 21, marginBottom: space.xs },
