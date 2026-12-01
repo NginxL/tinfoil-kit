@@ -33,26 +33,45 @@ jobs:
           INSIDE: ${{ inputs.inside }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zim-tools > /dev/null
-          IFS=',' read -ra Z <<< "$INSIDE"
-          for z in "${Z[@]}"; do
-            z=${z// /}
-            entry=$(curl -sf "https://library.kiwix.org/catalog/v2/entries?name=$z&count=1" | tr -d '\n')
-            url=$(grep -o 'https://download.kiwix.org/[^"]*\.zim' <<< "$entry" | head -1)
-            echo "### $z: ${url:-not in the catalog}"
-            [ -n "$url" ] || continue
-            # The catalog's own words on it: its title, summary, who made it and who published it
-            sed 's/></>\n</g' <<< "$entry" | sed -n '/<entry>/,$p' | grep -E '<(title|summary|name|tags|dc:issued)>' || true
-            # Only small ones download: a channel's videos are gigabytes, and its details are in the catalog's words
-            size=$(grep -o 'length="[0-9]*"' <<< "$entry" | head -1 | tr -dc '0-9')
-            [ "${size:-0}" -lt 1500000000 ] || { echo "too big to look inside: ${size} bytes"; continue; }
-            curl -sfL -o "$RUNNER_TEMP/z.zim" "$url" || { echo "download failed"; continue; }
+          curl -fsSL -A "TinfoilKit/1.0 (+https://github.com/tudor-city-ventures/tinfoil-kit)" \
+            -o "$RUNNER_TEMP/catalog.xml" "https://library.kiwix.org/catalog/v2/entries?count=-1"
+          # The catalog's own words on each: its title, summary, who made it and who published it; then each one's
+          # name, download and size, one to a line
+          python3 - "$RUNNER_TEMP/catalog.xml" "$INSIDE" "$RUNNER_TEMP/found.tsv" << 'PY'
+          import sys, xml.etree.ElementTree as ET
+          want = [w.strip() for w in sys.argv[2].split(",") if w.strip()]
+          entries = {}
+          for e in ET.parse(sys.argv[1]).getroot():
+              if e.tag.endswith("entry"):
+                  entries[next((c.text for c in e if c.tag.endswith("}name")), "")] = e
+          with open(sys.argv[3], "w") as found:
+              for name in want:
+                  e = entries.get(name)
+                  print(f"### {name}" + ("" if e is not None else ": not in the catalog"))
+                  if e is None:
+                      continue
+                  for c in e:
+                      tag = c.tag.split("}")[-1]
+                      if tag != "link":
+                          words = (c.text or "").strip() or " ".join((g.text or "").strip() for g in c)
+                          print(f"{tag}: {words[:800]}")
+                  zim = [c for c in e if c.tag.endswith("link") and c.get("type") == "application/x-zim"]
+                  if zim:
+                      found.write(f"{name}\t{zim[0].get('href').split('.meta4')[0]}\t{zim[0].get('length') or 0}\n")
+          PY
+          # Only small ones download: a channel's videos run to gigabytes, and the catalog has its words
+          while IFS=$'\t' read -r z url size; do
+            echo "### inside $z: $url"
+            [ "$size" -lt 1500000000 ] || { echo "too big to look inside: $size bytes"; continue; }
+            curl -fsSL -o "$RUNNER_TEMP/z.zim" "$url" || { echo "download failed"; continue; }
             rm -rf "$RUNNER_TEMP/z"
             zimdump dump --dir="$RUNNER_TEMP/z" "$RUNNER_TEMP/z.zim" > /dev/null || echo "zimdump failed"
-            cd "$RUNNER_TEMP/z" || continue
-            find . -path '*M/*' -type f ! -name 'Illustration*' -print0 |
-              while IFS= read -r -d '' f; do echo "$f: $(head -c 800 "$f")"; done
-            find . -type f ! -path '*M/*' | sort | head -400
-            find . -type f \( -name '*.json' -o -name 'database.js' \) ! -path '*/assets/*' -print0 | head -z -n 6 |
-              while IFS= read -r -d '' f; do echo "## $f"; head -c 60000 "$f"; echo; done
-            cd "$GITHUB_WORKSPACE" || exit 1
-          done
+            (
+              cd "$RUNNER_TEMP/z" || exit
+              find . -path '*M/*' -type f ! -name 'Illustration*' -print0 |
+                while IFS= read -r -d '' f; do echo "$f: $(head -c 800 "$f")"; done
+              find . -type f ! -path '*M/*' | sort | head -400
+              find . -type f \( -name '*.json' -o -name 'database.js' \) ! -path '*/assets/*' -print0 | head -z -n 6 |
+                while IFS= read -r -d '' f; do echo "## $f"; head -c 60000 "$f"; echo; done
+            )
+          done < "$RUNNER_TEMP/found.tsv"
