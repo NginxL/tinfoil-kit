@@ -119,6 +119,15 @@ export const INFO: Record<string, Info> = {
     by: "The USDA, universities and others",
     who: "Kiwix, the nonprofit behind offline Wikipedia, gathered these. The guides to canning, drying and fermenting come from the US Department of Agriculture, universities and the UN's Food and Agriculture Organization. The recipes come from camping and old American cookbooks.",
   },
+  "zimgit-post-disaster_en": {
+    topics: ["shelter", "water", "medical"],
+    about: "Guides for the days and weeks after a disaster: shelter, sanitation, safe water and first aid.",
+    why: "It covers what comes after the first hours, when help is slow and you're on your own.",
+    inside: ["Emergency shelter", "Toilets and sanitation", "Safe water", "First aid"],
+    asks: ["How do I make an emergency toilet?", "How do I keep warm without power?"],
+    by: "FEMA, the US military and others",
+    who: "Kiwix, the nonprofit behind offline Wikipedia, gathered these. They come from many places: FEMA, the US military's survival manuals, wildlife agencies, and books by outdoor writers and preppers. Some are one person's advice, so check what matters.",
+  },
   "zimgit-knots_en": {
     topics: ["shelter"],
     about: "Knots for rope, tarps and rescue, each shown step by step.",
@@ -430,6 +439,7 @@ export const ESSENTIALS = [
   "irp.fas.org_en_military-medicine",
   "zimgit-water_en",
   "zimgit-food-preparation_en",
+  "zimgit-post-disaster_en",
   "zimgit-knots_en",
 ];
 

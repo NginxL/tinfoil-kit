@@ -218,6 +218,7 @@
     {"zim": "irp.fas.org_en_military-medicine","priority": 1, "starter": true, "note": "Military medicine manuals (small)"},
     {"zim": "medlineplus.gov_en_all",        "priority": 2, "note": "MedlinePlus: illnesses, tests and medicines, from the US National Library of Medicine (~1.9 GB)"},
     {"zim": "wwwnc.cdc.gov_en_all",          "priority": 3, "note": "CDC Travelers' Health: diseases, vaccines, safe food and water (~0.2 GB)"},
+    {"zim": "zimgit-post-disaster_en",       "priority": 1, "starter": true, "note": "Post-disaster resources (~0.6 GB)"},
     {"zim": "zimgit-water_en",               "priority": 1, "starter": true, "note": "Water treatment (small)"},
     {"zim": "zimgit-food-preparation_en",    "priority": 1, "starter": true, "note": "Food for preppers (small)"},
     {"zim": "zimgit-knots_en",               "priority": 1, "starter": true, "note": "Knots (small)"},

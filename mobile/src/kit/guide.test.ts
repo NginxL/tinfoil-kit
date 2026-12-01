@@ -58,8 +58,8 @@ test("the essentials and the packs: each book in one place, the essentials in no
   for (const p of PACKS) expect(packBooks(p).length).toBe(p.books.length);
 });
 
-test("the sizes: 2.6 GB of essentials, and each pack", () => {
-  expect(gb(ESSENTIALS)).toBeCloseTo(2.6, 1);
+test("the sizes Travis was told: 3.2 GB of essentials, and each pack", () => {
+  expect(gb(ESSENTIALS)).toBeCloseTo(3.2, 1);
   const sizes = Object.fromEntries(PACKS.map((p) => [p.id, Math.round(gb(p.books) * 10) / 10]));
   expect(sizes).toEqual({ medicine: 3.4, survival: 12.6, food: 5.2, repair: 12.7, wikipedia: 3, school: 12.8 });
 });
