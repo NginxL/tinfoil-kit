@@ -80,8 +80,7 @@ appId: com.tinfoilkit.app
     direction: UP
     timeout: 60000
 - takeScreenshot: settings-support
-- tapOn:
-    id: "support"
+- runFlow: steps/support.yaml
 - extendedWaitUntil:
     visible: ".*Tip the dev, \\$1\\.00.*"
     timeout: 10000

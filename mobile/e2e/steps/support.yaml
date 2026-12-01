@@ -1,4 +1,5 @@
-# Support Tinfoil Kit, from Settings: its first row, above the rest
+# Support Tinfoil Kit, from Settings: its first row, above the rest. A tap there once went unnoticed on a busy simulator,
+# Settings still on screen 10 s later: then it's tapped once more
 appId: com.tinfoilkit.app
 ---
 - scrollUntilVisible:
@@ -6,9 +7,17 @@ appId: com.tinfoilkit.app
       id: "support"
     direction: UP
     timeout: 60000
-- tapOn:
-    id: "support"
-- extendedWaitUntil:
-    visible:
-      id: "support-title"
-    timeout: 10000
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow:
+          when:
+            visible:
+              id: "support"
+          commands:
+            - tapOn:
+                id: "support"
+      - extendedWaitUntil:
+          visible:
+            id: "support-title"
+          timeout: 10000

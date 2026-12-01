@@ -451,10 +451,15 @@ def ipad(app):
     install("iphone", app)
     out = Path("e2e-ipad")
     shutil.rmtree(out, ignore_errors=True)
+    # Just booted, on a runner the iPhone's test has kept busy, the iPad took over Maestro's 2 minutes to start its
+    # driver, and once lost it as the app started: more time, and each look once more when it fails
+    os.environ["MAESTRO_DRIVER_STARTUP_TIMEOUT"] = "300000"
     for look in ("light", "dark"):
         sh("xcrun", "simctl", "ui", udid, "appearance", look)
         flags = ["-e", f"INTERNET={INTERNET['iphone']}", "-e", f"LOOK={look}", "--test-output-dir", str(out / look)]
-        sh("maestro", "test", *flags, str(E2E / "ipad" / "screens.yaml"), timeout=1800)
+        for _ in range(2):  # a later try's screens sort after the first's, so they're the ones shown
+            if sh("maestro", "test", *flags, str(E2E / "ipad" / "screens.yaml"), timeout=1800).returncode == 0:
+                break
     return 0
 
 
