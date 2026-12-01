@@ -119,7 +119,7 @@ function Get-RoomAnswer($dir, $place) {
 # windows that started them.
 function Close-Kit($kit, $proc) {
   Get-Process | Where-Object { $_.Path -and ($_.Path.StartsWith("$kit\downloads\bin\", "OrdinalIgnoreCase") -or
-    $_.Path.StartsWith("$kit\app\tools\", "OrdinalIgnoreCase")) } | Stop-Process -Force
+      $_.Path.StartsWith("$kit\app\tools\", "OrdinalIgnoreCase")) } | Stop-Process -Force
   $mine = "$kit\app\Open Tinfoil Kit for Windows.bat", "$kit\Open Tinfoil Kit for Windows.bat"
   Get-CimInstance Win32_Process | Where-Object { $c = $_.CommandLine; $c -and ($mine | Where-Object { $c.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -251,8 +251,9 @@ Step "SETUP-Windows.bat again in ~\TinfoilKit, for the rest: what goes in it (Re
 # Answers: keep where it's for, Recommended, how much if room is short, download, don't open it, close.
 $answers = @("", "") + @(Get-RoomAnswer $kit $kit) + @("y", "n", "")
 Invoke-Setup $kit "setup-windows-rest.log" $answers
-Test-Said "setup-windows-rest.log" "SETUP" "What goes in the kit?", "Step 2 of 3: the rest of the kit", "All set",
-  "Beside it, downloads holds what the kit downloaded", "merging the road data of 2 places"
+Test-Said "setup-windows-rest.log" "SETUP" @(
+  "What goes in the kit?", "Step 2 of 3: the rest of the kit", "All set",
+  "Beside it, downloads holds what the kit downloaded", "merging the road data of 2 places")
 foreach ($f in "maps\routing\graph-cache\properties", "maps\geocoder\photon_data") {
   if (-not (Test-Path "$kit\downloads\$f")) { Fail "SETUP didn't make downloads\$f (logs\setup-windows-rest.log)" }
 }
@@ -274,7 +275,7 @@ Step "a kit from before the three folders, as an old SETUP's kit update leaves i
 # kit update puts the new version's code there too. Then the old SETUP runs the new one with --updated, mid-count.
 # (Nothing else was at the top then: the launchers and Read me first.txt beside the three folders came later.)
 $top | ForEach-Object { Remove-Item -LiteralPath "$kit\$_" }
-Get-ChildItem -Force "$kit\app" | Where-Object Name -ne "kit.json" | Move-Item -Destination $kit
+Get-ChildItem -Force "$kit\app" | Where-Object Name -NE "kit.json" | Move-Item -Destination $kit
 Get-ChildItem -Force "$kit\downloads", "$kit\data" | Move-Item -Destination $kit
 if (Test-Path "$kit\.partial") { Move-Item "$kit\.partial" "$kit\.kit\downloads" }    # (unfinished downloads were there then)
 Remove-Item -Recurse -Force "$kit\app", "$kit\downloads", "$kit\data"
