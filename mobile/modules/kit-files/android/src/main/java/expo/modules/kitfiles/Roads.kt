@@ -32,8 +32,8 @@ object Roads {
   private var file = ""
   private var id = Pair(0L, 0L) // the open file's device and inode
 
-  // roads.bin, into dir, from the road data at pbf. Its errors' codes: ERR_DAMAGED, ERR_UNREADABLE, ERR_MEMORY,
-  // ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built)
+  // roads.bin, into dir, from the road data at pbf: one file, or several side by side, a path on each line. Its errors'
+  // codes: ERR_DAMAGED, ERR_UNREADABLE, ERR_MEMORY, ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built)
   fun build(pbf: String, dir: String, promise: Promise) {
     synchronized(lock) {
       if (building) return promise.reject(Failure("ERR_BUSY", "Directions are being prepared already"))

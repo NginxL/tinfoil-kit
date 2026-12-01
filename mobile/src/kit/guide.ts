@@ -562,6 +562,11 @@ export function roadsBytes(p: Place): number {
   return p.roadsMb * 1e6;
 }
 
+// What a place beside yours adds to your map: its streets and directions, as the world is there already
+export function addedBytes(p: Place): number {
+  return mapBytes(p) - 190e6;
+}
+
 export type Sort = "recommended" | "smallest" | "name";
 
 // The full list: what matches the words typed and the topic, in the order asked for

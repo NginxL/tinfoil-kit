@@ -170,6 +170,8 @@ appId: com.tinfoilkit.app
     timeout: 60000
 - tapOn:
     id: "place-us/district-of-columbia"
+- tapOn:
+    id: "nearby-not-now" # without the states beside it
     waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible: "Map of District of Columbia"

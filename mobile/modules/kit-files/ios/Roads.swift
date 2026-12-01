@@ -26,8 +26,8 @@ final class Roads: @unchecked Sendable {  // its state is behind its lock, or to
     "stopped": "Stopped",
   ]
 
-  // roads.bin, into dir, from the road data at pbf. Its errors' codes: ERR_DAMAGED, ERR_UNREADABLE, ERR_MEMORY,
-  // ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built)
+  // roads.bin, into dir, from the road data at pbf: one file, or several side by side, a path on each line. Its errors'
+  // codes: ERR_DAMAGED, ERR_UNREADABLE, ERR_MEMORY, ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built)
   func build(pbf: String, dir: String) async throws {
     try claim()
     await Self.awake(true)

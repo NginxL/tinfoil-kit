@@ -41,7 +41,7 @@ export function shared(name: string, state: Pick<State, "items" | "map">, here: 
       group: "Maps",
       why: "",
       files: [{ path, bytes: here.size(local) }],
-      areas: [p.bbox], // the place it has in street detail
+      areas: p.boxes, // the places it has in street detail, where it's of first
       ...(day && { day }),
       assets: STYLE,
     };

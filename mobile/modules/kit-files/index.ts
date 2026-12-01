@@ -44,7 +44,7 @@ const native = requireOptionalNativeModule<{
   back?(id: string): Promise<Record<string, string>>; // missing from builds before the backer's tier
   backed?(ids: string[], restore: boolean): Promise<Record<string, string>>;
   yearly?(ids: string[]): Promise<Record<string, string>>; // missing from builds before yearly tips
-  roadsBuild?(pbf: string, dir: string): Promise<void>; // missing from builds before directions
+  roadsBuild?(pbfs: string, dir: string): Promise<void>; // a path on each line; missing from builds before directions
   roadsBuilding?(): number;
   stopRoads?(): void;
   closeRoads?(): Promise<void>;
@@ -512,12 +512,12 @@ export type Found = {
   dist: number | null; // metres from where it was searched from
 };
 
-// roads.bin, built into dir from the road data at pbf (OpenStreetMap's .osm.pbf), on a thread of its own: minutes for a
-// big region. Its errors' codes: ERR_DAMAGED, ERR_UNREADABLE (a kind of data this version can't read), ERR_MEMORY,
-// ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built).
-export function roadsBuild(pbf: string, dir: string): Promise<void> {
+// roads.bin, built into dir from the road data in pbfs (OpenStreetMap's .osm.pbf: a place's, or several side by side),
+// on a thread of its own: minutes for a big region. Its errors' codes: ERR_DAMAGED, ERR_UNREADABLE (a kind of data this
+// version can't read), ERR_MEMORY, ERR_ROOM, ERR_STOPPED, ERR_BUSY (another is being built).
+export function roadsBuild(pbfs: string[], dir: string): Promise<void> {
   if (!native?.roadsBuild) return Promise.reject(new Error("Directions work in the phone app"));
-  return native.roadsBuild(pbf, dir);
+  return native.roadsBuild(pbfs.join("\n"), dir); // roads.c takes a path on each line
 }
 
 // How far the build is, 0 to 1, or undefined with none going

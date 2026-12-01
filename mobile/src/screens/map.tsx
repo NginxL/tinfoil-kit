@@ -22,9 +22,10 @@ import { DownloadBand, Group, Kicker, NoInternet, Prep, Row, SearchField, useOff
 import { Hero, MapArt, PhoneArt } from "@/components/hero";
 import { Icon } from "@/components/icon";
 import { MenuButton, openMenu, useWide } from "@/components/menu";
+import { NearbyPopUp } from "@/components/nearby";
 import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
-import { findPlaces, inside, place, type Place } from "@/kit/places";
+import { findPlaces, partsOf, place, within, type Place } from "@/kit/places";
 import { getTrip, sawHere, setTrip, useTrip } from "@/kit/roads";
 import { MAP, mapLine, timeLeft } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
@@ -96,12 +97,18 @@ function Picker({
     for (const p of findPlaces(typed)) by.set(p.group, [...(by.get(p.group) ?? []), p]);
     return [...by].map(([name, list]) => ({ name, list }));
   }, [typed]);
+  const [asking, setAsking] = useState<string>(); // a place with places beside it asks which to add
   // The place already on the phone, or on its way, isn't downloaded again by a tap on its name
-  const pick = (id: string) => {
+  const get = (id: string) => {
     if (id !== mine?.place && id !== download?.place) store.getMap(id);
     setTyped("");
     Keyboard.dismiss();
     onDone?.();
+  };
+  const pick = (p: Place) => {
+    Keyboard.dismiss();
+    if (p.near.length) setAsking(p.id);
+    else get(p.id);
   };
   const day = mine && mapDay(mine.file);
   // Directions for the place: on their way, or a way to get them for the map on the phone
@@ -186,9 +193,15 @@ function Picker({
                 testID={`place-${p.id}`}
                 icon="map"
                 title={p.name}
-                detail={p.id === download?.place ? "Downloading" : p.id === mine?.place ? "On your phone" : undefined}
+                detail={
+                  download && partsOf(download.place).includes(p.id)
+                    ? "Downloading"
+                    : mine && partsOf(mine.place).includes(p.id)
+                      ? "On your phone"
+                      : undefined
+                }
                 go
-                onPress={() => pick(p.id)}
+                onPress={() => pick(p)}
               />
             ))}
           </Group>
@@ -198,6 +211,15 @@ function Picker({
             <Row title="No place by that name" detail="Try your country, state or a big city near you." />
           </Group>
         }
+      />
+      <NearbyPopUp
+        id={asking}
+        now={download?.place ?? mine?.place}
+        onPick={(id) => {
+          setAsking(undefined);
+          get(id);
+        }}
+        onCancel={() => setAsking(undefined)}
       />
     </>
   );
@@ -286,7 +308,7 @@ function Shown({
       unwait();
       const here: [number, number] = [at.coords.longitude, at.coords.latitude];
       sawHere(here);
-      const near = !!p && inside(p.bbox, here);
+      const near = !!p && within(p, here);
       camera.current?.flyTo({ center: here, zoom: near ? 15 : WORLD });
       setMe(near ? "here" : "outside");
     };

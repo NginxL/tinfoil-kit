@@ -200,7 +200,7 @@ export function createMaps(
     }
     const stamp = Date.now().toString(36);
     const scratch = path(`read-${stamp}.bin`);
-    const area = { world, detail, boxes: [p.bbox] };
+    const area = { world, detail, boxes: p.boxes };
     const read = async (offset: number, length: number) => {
       const n = await phone.download({ ...src.over(url), path: scratch, offset, length });
       return phone.read(scratch, 0, n);

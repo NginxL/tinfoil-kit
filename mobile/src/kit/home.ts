@@ -15,7 +15,7 @@ import { Platform } from "react-native";
 import { kitRequest } from "../../modules/kit-files";
 
 import { catalog } from "./catalog";
-import { places, type Place } from "./places";
+import { place, places, type Place } from "./places";
 import type { Box } from "./pmtiles";
 import { faked } from "./qa";
 
@@ -237,15 +237,23 @@ export function fileName(path: string): string {
 
 const NEAR = 1e-6; // degrees: the same box, as the kit and this app each have it from regions.json
 
-// The places whose map the phone can cut from the kit's: the kit's own, whose areas its map has, and the place the
-// phone's map is of when it's inside them
+// The places whose map the phone can cut from the kit's: the kit's own, whose areas its map has (all of them together
+// first, as a phone's map of a place and the places beside it lists them), and the place the phone's map is of when
+// it's inside them
 export function kitPlaces(map: KitMap | null, mine?: string): Place[] {
   const areas = map?.areas ?? [];
   if (!kitMapFile(map)) return [];
-  const same = (b: Box) => areas.some((a) => a.every((x, i) => Math.abs(x - b[i]) < NEAR));
+  const same = (a: Box, b: Box) => a.every((x, i) => Math.abs(x - b[i]) < NEAR);
   const inside = (b: Box) =>
     areas.some((a) => b[0] >= a[0] - NEAR && b[1] >= a[1] - NEAR && b[2] <= a[2] + NEAR && b[3] <= a[3] + NEAR);
-  return places.filter((p) => same(p.bbox) || (p.id === mine && inside(p.bbox)));
+  const own = areas.map((a) => places.find((p) => same(p.bbox, a)));
+  const all = own.length > 1 && own.every((p) => p) ? place(own.map((p) => p!.id).join("+")) : undefined;
+  const yours = mine?.includes("+") && mine !== all?.id ? place(mine) : undefined; // with places beside it
+  return [
+    ...(all ? [all] : []),
+    ...places.filter((p) => areas.some((a) => same(p.bbox, a)) || (p.id === mine && inside(p.bbox))),
+    ...(yours?.boxes.every(inside) ? [yours] : []),
+  ];
 }
 
 // Where the phone cuts its map from: the kit's map file, with what the listing said of it

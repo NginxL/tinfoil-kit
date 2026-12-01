@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Group, NoInternet, Prep, Row, SearchField } from "@/components/group";
 import { Hero, MapArt, PhoneArt } from "@/components/hero";
+import { NearbyPopUp } from "@/components/nearby";
 import { aiDownload, useAI, type AI } from "@/kit/ai";
 import { book, MODEL } from "@/kit/catalog";
 import { size } from "@/kit/format";
@@ -136,8 +137,9 @@ export function GuideChangePlace() {
 
 function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | null): void }) {
   const close = useClose();
-  const { steps } = usePlan()!;
+  const { plan, steps } = usePlan()!;
   const [typed, setTyped] = useState("");
+  const [asking, setAsking] = useState<string>(); // a place with places beside it asks which to add
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>();
     for (const p of findPlaces(typed)) by.set(p.group, [...(by.get(p.group) ?? []), p]);
@@ -200,7 +202,7 @@ function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | n
                 icon="map"
                 title={p.name}
                 go
-                onPress={() => onPick(p.id)}
+                onPress={() => (p.near.length ? setAsking(p.id) : onPick(p.id))}
               />
             ))}
           </Group>
@@ -210,6 +212,15 @@ function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | n
             <Row title="No place by that name" detail="Try your country, state or a big city near you." />
           </Group>
         }
+      />
+      <NearbyPopUp
+        id={asking}
+        now={plan.place ?? undefined}
+        onPick={(id) => {
+          setAsking(undefined);
+          onPick(id);
+        }}
+        onCancel={() => setAsking(undefined)}
       />
     </>
   );

@@ -1,7 +1,8 @@
 // Directions and address search on the phone, for the place its map is of. The place's road data comes from Geofabrik
-// (the file the kit's GraphHopper reads) while the app is open, a few parts at a time, after the map, and carries on
-// where it left off when the app is next open. Once it's whole and matches Geofabrik's MD5, the phone prepares it into
-// roads.bin (roads.c: minutes for a big place), which answers from then on, and deletes it: roads.bin is about its size.
+// (the file the kit's GraphHopper reads, or a file for each of several places side by side) while the app is open, a
+// few parts at a time, after the map, and carries on where it left off when the app is next open. Once it's whole and
+// matches Geofabrik's MD5, the phone prepares it into roads.bin (roads.c: minutes for a big place), which answers from
+// then on, and deletes it: roads.bin is about its size.
 import { Directory, File, Paths } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { addNetworkStateListener } from "expo-network";
@@ -56,7 +57,7 @@ export type RoadsPhone = {
   remove(path: string): void; // a file, or a folder and all in it
   folder(path: string): void; // made, if it isn't there
   md5(path: string): Promise<string>;
-  build(pbf: string, dir: string): Promise<void>; // roads.bin into dir, by roads.c
+  build(pbfs: string[], dir: string): Promise<void>; // roads.bin into dir, by roads.c
   stopBuild(): void;
   close(): Promise<void>; // lets go of roads.bin, so that deleting it frees its room
   free(): number;
@@ -66,12 +67,15 @@ export type RoadsPhone = {
 // The download under way, saved beside it so it carries on when the app is next open
 type Next = {
   place: string;
+  files: Pbf[]; // each place's, for several side by side
+  checked?: boolean; // whole, and as Geofabrik says they are: to be prepared
+};
+type Pbf = {
   url: string; // the day's file
   day: string; // as 2026-11-28
   total: number;
   partial: string; // its name on the phone
   done: number[]; // parts on the phone
-  checked?: boolean; // whole, and as Geofabrik says it is: to be prepared
 };
 
 const PART = 8 << 20;
@@ -104,15 +108,17 @@ export function createRoads(
 
   function saved(): Next | undefined {
     try {
-      return JSON.parse(phone.read(nextFile) ?? "null") ?? undefined;
+      const next = JSON.parse(phone.read(nextFile) ?? "null") ?? undefined;
+      if (!next?.partial) return next;
+      const { place, checked, ...file } = next; // one file, as versions before places side by side kept it
+      return { place, files: [file], ...(checked && { checked }) };
     } catch {
       return undefined; // unreadable: start over
     }
   }
 
   function forget() {
-    const next = saved();
-    if (next?.partial) phone.remove(path(next.partial));
+    for (const f of saved()?.files ?? []) phone.remove(path(f.partial));
     phone.remove(nextFile);
     phone.remove(path("build"));
   }
@@ -120,7 +126,7 @@ export function createRoads(
   // How far this place's download got, if it's the one under way
   function load(id: string): Next | undefined {
     const next = saved();
-    if (next?.place === id && phone.size(path(next.partial)) >= 0) return next;
+    if (next?.place === id && next.files.every((f) => phone.size(path(f.partial)) >= 0)) return next;
     forget();
     return undefined;
   }
@@ -147,18 +153,17 @@ export function createRoads(
   async function plan(id: string): Promise<Next> {
     const p = place(id);
     if (!p) throw new Error("This version of the app doesn't know that place");
-    const got = await locate(p.pbf);
+    const stamp = Date.now().toString(36);
+    const files: Pbf[] = [];
+    for (const [i, pbf] of p.pbfs.entries()) {
+      const got = await locate(pbf);
+      files.push({ url: got.url, day: got.day, total: got.size, partial: `next-${stamp}-${i}.osm.pbf`, done: [] });
+    }
     // the download and roads.bin, about its size, are both on the phone for a while
-    if (phone.free() < 2 * got.size + SPARE) throw new Error(`Not enough free space for its ${size(2 * got.size)}`);
-    const next: Next = {
-      place: id,
-      url: got.url,
-      day: got.day,
-      total: got.size,
-      partial: `next-${Date.now().toString(36)}.osm.pbf`,
-      done: [],
-    };
-    phone.save(path(next.partial), "");
+    const total = files.reduce((n, f) => n + f.total, 0);
+    if (phone.free() < 2 * total + SPARE) throw new Error(`Not enough free space for its ${size(2 * total)}`);
+    for (const f of files) phone.save(path(f.partial), "");
+    const next: Next = { place: id, files };
     phone.save(nextFile, JSON.stringify(next));
     return next;
   }
@@ -187,18 +192,20 @@ export function createRoads(
   }
 
   async function parts(next: Next, live: () => boolean) {
-    const length = (i: number) => Math.min(part, next.total - i * part);
-    const done = new Set(next.done);
-    let received = next.done.reduce((n, i) => n + length(i), 0);
+    const length = (f: Pbf, i: number) => Math.min(part, f.total - i * part);
+    let received = next.files.reduce((n, f) => f.done.reduce((m, i) => m + length(f, i), n), 0);
     let at = Date.now();
-    const todo = Array.from({ length: Math.ceil(next.total / part) }, (_, i) => i).filter((i) => !done.has(i));
+    const todo = next.files.flatMap((f) => {
+      const done = new Set(f.done);
+      return Array.from({ length: Math.ceil(f.total / part) }, (_, i) => ({ f, i })).filter(({ i }) => !done.has(i));
+    });
     try {
-      await each(todo, live, async (i) => {
-        const o = { url: next.url, path: path(next.partial), offset: i * part, length: length(i), at: i * part };
+      await each(todo, live, async ({ f, i }) => {
+        const o = { url: f.url, path: path(f.partial), offset: i * part, length: length(f, i), at: i * part };
         const n = await phone.download({ ...o, cellular: store.get().cellular });
-        if (n !== length(i)) throw new Error("Part of the road data came through short");
+        if (n !== length(f, i)) throw new Error("Part of the road data came through short");
         if (!live()) return;
-        next.done.push(i);
+        f.done.push(i);
         received += n;
         if (Date.now() - at >= EVERY) {
           at = Date.now();
@@ -214,26 +221,29 @@ export function createRoads(
 
   // Whole, and the same as Geofabrik's, by the MD5 it publishes beside each file
   async function check(next: Next) {
-    if (phone.size(path(next.partial)) !== next.total) throw new Error("The road data came through cut short");
-    let want = "";
-    try {
-      want = (await phone.text(`${next.url}.md5`)).trim().split(/\s+/)[0].toLowerCase();
-    } catch (e) {
-      if (!GONE.test(code(e))) throw e; // none published: roads.c's own checks are left
+    for (const f of next.files) {
+      if (phone.size(path(f.partial)) !== f.total) throw new Error("The road data came through cut short");
+      let want = "";
+      try {
+        want = (await phone.text(`${f.url}.md5`)).trim().split(/\s+/)[0].toLowerCase();
+      } catch (e) {
+        if (!GONE.test(code(e))) throw e; // none published: roads.c's own checks are left
+      }
+      if (/^[0-9a-f]{32}$/.test(want) && (await phone.md5(path(f.partial))).toLowerCase() !== want)
+        throw coded("ERR_DAMAGED");
     }
-    if (/^[0-9a-f]{32}$/.test(want) && (await phone.md5(path(next.partial))).toLowerCase() !== want)
-      throw coded("ERR_DAMAGED");
     next.checked = true;
     phone.save(nextFile, JSON.stringify(next));
   }
 
   async function finish(next: Next) {
     const old = store.get().roads?.file;
-    const file = `${next.place.replace(/[^a-z0-9]+/gi, "-")}-${next.day}.bin`;
+    const day = next.files.map((f) => f.day).sort()[0]; // the oldest, for several
+    const file = `${next.place.replace(/[^a-z0-9]+/gi, "-")}-${day}.bin`;
     phone.move(path("build/roads.bin"), path(file));
     forget();
     busy = undefined; // so the store's change isn't taken for a stop
-    store.roadsReady(next.place, file, next.day);
+    store.roadsReady(next.place, file, day);
     if (old && old !== file) {
       await phone.close(); // only now the new one is in place
       phone.remove(path(old));
@@ -260,7 +270,8 @@ export function createRoads(
       }
       if (!next.checked) {
         if (!live()) return;
-        store.updateRoads({ status: "downloading", waiting: undefined, error: undefined, total: next.total });
+        const total = next.files.reduce((n, f) => n + f.total, 0);
+        store.updateRoads({ status: "downloading", waiting: undefined, error: undefined, total });
         await parts(next, live);
         if (!live()) return;
         store.updateRoads({ status: "checking" });
@@ -270,7 +281,10 @@ export function createRoads(
       store.updateRoads({ status: "preparing", waiting: undefined, error: undefined });
       phone.remove(path("build"));
       phone.folder(path("build"));
-      await phone.build(path(next.partial), path("build"));
+      await phone.build(
+        next.files.map((f) => path(f.partial)),
+        path("build"),
+      );
       if (live()) await finish(next);
     } catch (e) {
       if (live()) {
@@ -329,7 +343,11 @@ export function createRoads(
   return {
     // Clears away what an earlier run left half done, then carries on with the download under way
     start() {
-      const keep = [store.get().roads?.file, "next.json", current() && saved()?.partial];
+      const keep = [
+        store.get().roads?.file,
+        "next.json",
+        ...((current() && saved()?.files.map((f) => f.partial)) || []),
+      ];
       for (const name of phone.list()) if (!keep.includes(name)) phone.remove(path(name));
       if (!current()) forget();
       seen = { d: current(), cellular: store.get().cellular, map: mapFirst() };

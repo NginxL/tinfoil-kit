@@ -51,6 +51,8 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "place-us/alabama"
     label: "A full phone: so does a new map"
+- tapOn:
+    id: "nearby-not-now"
 - extendedWaitUntil:
     visible: ".*Stopped: Not enough free space for its .*"
     timeout: 60000

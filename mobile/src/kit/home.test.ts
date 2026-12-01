@@ -221,6 +221,18 @@ test("the places whose map the phone can cut from the kit's: the kit's own, and 
   // Connecticut's box is inside New York's, so the kit's map has all of it
   expect(kitPlaces(map([ny.bbox]), "us/connecticut").map((p) => p.id)).toEqual(["us/connecticut", "us/new-york"]);
   expect(kitPlaces(map([ny.bbox]), "us/alabama").map((p) => p.id)).toEqual(["us/new-york"]);
+  // A phone's map of New York with New Jersey beside it: the two together, as that phone has them, then each
+  const nj = place("us/new-jersey")!;
+  expect(kitPlaces(map([ny.bbox, nj.bbox])).map((p) => p.id)).toEqual([
+    "us/new-york+us/new-jersey",
+    "us/new-jersey",
+    "us/new-york",
+  ]);
+  // and this phone's own map of places side by side, when the kit's has them all
+  expect(kitPlaces(map([ny.bbox]), "us/new-york+us/connecticut").map((p) => p.id)).toEqual([
+    "us/new-york",
+    "us/new-york+us/connecticut",
+  ]);
   expect(kitPlaces(map([]))).toEqual([]); // a kit from before phones could copy maps
   expect(kitPlaces(null)).toEqual([]);
   expect(kitMapFrom(map([ny.bbox]))).toEqual({

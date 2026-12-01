@@ -76,7 +76,22 @@ appId: com.tinfoilkit.app
       TO: "Reading"
 - runFlow: ../steps/map.yaml
 - takeScreenshot: map-${LOOK}
+# The states beside it, in the middle of the screen. For the place the map is of, Done changes nothing: back to the map.
+- tapOn:
+    id: "map-place"
+- tapOn:
+    id: "place-us/alabama"
+- extendedWaitUntil:
+    visible: "States nearby"
+    timeout: 10000
+- takeScreenshot: nearby-${LOOK}
 - setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: nearby-wide-${LOOK}
+- tapOn:
+    id: "nearby-done"
+- extendedWaitUntil:
+    visible: "Map of Alabama"
+    timeout: 30000
 - takeScreenshot: map-wide-${LOOK}
 - runFlow:
     file: ../steps/go.yaml

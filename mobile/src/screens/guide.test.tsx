@@ -50,6 +50,10 @@ jest.mock("expo-router", () => {
   };
 });
 jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: true }) }));
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
+);
 jest.mock("expo-file-system", () => ({ Paths: { availableDiskSpace: 64e9 } }));
 let mockAI = { state: "ready", downloads: false }; // what the phone's AI can do (ai.ts)
 const mockGetAI = jest.fn();
@@ -94,8 +98,33 @@ test("the guide opens on where you live; a place picked goes on to what to downl
   await user.type(screen.getByTestId("guide-search"), "alab");
   expect(screen.getByText("Alabama")).toBeOnTheScreen();
   expect(screen.queryByText("Italy")).toBeNull();
+  // Then the states beside it, to add to the map, each with its size: none to start
   await user.press(screen.getByText("Alabama"));
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(screen.getByText("Add states nearby?")).toBeOnTheScreen();
+  expect(screen.getByText("Georgia")).toBeOnTheScreen();
+  expect(screen.getByTestId("nearby-us/georgia").props.value).toBe(false);
+  await user.press(screen.getByTestId("nearby-not-now"));
   expect(mockPush).toHaveBeenCalledWith("/guide/plan");
+});
+
+test("a state with states beside it, added: one map of them all, with directions across their borders", async () => {
+  const user = userEvent.setup();
+  await render(
+    <Guide>
+      <GuideStart />
+      <GuidePlan />
+    </Guide>,
+  );
+  await user.press(screen.getByText("Alabama"));
+  await flip("nearby-us/georgia", true);
+  await flip("nearby-us/tennessee", true);
+  await user.press(screen.getByTestId("nearby-add"));
+  expect(mockPush).toHaveBeenCalledWith("/guide/plan");
+  expect(screen.getAllByText("Map of Alabama, Georgia and Tennessee").length).toBeGreaterThan(0);
+  await user.press(screen.getByTestId("guide-download"));
+  expect(store.get().mapDownload?.place).toBe("us/alabama+us/georgia+us/tennessee");
+  expect(store.get().roadsDownload?.place).toBe("us/alabama+us/georgia+us/tennessee");
 });
 
 test("what to download: the essentials switched on, with their sizes, then packs whose switches add to the total", async () => {
@@ -239,6 +268,7 @@ test("a place picked again goes back to the plan", async () => {
     </Guide>,
   );
   await user.press(screen.getByText("Wyoming"));
+  await user.press(screen.getByTestId("nearby-not-now"));
   expect(mockBack).toHaveBeenCalled();
 });
 

@@ -2,11 +2,11 @@
 // roads.c has how they work.
 #pragma once
 
-// Reads the region's road data (an OpenStreetMap extract, .osm.pbf) and writes the phone's own file from it,
-// roads.bin, into dir. progress(ctx, done) is called now and then with how far it is, 0 to 1; returning nonzero
+// Reads the region's road data (an OpenStreetMap extract, .osm.pbf, or several side by side: a path on each line of
+// pbfs) and writes the phone's own file from it, roads.bin, into dir. progress(ctx, done) is called now and then with how far it is, 0 to 1; returning nonzero
 // stops it. Returns NULL once roads.bin is there, or what went wrong: "damaged", "unreadable", "memory", "room",
 // "stopped".
-const char *roads_build(const char *pbf, const char *dir, int (*progress)(void *ctx, double done), void *ctx);
+const char *roads_build(const char *pbfs, const char *dir, int (*progress)(void *ctx, double done), void *ctx);
 
 typedef struct roads roads;
 

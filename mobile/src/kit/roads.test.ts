@@ -52,13 +52,18 @@ beforeAll(() => {
 
 const env = { ...process.env, ASAN_OPTIONS: "detect_leaks=0" };
 
-// Builds roads.bin from an extract into its own folder: undefined once it's there, or what went wrong
-function build(name: string, bytes: Uint8Array, stop?: number): string | undefined {
+// Builds roads.bin from an extract, or several side by side, into its own folder: undefined once it's there, or what
+// went wrong
+function build(name: string, extracts: Uint8Array | Uint8Array[], stop?: number): string | undefined {
   const dir = join(work, name);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "extract.osm.pbf"), bytes);
+  const files = [extracts].flat().map((bytes, i) => {
+    const file = join(dir, i ? `extract-${i}.osm.pbf` : "extract.osm.pbf");
+    writeFileSync(file, bytes);
+    return file;
+  });
   try {
-    execFileSync(bin, ["build", join(dir, "extract.osm.pbf"), dir], {
+    execFileSync(bin, ["build", ...files, dir], {
       env: stop === undefined ? env : { ...env, ROADS_STOP: String(stop) },
       encoding: "utf8",
     });
@@ -87,6 +92,24 @@ const nearest = (kind: string, near: [number, number] = [0, 0]): Found[] => {
   return run("nearest", join(work, "town"), kind, String(p.lat), String(p.lon), "5");
 };
 
+// The town in two, either side of 4th Avenue, as Geofabrik has neighboring states: each with the ways that cross
+// into it, whole, and their relations, and with every node of those ways, or with only those on its own side
+function halves(whole: boolean) {
+  const t = town();
+  const lon = new Map(t.nodes.map((n) => [n.id, n.lon]));
+  const cut = at(2.75, 0).lon;
+  return [(x: number) => x < cut, (x: number) => x >= cut].map((side) => {
+    const ways = t.ways.filter((w) => w.nodes.some((id) => lon.has(id) && side(lon.get(id)!)));
+    const used = new Set(ways.flatMap((w) => w.nodes));
+    const has = new Set(ways.map((w) => w.id));
+    return pbf({
+      nodes: t.nodes.filter((n) => side(n.lon) || (whole && used.has(n.id))),
+      ways,
+      relations: t.relations.filter((r) => r.members.some((m) => m.type === "way" && has.has(m.ref))),
+    });
+  });
+}
+
 const turns = (r: Route) => r.steps.map((s) => [s.type, s.mod, s.name || s.ref].filter((x) => x !== "").join(" "));
 
 describe("building", () => {
@@ -106,6 +129,31 @@ describe("building", () => {
       expect(turns(route(from, to, mode, "unsorted"))).toEqual(turns(want));
       expect(route(from, to, mode, "unsorted").dist).toBeCloseTo(want.dist, 0);
       expect(route(from, to, mode, "coarse").dist).toBeCloseTo(want.dist, -1);
+    }
+  });
+
+  test("extracts side by side give what one of them all gives, with each road, place and address once", () => {
+    expect(build("halves", halves(true))).toBeUndefined();
+    expect(build("split", halves(false))).toBeUndefined();
+    expect(build("twice", [pbf(town()), pbf(town())])).toBeUndefined();
+    const names = (found: Found[]) => found.map((f) => [f.kind, f.name, f.house, f.street].join(" "));
+    for (const dir of ["halves", "split", "twice"]) {
+      expect(run("info", join(work, dir))).toEqual(run("info", join(work, "town")));
+      for (const [from, to] of [
+        [
+          [0, 3.2],
+          [6, 3],
+        ],
+        [
+          [0.5, 0],
+          [4, 2],
+        ],
+      ] as [number, number][][]) {
+        expect(turns(route(from, to, "car", dir))).toEqual(turns(route(from, to)));
+        expect(route(from, to, "car", dir).dist).toBeCloseTo(route(from, to).dist, 1);
+      }
+      for (const words of ["Main Street", "Testville", "Riverside Park", "12 East Road"])
+        expect(names(search(words, [2, 1], 10, dir))).toEqual(names(search(words)));
     }
   });
 
@@ -359,10 +407,13 @@ function fakePhone() {
     },
     folder: () => {},
     md5: async (path) => md5(files.get(path) ?? new Uint8Array(0)),
-    async build(extract, dir) {
+    async build(extracts, dir) {
       if (t.refuse) throw coded(t.refuse);
       const name = `phone-${++t.builds}`;
-      const failed = build(name, files.get(extract) ?? new Uint8Array(0));
+      const failed = build(
+        name,
+        extracts.map((e) => files.get(e) ?? new Uint8Array(0)),
+      );
       if (failed) throw coded(`ERR_${failed.toUpperCase()}`);
       files.set(`${dir}/roads.bin`, readFileSync(join(work, name, "roads.bin")));
     },
@@ -406,6 +457,55 @@ describe("road data on the phone", () => {
     // the map of the same place again doesn't get directions again
     store.getMap("us/alabama");
     expect(store.get().roadsDownload).toBeUndefined();
+  });
+
+  test("for a place with another beside it, comes as each one's file, prepared together", async () => {
+    const { phone, t } = fakePhone();
+    const [west, east] = halves(true);
+    const GEORGIA = `${GEOFABRIK}/north-america/us/georgia/georgia-latest.osm.pbf`;
+    const GEORGIA_DAY = GEORGIA.replace("latest", "261127");
+    t.sources = new Map([
+      [DAY, west],
+      [GEORGIA_DAY, east],
+    ]);
+    t.redirects.set(GEORGIA, GEORGIA_DAY);
+    const store = await newStore();
+    createRoads(store, phone, OPTIONS).start();
+    store.getRoads("us/alabama+us/georgia");
+    await until(() => !!store.get().roads);
+    // named for the oldest of the two
+    expect(store.get().roads).toEqual({
+      place: "us/alabama+us/georgia",
+      file: "us-alabama-us-georgia-2026-11-27.bin",
+      day: "2026-11-27",
+    });
+    expect([...t.files.keys()]).toEqual(["/roads/us-alabama-us-georgia-2026-11-27.bin"]);
+    expect(new Set(t.requests.map((r) => r.url))).toEqual(new Set([DAY, GEORGIA_DAY]));
+    expect(t.got).toHaveLength(Math.ceil(west.length / PART) + Math.ceil(east.length / PART));
+    // a way across where they meet
+    expect(turns(route([0, 3.2], [6, 3], "car", `phone-${t.builds}`))).toEqual(turns(route([0, 3.2], [6, 3])));
+  });
+
+  test("carries on a download that an earlier version started, as it kept it", async () => {
+    const { phone, t } = fakePhone();
+    const store = await newStore({
+      welcomed: true,
+      roadsDownload: { place: "us/alabama", status: "downloading", received: 0, total: 0 },
+    });
+    t.files.set("/roads/next-old.osm.pbf", t.extract.slice(0, 3 * PART));
+    const old = {
+      place: "us/alabama",
+      url: DAY,
+      day: "2026-11-28",
+      total: t.extract.length,
+      partial: "next-old.osm.pbf",
+      done: [0, 1, 2],
+    };
+    phone.save("/roads/next.json", JSON.stringify(old));
+    createRoads(store, phone, OPTIONS).start();
+    await until(() => !!store.get().roads);
+    expect(t.got).not.toContain(0);
+    expect(t.got).toHaveLength(Math.ceil(t.extract.length / PART) - 3);
   });
 
   test("waits for Wi-Fi unless mobile data is allowed, and carries on where it left off", async () => {

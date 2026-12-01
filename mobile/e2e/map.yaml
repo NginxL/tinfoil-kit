@@ -24,11 +24,21 @@ appId: com.tinfoilkit.app
 - inputText: "Alabama"
 - assertVisible:
     id: "place-us/alabama"
+# A place with others beside it offers them, each a switch, to have their streets too. Not now: Alabama alone.
+- tapOn:
+    id: "place-us/alabama"
+    label: "The states beside Alabama, to add to its map"
+- extendedWaitUntil:
+    visible: "Add states nearby?"
+    timeout: 10000
+- assertVisible:
+    id: "nearby-us/georgia"
+- takeScreenshot: map-nearby
 # After a tap, Maestro waits for the screen to stop changing, and the download changes it until the map is in. The
 # iPhone's test waits 2 s at most. On Android each look at a changing screen takes seconds, and the stand-in's download
 # can be over by the time the tap is: Stop is checked there only while it lasts.
 - tapOn:
-    id: "place-us/alabama"
+    id: "nearby-not-now"
     label: "Alabama's map downloads, then draws"
     waitToSettleTimeoutMs: 2000
 - runFlow:

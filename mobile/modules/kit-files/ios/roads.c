@@ -1,7 +1,8 @@
 // roads.c: directions and address search on the phone, from the region's road data: the OpenStreetMap extract
-// (.osm.pbf) that Geofabrik publishes, the file the kit's GraphHopper reads.
+// (.osm.pbf) that Geofabrik publishes, the file the kit's GraphHopper reads, or several side by side (a state and the
+// states beside it), whose roads join where they meet.
 //
-// roads_build reads it once, after it downloads, and writes roads.bin: every road and path as a graph, a grid to find
+// roads_build reads them once, after they download, and writes roads.bin: every road and path as a graph, a grid to find
 // the nearest one, and an index of the words in places, points of interest, streets and addresses. The rest answer
 // from roads.bin, mapped into memory, in JSON that the app puts into words: roads_route, the fastest way by car, by
 // bike or on foot (A* over directed edges, so that turn restrictions hold) with each turn; roads_search; and
@@ -28,6 +29,7 @@
 #define PI 3.14159265358979323846
 #define M_PER_DEG 111195.0  // metres in a degree of latitude, and of longitude at the equator
 #define BIG (64 << 20)      // extracts bigger than this keep their biggest arrays in scratch files
+#define FILES 16            // extracts read together, at most
 
 // ------------------------------------------------------------------------------------------------ arrays
 
@@ -738,7 +740,7 @@ static double turnof(double from, double to) { return fmod(to - from + 540, 360)
 typedef struct {
   uint64_t off;
   uint32_t len;
-  int kind;
+  int kind, file;
 } blob;
 enum { B_NODES = 1, B_WAYS = 2, B_RELS = 4, B_EMPTY = 8 };
 
@@ -779,16 +781,29 @@ typedef struct {
   int n;
 } tagset;
 
+// An extract, and where its blocks are in blobs
 typedef struct {
-  int fd;
+  int fd, sorted;
   uint64_t size;
+  size_t from, to;
+} input;
+
+// The ids an extract kept, when there are several: neighbors' extracts each have what crosses the border between
+// them, which the first to have it keeps. Those of the extracts before the one being read are sorted, and come first.
+typedef struct {
+  vec ids;
+  size_t old;
+} seen;
+
+typedef struct {
+  input in[FILES];
+  int nin;
   const char *err, *big;  // big: the folder for scratch files, for extracts too big to hold in memory, or NULL
   int (*progress)(void *, double);
   void *ctx;
   uint64_t read, toread;
   double shown;
   vec blobs;
-  int sorted;
   uint8_t *zbuf, *raw;
   size_t zcap, rawcap;
   // the block being read
@@ -806,6 +821,7 @@ typedef struct {
   tuples labels;
   vec refs, rways, feats, restrs, relways, members, mways, needed, coords, exits;
   uint8_t *nflags;
+  seen srels, sways, snodes;
 } build;
 
 static int fail(build *b, const char *err) {
@@ -832,14 +848,14 @@ static int pread_all(int fd, void *buf, size_t n, uint64_t off) {
 }
 
 // A blob's bytes, decompressed
-static int unblob(build *b, uint64_t off, uint32_t len, pb *out) {
+static int unblob(build *b, int fd, uint64_t off, uint32_t len, pb *out) {
   if (len > b->zcap) {
     free(b->zbuf);
     b->zcap = 0;
     if (!(b->zbuf = malloc(len))) return fail(b, "memory");
     b->zcap = len;
   }
-  if (!pread_all(b->fd, b->zbuf, len, off)) return fail(b, "damaged");
+  if (!pread_all(fd, b->zbuf, len, off)) return fail(b, "damaged");
   pb p = {b->zbuf, b->zbuf + len}, s, data = {0};
   uint32_t f;
   uint64_t v, size = 0;
@@ -876,7 +892,7 @@ static int unblob(build *b, uint64_t off, uint32_t len, pb *out) {
 }
 
 // The file's header: what a reader must understand to read it, and whether it's sorted, as Geofabrik's are
-static int header(build *b, pb data) {
+static int header(build *b, input *in, pb data) {
   pb p = data, s;
   uint32_t f;
   uint64_t v;
@@ -885,24 +901,26 @@ static int header(build *b, pb data) {
     if (t != 2) continue;
     str x = {(const char *)s.p, (uint32_t)(s.e - s.p)};
     if (f == 4 && !isany(x, "OsmSchema-V0.6 DenseNodes")) return fail(b, "unreadable");
-    if (f == 5 && is(x, "Sort.Type_then_ID")) b->sorted = 1;
+    if (f == 5 && is(x, "Sort.Type_then_ID")) in->sorted = 1;
   }
   return t < 0 ? fail(b, "damaged") : 1;
 }
 
-// Where each block of data is in the file
-static int index_blobs(build *b) {
+// Where each block of data is in extract k
+static int index_blobs(build *b, int k) {
+  input *in = &b->in[k];
   uint8_t *hb = malloc(65536);
   if (!hb) return fail(b, "memory");
   int ok = 1;
-  for (uint64_t off = 0; ok && off < b->size;) {
+  in->from = b->blobs.n;
+  for (uint64_t off = 0; ok && off < in->size;) {
     uint8_t l[4];
-    if (b->size - off < 4 || !pread_all(b->fd, l, 4, off)) {
+    if (in->size - off < 4 || !pread_all(in->fd, l, 4, off)) {
       ok = fail(b, "damaged");
       break;
     }
     uint32_t hl = (uint32_t)l[0] << 24 | (uint32_t)l[1] << 16 | (uint32_t)l[2] << 8 | l[3];
-    if (!hl || hl > 65536 || b->size - off - 4 < hl || !pread_all(b->fd, hb, hl, off + 4)) {
+    if (!hl || hl > 65536 || in->size - off - 4 < hl || !pread_all(in->fd, hb, hl, off + 4)) {
       ok = fail(b, "damaged");
       break;
     }
@@ -920,7 +938,7 @@ static int index_blobs(build *b) {
       }
     }
     uint64_t at = off + 4 + hl;
-    if (t < 0 || !sized || len > 32 << 20 || b->size - at < len) {
+    if (t < 0 || !sized || len > 32 << 20 || in->size - at < len) {
       ok = fail(b, "damaged");
       break;
     }
@@ -933,12 +951,14 @@ static int index_blobs(build *b) {
       x->off = at;
       x->len = (uint32_t)len;
       x->kind = 0;
+      x->file = k;
     } else if (type == 2) {
       pb data;
-      ok = unblob(b, at, (uint32_t)len, &data) && header(b, data);
+      ok = unblob(b, in->fd, at, (uint32_t)len, &data) && header(b, in, data);
     }
     off = at + len;
   }
+  in->to = b->blobs.n;
   free(hb);
   return ok;
 }
@@ -1028,7 +1048,7 @@ static int kind(build *b, size_t i) {
   blob *x = &VA(b->blobs, blob)[i];
   if (x->kind) return x->kind;
   pb data, p, g, q, e;
-  if (!unblob(b, x->off, x->len, &data)) return -1;
+  if (!unblob(b, b->in[x->file].fd, x->off, x->len, &data)) return -1;
   uint32_t f, h;
   uint64_t v, w;
   int t, u, k = 0;
@@ -1048,9 +1068,8 @@ static int kind(build *b, size_t i) {
   return x->kind = k ? k : B_EMPTY;
 }
 
-// In a sorted file, the first block with any of these kinds in it
-static size_t first(build *b, int kinds) {
-  size_t lo = 0, hi = b->blobs.n;
+// In a sorted extract, whose blocks are those from lo to hi, the first block with any of these kinds in it
+static size_t first(build *b, size_t lo, size_t hi, int kinds) {
   while (lo < hi) {
     size_t mid = lo + (hi - lo) / 2;
     int k = kind(b, mid);
@@ -1067,7 +1086,7 @@ static int pass(build *b, size_t from, size_t to, uint32_t want, handler fn) {
   for (size_t i = from; i < to; i++) {
     blob x = VA(b->blobs, blob)[i];
     pb data;
-    if (!unblob(b, x.off, x.len, &data) || !block(b, data) || !groups(b, data, want, fn)) return 0;
+    if (!unblob(b, b->in[x.file].fd, x.off, x.len, &data) || !block(b, data) || !groups(b, data, want, fn)) return 0;
     b->read += x.len;
     if (!tick(b, 0.8 * (double)b->read / (double)(b->toread ? b->toread : 1))) return 0;
   }
@@ -1271,6 +1290,33 @@ static int feature(build *b, feat *f) {
 }
 
 // A restriction on turning, from one way onto another at a node
+static size_t lower64(const uint64_t *a, size_t n, uint64_t x) {
+  size_t lo = 0, hi = n;
+  while (lo < hi) {
+    size_t m = lo + (hi - lo) / 2;
+    if (a[m] < x)
+      lo = m + 1;
+    else
+      hi = m;
+  }
+  return lo;
+}
+
+// Whether an extract read before this one kept the thing with this id
+static int had(const seen *s, uint64_t id) {
+  size_t i = lower64((const uint64_t *)s->ids.p, s->old, id);
+  return i < s->old && VA(s->ids, uint64_t)[i] == id;
+}
+
+// Notes that this extract kept it, when there are others
+static int kept(build *b, seen *s, uint64_t id) {
+  if (b->nin < 2) return 1;
+  uint64_t *x = vpush(&s->ids);
+  if (!x) return fail(b, "memory");
+  *x = id;
+  return 1;
+}
+
 static int restriction(build *b, pb roles, pb ids, pb types) {
   str *t = b->tags.v, r = t[K_RESTRICTION_CAR].n ? t[K_RESTRICTION_CAR] : t[K_RESTRICTION];
   uint32_t kind = t[K_RESTRICTION_CAR].n ? R_CAR : R_CAR | R_BIKE;
@@ -1314,10 +1360,12 @@ static int relation(build *b, uint32_t field, pb e) {
   (void)field;
   pb p = e, s, keys = {0}, vals = {0}, roles = {0}, ids = {0}, types = {0};
   uint32_t f;
-  uint64_t v;
+  uint64_t v, rid = 0;
   int t;
   while ((t = pnext(&p, &f, &v, &s)) > 0)
-    if (t == 2) {
+    if (t == 1 && f == 1)
+      rid = v;
+    else if (t == 2) {
       if (f == 2)
         keys = s;
       else if (f == 3)
@@ -1329,8 +1377,13 @@ static int relation(build *b, uint32_t field, pb e) {
       else if (f == 10)
         types = s;
     }
-  if (t < 0 || !tags(b, keys, vals)) return fail(b, "damaged");
-  if (is(b->tags.v[K_TYPE], "restriction")) return restriction(b, roles, ids, types);
+  if (t < 0) return fail(b, "damaged");
+  if (had(&b->srels, rid)) return 1;
+  if (!tags(b, keys, vals)) return fail(b, "damaged");
+  if (is(b->tags.v[K_TYPE], "restriction")) {
+    size_t n = b->restrs.n;
+    return restriction(b, roles, ids, types) && (b->restrs.n == n || kept(b, &b->srels, rid));
+  }
   if (!is(b->tags.v[K_TYPE], "multipolygon")) return 1;
   feat ft;
   int r = feature(b, &ft);
@@ -1353,19 +1406,7 @@ static int relation(build *b, uint32_t field, pb e) {
   feat *x = vpush(&b->feats);
   if (!x) return fail(b, "memory");
   *x = ft;
-  return 1;
-}
-
-static size_t lower64(const uint64_t *a, size_t n, uint64_t x) {
-  size_t lo = 0, hi = n;
-  while (lo < hi) {
-    size_t m = lo + (hi - lo) / 2;
-    if (a[m] < x)
-      lo = m + 1;
-    else
-      hi = m;
-  }
-  return lo;
+  return kept(b, &b->srels, rid);
 }
 
 static int way(build *b, uint32_t field, pb e) {
@@ -1384,7 +1425,9 @@ static int way(build *b, uint32_t field, pb e) {
     else if (t == 2 && f == 8)
       refs = s;
   }
-  if (t < 0 || !tags(b, keys, vals)) return fail(b, "damaged");
+  if (t < 0) return fail(b, "damaged");
+  if (had(&b->sways, id)) return 1;
+  if (!tags(b, keys, vals)) return fail(b, "damaged");
   rway w = {0};
   feat ft = {0};
   int isroad = b->tags.n ? road(b, &w) : 0, isfeat = b->tags.n ? feature(b, &ft) : 0, member = 0;
@@ -1430,7 +1473,7 @@ static int way(build *b, uint32_t field, pb e) {
     x->refs = (uint32_t)at;
     x->n = (uint32_t)n;
   }
-  return 1;
+  return kept(b, &b->sways, id);
 }
 
 // A node's index in needed, or NONE. Geofabrik's nodes come in order, so it walks along; out of order, it searches.
@@ -1459,7 +1502,7 @@ static int node(build *b, uint64_t id, int64_t lat, int64_t lon) {
     c[0] = (int32_t)la;
     c[1] = (int32_t)lo;
   }
-  if (!b->tags.n) return 1;
+  if (!b->tags.n || had(&b->snodes, id)) return 1;
   feat ft;
   int r = feature(b, &ft);
   if (r < 0) return 0;
@@ -1471,7 +1514,7 @@ static int node(build *b, uint64_t id, int64_t lat, int64_t lon) {
     x->lon = (int32_t)lo;
     x->src = FROM_NODE;
   }
-  if (i == NONE) return 1;
+  if (i == NONE) return r ? kept(b, &b->snodes, id) : 1;
   str *t = b->tags.v, bar = t[K_BARRIER];
   if (bar.n) {
     str a = t[K_MOTORCAR].n ? t[K_MOTORCAR] : t[K_MOTOR_VEHICLE].n ? t[K_MOTOR_VEHICLE] : t[K_ACCESS];
@@ -1488,7 +1531,7 @@ static int node(build *b, uint64_t id, int64_t lat, int64_t lon) {
     x->node = i;
     if ((x->ref = padds(&b->str, t[K_REF])) == NONE) return fail(b, "memory");
   }
-  return 1;
+  return kept(b, &b->snodes, id);
 }
 
 static int dense(build *b, pb e) {
@@ -1589,6 +1632,14 @@ static size_t unique64(uint64_t *a, size_t n) {
   for (size_t i = 0; i < n; i++)
     if (!u || a[i] != a[u - 1]) a[u++] = a[i];
   return u;
+}
+
+// Once an extract is read, what it kept goes in with what those before it did, in order
+static int settle(build *b, seen *s) {
+  if (b->nin < 2) return 1;
+  if (!sort64(b, (uint64_t *)s->ids.p, s->ids.n)) return 0;
+  s->ids.n = s->old = unique64((uint64_t *)s->ids.p, s->ids.n);
+  return 1;
 }
 
 // The ways that relations are made of, in order, for the ways pass to keep their nodes
@@ -2630,19 +2681,39 @@ static int save(build *b, graph *g, search *s, const char *dir) {
   return 1;
 }
 
-const char *roads_build(const char *pbf, const char *dir, int (*progress)(void *ctx, double done), void *ctx) {
+// Opens another extract, at path
+static const char *add(build *b, const char *path) {
+  if (b->nin == FILES) return "unreadable";
+  input *in = &b->in[b->nin];
+  struct stat st;
+  if ((in->fd = open(path, O_RDONLY)) < 0) return "unreadable";
+  b->nin++;
+  if (fstat(in->fd, &st)) return "unreadable";
+  in->size = (uint64_t)st.st_size;
+  return NULL;
+}
+
+const char *roads_build(const char *pbfs, const char *dir, int (*progress)(void *ctx, double done), void *ctx) {
   build b;
   memset(&b, 0, sizeof b);
   b.progress = progress;
   b.ctx = ctx;
-  if ((b.fd = open(pbf, O_RDONLY)) < 0) return "unreadable";
-  struct stat st;
-  if (fstat(b.fd, &st)) {
-    close(b.fd);
-    return "unreadable";
+  const char *err = NULL;
+  for (const char *at = pbfs; *at && !err;) {  // a path on each line
+    size_t n = strcspn(at, "\n");
+    char *path = strndup(at, n);
+    err = !path ? "memory" : n ? add(&b, path) : NULL;
+    free(path);
+    at += n + (at[n] == '\n');
   }
-  b.size = (uint64_t)st.st_size;
-  b.big = b.size > BIG || getenv("ROADS_SCRATCH") ? dir : NULL;
+  if (!err && !b.nin) err = "unreadable";
+  if (err) {
+    for (int k = 0; k < b.nin; k++) close(b.in[k].fd);
+    return err;
+  }
+  uint64_t size = 0;
+  for (int k = 0; k < b.nin; k++) size += b.in[k].size;
+  b.big = size > BIG || getenv("ROADS_SCRATCH") ? dir : NULL;
   vinit(&b.blobs, sizeof(blob), NULL);
   vinit(&b.strs, sizeof(str), NULL);
   vinit(&b.refs, 8, b.big);
@@ -2655,29 +2726,44 @@ const char *roads_build(const char *pbf, const char *dir, int (*progress)(void *
   vinit(&b.needed, 8, NULL);
   vinit(&b.coords, 8, NULL);
   vinit(&b.exits, sizeof(rexit), NULL);
+  vinit(&b.srels.ids, 8, NULL);
+  vinit(&b.sways.ids, 8, b.nin > 1 ? b.big : NULL);
+  vinit(&b.snodes.ids, 8, b.nin > 1 ? b.big : NULL);
   graph g;
   search s;
   memset(&g, 0, sizeof g);
   memset(&s, 0, sizeof s);
   int ok = pinit(&b.str) && tinit(&b.labels, 4);
   if (!ok) fail(&b, "memory");
-  ok = ok && index_blobs(&b);
+  for (int k = 0; ok && k < b.nin; k++) ok = index_blobs(&b, k);
   // Geofabrik's files are sorted, nodes then ways then relations, so each pass reads only its own blocks
-  size_t nb = b.blobs.n, w0 = 0, r0 = 0, wend = nb, nend = nb;
-  if (ok && b.sorted) {
-    w0 = first(&b, B_WAYS | B_RELS);
-    r0 = first(&b, B_RELS);
-    if (w0 == SIZE_MAX || r0 == SIZE_MAX) ok = 0;
-    nend = w0 < nb ? w0 + 1 : nb;
-    wend = r0 < nb ? r0 + 1 : nb;
+  size_t w0[FILES], r0[FILES], wend[FILES], nend[FILES];
+  for (int k = 0; ok && k < b.nin; k++) {
+    input *in = &b.in[k];
+    w0[k] = r0[k] = in->from;
+    wend[k] = nend[k] = in->to;
+    if (in->sorted) {
+      w0[k] = first(&b, in->from, in->to, B_WAYS | B_RELS);
+      r0[k] = first(&b, in->from, in->to, B_RELS);
+      if (w0[k] == SIZE_MAX || r0[k] == SIZE_MAX) ok = 0;
+      nend[k] = w0[k] < in->to ? w0[k] + 1 : in->to;
+      wend[k] = r0[k] < in->to ? r0[k] + 1 : in->to;
+    }
+    for (size_t i = in->from; ok && i < in->to; i++) {
+      uint32_t len = VA(b.blobs, blob)[i].len;
+      b.toread += (i >= r0[k]) * len + (i >= w0[k] && i < wend[k]) * len + (i < nend[k]) * len;
+    }
   }
-  for (size_t i = 0; ok && i < nb; i++) {
-    uint32_t len = VA(b.blobs, blob)[i].len;
-    b.toread += (i >= r0) * len + (i >= w0 && i < wend) * len + (i < nend) * len;
+  // Each extract in turn, in each pass: the relations, the ways the routes and relations need, and their nodes
+  for (int k = 0; ok && k < b.nin; k++) ok = pass(&b, r0[k], b.in[k].to, 1 << 4, relation) && settle(&b, &b.srels);
+  ok = ok && members(&b);
+  for (int k = 0; ok && k < b.nin; k++) ok = pass(&b, w0[k], wend[k], 1 << 3, way) && settle(&b, &b.sways);
+  ok = ok && need(&b);
+  for (int k = 0; ok && k < b.nin; k++) {
+    b.inorder = 1;
+    b.last = b.cur = 0;
+    ok = pass(&b, b.in[k].from, nend[k], 1 << 1 | 1 << 2, nodes) && settle(&b, &b.snodes);
   }
-  ok = ok && pass(&b, r0, nb, 1 << 4, relation) && members(&b) && pass(&b, w0, wend, 1 << 3, way) && need(&b);
-  b.inorder = 1;
-  ok = ok && pass(&b, 0, nend, 1 << 1 | 1 << 2, nodes);
   if (ok) centres(&b);
   ok = ok && tick(&b, 0.82) && buildgraph(&b, &g) && (g.ne || fail(&b, "damaged")) && tick(&b, 0.86) &&
        islands(&b, &g) && tick(&b, 0.88) && buildgrid(&b, &g) && tick(&b, 0.9) && buildsearch(&b, &s) &&
@@ -2685,10 +2771,11 @@ const char *roads_build(const char *pbf, const char *dir, int (*progress)(void *
   if (ok) tick(&b, 1);
   gfree(&g);
   sfree(&s);
-  close(b.fd);
+  for (int k = 0; k < b.nin; k++) close(b.in[k].fd);
   free(b.zbuf), free(b.raw), free(b.keys), free(b.nflags);
   vfree(&b.blobs), vfree(&b.strs), vfree(&b.refs), vfree(&b.rways), vfree(&b.feats), vfree(&b.restrs);
   vfree(&b.relways), vfree(&b.members), vfree(&b.mways), vfree(&b.needed), vfree(&b.coords), vfree(&b.exits);
+  vfree(&b.srels.ids), vfree(&b.sways.ids), vfree(&b.snodes.ids);
   if (b.str.slot) pfree(&b.str);
   if (b.labels.slot) tfree(&b.labels);
   return ok ? NULL : b.err ? b.err : "memory";
@@ -3706,15 +3793,18 @@ int main(int argc, char **argv) {
       if (strcmp(SHORT[i - 1].full, SHORT[i].full) >= 0) return printf("SHORT out of order at %s\n", SHORT[i].full), 1;
     return puts("ok"), 0;
   }
-  if (argc == 4 && !strcmp(argv[1], "build")) {
-    const char *e = roads_build(argv[2], argv[3], shown, isatty(2) ? stderr : NULL);
+  if (argc >= 4 && !strcmp(argv[1], "build")) {
+    char files[8192] = "";
+    for (int i = 2; i < argc - 1; i++)
+      snprintf(files + strlen(files), sizeof files - strlen(files), "%s%s", i > 2 ? "\n" : "", argv[i]);
+    const char *e = roads_build(files, argv[argc - 1], shown, isatty(2) ? stderr : NULL);
     if (isatty(2)) fprintf(stderr, "\n");
     if (e) return printf("error: %s\n", e), 1;
     return 0;
   }
   if (argc < 3) {
     fprintf(stderr,
-            "roads build FILE.osm.pbf DIR | route DIR LAT LON LAT LON car|bike|foot [HEADING] | "
+            "roads build FILE.osm.pbf... DIR | route DIR LAT LON LAT LON car|bike|foot [HEADING] | "
             "search DIR WORDS LAT LON [LIMIT] | nearest DIR KIND LAT LON [LIMIT]\n");
     return 2;
   }

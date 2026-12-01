@@ -52,7 +52,7 @@ import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { size } from "@/kit/format";
 import { allow } from "@/kit/permissions";
-import { inside, place, type Place } from "@/kit/places";
+import { place, within, type Place } from "@/kit/places";
 import { directionsPage } from "@/kit/print";
 import {
   distance,
@@ -244,7 +244,7 @@ export function MapSearch() {
   const near = useMemo<{ at: LonLat; you: boolean } | undefined>(() => {
     if (!p) return undefined;
     const at = here();
-    return at && inside(p.bbox, at) ? { at, you: true } : { at: [p.home.lon, p.home.lat], you: false };
+    return at && within(p, at) ? { at, you: true } : { at: [p.home.lon, p.home.lat], you: false };
   }, [p]);
 
   // iOS's search bar takes the keyboard once the screen is in; Android's opens with it
@@ -378,7 +378,7 @@ export function useWay(p: Place | undefined, trip: Trip): Way | undefined {
         const at = await whereAmI();
         if (at === "off" || at === "lost") return show({ status: "failed", why: at });
         sawHere(at);
-        if (!inside(p.bbox, at)) return show({ status: "failed", why: "outside" });
+        if (!within(p, at)) return show({ status: "failed", why: "outside" });
         start = at;
         show({ status: "finding", what: "way" });
       }

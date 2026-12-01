@@ -1,5 +1,5 @@
 import { expect, jest, test } from "@jest/globals";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { Linking } from "react-native";
 
@@ -80,7 +80,11 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   await user.type(screen.getByTestId("map-search"), "rhode");
   expect(screen.queryByText("Alabama")).toBeNull();
   expect(screen.queryByTestId("map-ready-card")).toBeNull(); // out of the way of what's found
+  // The states beside it, to add to its map: not now
   await user.press(screen.getByText("Rhode Island"));
+  expect(screen.getByText("Add states nearby?")).toBeOnTheScreen();
+  expect(store.get().mapDownload).toBeUndefined();
+  await user.press(screen.getByTestId("nearby-not-now"));
   expect(store.get().mapDownload).toMatchObject({ place: "us/rhode-island", status: "queued" });
   expect(screen.getByText("Starting")).toBeOnTheScreen();
 
@@ -112,7 +116,11 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   // The newest there is: nothing newer to get
   expect(await places.findByText("Yours is from November 27, 2026, the newest there is.")).toBeOnTheScreen();
   expect(places.queryByText("Get the newest map of Rhode Island")).toBeNull();
-  await user.press(places.getByText("Rhode Island")); // its own place: back to its map, and nothing downloads
+  // Its own place: the states beside it in its map, none yet. Done changes nothing: back to its map.
+  await user.press(places.getByText("Rhode Island"));
+  expect(places.getByText("States nearby")).toBeOnTheScreen();
+  expect(places.getByTestId("nearby-us/connecticut").props.value).toBe(false);
+  await user.press(places.getByTestId("nearby-done"));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(store.get().mapDownload).toBeUndefined();
 
@@ -125,9 +133,21 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   expect(mockBack).toHaveBeenCalledTimes(2);
   await act(() => store.stopMap());
 
+  // Another place, with a state beside it: their map together, over Rhode Island's until it's here
   await user.press(places.getByText("Alabama"));
+  await act(async () => fireEvent(places.getByTestId("nearby-us/georgia"), "valueChange", true));
+  await user.press(places.getByTestId("nearby-add"));
+  expect(store.get().mapDownload).toMatchObject({ place: "us/alabama+us/georgia" });
+  expect(shown.getByText("Alabama and Georgia: Starting")).toBeTruthy();
+  for (const id of ["us/alabama", "us/georgia"])
+    expect(within(places.getByTestId(`place-${id}`)).getByText("Downloading")).toBeOnTheScreen();
+  // Alabama again: Georgia's switch on, as its map is coming with it. Off, and Done: Alabama's alone instead.
+  await user.press(places.getByText("Alabama"));
+  expect(places.getByTestId("nearby-us/georgia").props.value).toBe(true);
+  await act(async () => fireEvent(places.getByTestId("nearby-us/georgia"), "valueChange", false));
+  await user.press(places.getByTestId("nearby-done"));
   expect(store.get().mapDownload).toMatchObject({ place: "us/alabama" });
-  expect(shown.getByText("Alabama: Starting")).toBeTruthy(); // over Rhode Island's map, until Alabama's is here
+  await act(() => store.stopMap());
   mockNewest = "20261127";
 }, 20_000); // the whole of it, step by step: longer than a test's usual 5 seconds on a busy runner
 
