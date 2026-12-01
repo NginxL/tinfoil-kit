@@ -105,14 +105,6 @@ export const INFO: Record<string, Info> = {
     asks: ["How do I dry meat?", "How do I store rice for a long time?"],
     by: "Their authors, gathered into a collection",
   },
-  "zimgit-post-disaster_en": {
-    topics: ["shelter", "water", "medical"],
-    about: "Guides for the days and weeks after a disaster: shelter, sanitation, safe water and first aid.",
-    why: "It covers what comes after the first hours, when help is slow and you're on your own.",
-    inside: ["Emergency shelter", "Toilets and sanitation", "Safe water", "First aid"],
-    asks: ["How do I make an emergency toilet?", "How do I keep warm without power?"],
-    by: "Their authors, gathered into a collection",
-  },
   "zimgit-knots_en": {
     topics: ["shelter"],
     about: "Knots for rope, tarps and rescue, each shown step by step.",
@@ -391,7 +383,6 @@ export const ESSENTIALS = [
   "irp.fas.org_en_military-medicine",
   "zimgit-water_en",
   "zimgit-food-preparation_en",
-  "zimgit-post-disaster_en",
   "zimgit-knots_en",
 ];
 

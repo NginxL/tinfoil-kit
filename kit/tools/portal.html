@@ -3049,22 +3049,16 @@
         /* Print the essentials: the few pages worth having on paper, most important first, from the books every kit
            has (the try-it kit's) and Ready.gov's, where a kit has it. Each is in one or more books, best first. Pages
            are the PDF's own, as a print dialog takes them, checked in zimgit-medicine_en_2024-08,
-           zimgit-water_en_2024-08, zimgit-post-disaster_en_2024-05, irp.fas.org_en_military-medicine_2026-10 and
-           ready.gov_en_all_2026-10: a new edition of one of those needs them checked again. */
-        var NO_DOCTOR = [
-          ["zimgit-medicine_en", "files/First Aid and Medicine (11).pdf"],
-          ["zimgit-post-disaster_en", "files/First Aid and Medicine (11).pdf"],
-        ];
+           zimgit-water_en_2024-08, irp.fas.org_en_military-medicine_2026-10 and ready.gov_en_all_2026-10: a new
+           edition of one of those needs them checked again. */
+        var NO_DOCTOR = [["zimgit-medicine_en", "files/First Aid and Medicine (11).pdf"]];
         var PRINT = [
           {
             title: "Make water safe to drink",
             about: "Boiling, bleach and storing water.",
             doc: "Purifying Water During an Emergency (Washington State Department of Health)",
             pages: 2,
-            from: [
-              ["zimgit-water_en", "files/Water (2).pdf"],
-              ["zimgit-post-disaster_en", "files/Water (2).pdf"],
-            ],
+            from: [["zimgit-water_en", "files/Water (2).pdf"]],
           },
           {
             title: "First aid for the worst emergencies",
@@ -3111,7 +3105,6 @@
             from: [
               ["zimgit-medicine_en", "files/First Aid and Medicine (3).pdf"],
               ["irp.fas.org_en_military-medicine", "irp.fas.org/doddir/milmed/first.pdf"],
-              ["zimgit-post-disaster_en", "files/First Aid and Medicine (3).pdf"],
             ],
             more: true,
           },

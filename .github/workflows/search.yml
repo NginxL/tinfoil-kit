@@ -8,7 +8,7 @@ on:
         description: "Words to search for, comma-separated for several searches"
         required: false
       inside:
-        description: "Or ZIM names to look inside, comma-separated: their details, their files and a collection's list"
+        description: "Or ZIM names to look inside, comma-separated: their details, their files, a collection's list and its PDFs' rights"
         required: false
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
         env:
           INSIDE: ${{ inputs.inside }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq zim-tools > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq zim-tools poppler-utils > /dev/null
           curl -fsSL -A "TinfoilKit/1.0 (+https://github.com/tudor-city-ventures/tinfoil-kit)" \
             -o "$RUNNER_TEMP/catalog.xml" "https://library.kiwix.org/catalog/v2/entries?count=-1"
           # The catalog's own words on each: its title, summary, who made it and who published it; then each one's
@@ -73,5 +73,15 @@ jobs:
               find . -type f ! -path '*M/*' | sort | head -400
               find . -type f \( -name '*.json' -o -name 'database.js' \) ! -path '*/assets/*' -print0 | head -z -n 6 |
                 while IFS= read -r -d '' f; do echo "## $f"; head -c 60000 "$f"; echo; done
+              # Each PDF's own words on who owns it, read as text: its title and author, and the lines of its first
+              # pages about rights
+              find . -type f -name '*.pdf' -print0 | sort -z | head -z -n 200 |
+                while IFS= read -r -d '' f; do
+                  echo "## $f"
+                  pdfinfo "$f" 2> /dev/null | grep -E '^(Title|Author|Pages):'
+                  pdftotext -l 4 "$f" - 2> /dev/null | tr -s ' ' |
+                    grep -iE '©|copyright|all rights|isbn|public domain|creative commons|may be (freely )?(copied|reproduced|distributed)|without (the )?(written )?permission|published by' |
+                    head -8
+                done
             )
           done < "$RUNNER_TEMP/found.tsv"

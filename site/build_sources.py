@@ -31,7 +31,6 @@ COPY = {
         "Plain-language guides to illnesses, tests and medicines, from the US National Library of Medicine.",
     ),
     "wwwnc.cdc.gov_en_all": ("CDC Travelers' Health", "The CDC's guide to diseases, vaccines and safe food and water."),
-    "zimgit-post-disaster_en": ("Post-disaster guides", "Shelter, sanitation and recovery after a disaster."),
     "zimgit-water_en": ("Water treatment", "How to find, filter and disinfect drinking water."),
     "zimgit-food-preparation_en": ("Food preparation", "Storing, preserving and cooking food without power."),
     "zimgit-knots_en": ("Knots", "Illustrated knots for rope, tarps and rescue."),
@@ -93,7 +92,7 @@ COPY = {
 
 # Where each item comes from, which the builder links so people can see what it is. Models link their Hugging Face
 # repo, LibreTexts its library, and a name that starts with a site's address that site; the rest are here. Kiwix put
-# the field medicine, post-disaster, water, food and knots collections together itself, so they have no page to link,
+# the field medicine, water, food and knots collections together itself, so they have no page to link,
 # and Urban Prepper and Learning Self-Reliance have none we could confirm.
 SOURCES = {
     "maps": "https://www.openstreetmap.org/",
@@ -118,7 +117,7 @@ SOURCES = {
 
 GROUPS = [
     ("Medical", r"med|mdwiki|cdc\."),
-    ("Preparedness", r"ready|prepper|reliance|post-disaster|water|food|knots|army|outdoors"),
+    ("Preparedness", r"ready|prepper|reliance|water|food|knots|army|outdoors"),
     (
         "Repair and skills",
         r"ifixit|appropedia|cd3wd|energypedia|diy|gardening|cooking|electronics|ham\.|mechanics|bicycles|sustainab",

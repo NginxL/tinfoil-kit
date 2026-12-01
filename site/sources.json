@@ -157,21 +157,6 @@
    ]
   },
   {
-   "id": "zimgit-post-disaster_en",
-   "group": "Preparedness",
-   "title": "Post-disaster guides",
-   "why": "Shelter, sanitation and recovery after a disaster.",
-   "source": null,
-   "bytes": 644666368,
-   "estimated": false,
-   "presets": [
-    "essentials",
-    "recommended",
-    "no-ai",
-    "everything"
-   ]
-  },
-  {
    "id": "zimgit-water_en",
    "group": "Preparedness",
    "title": "Water treatment",
