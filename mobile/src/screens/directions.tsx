@@ -285,7 +285,6 @@ export function MapSearch() {
       <Stack.Screen
         options={{
           title: start ? "Start from" : "Search",
-          headerLargeTitle: false,
           headerSearchBarOptions: {
             ref: bar,
             placeholder: p ? `Address or place in ${p.name}` : "Address or place", // so it says what it finds

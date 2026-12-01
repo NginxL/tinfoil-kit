@@ -257,7 +257,7 @@ export function Downloads() {
           },
         }}
       />
-      <MenuButton />
+      <MenuButton title="Downloads" />
       <NoInternet />
       <Group>
         <Row

@@ -58,7 +58,7 @@ export function KitAtHome() {
   const { home } = useKit();
   return (
     <>
-      <Stack.Screen options={{ title: home ? home.name : "Copy from a kit or phone", headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: home ? home.name : "Copy from a kit or phone" }} />
       {home ? <Copy kit={home} /> : <Connect />}
     </>
   );

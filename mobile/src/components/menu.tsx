@@ -1,7 +1,7 @@
 // The app's menu, as chat apps have it: New chat, the map and the books on the phone, the chats before, and Settings
 // at the bottom. On a phone it slides over the screen from the button at the top left; on a wide screen it stays
 // open as a column at the left.
-import { router, usePathname } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Alert,
@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Icon, type icons } from "@/components/icon";
+import { Icon, icons } from "@/components/icon";
 import { HeaderButtons } from "@/components/tab-stack";
 import { chats, openChat, useChats, useOpenChat, type Chat } from "@/kit/chats";
 import { radius, space, useColors, useStill } from "@/theme";
@@ -44,11 +44,40 @@ const useShown = () =>
     () => shown,
   );
 
-// At the top left of each part of the app, where the menu isn't a column already
-export function MenuButton() {
+// At the top left of each part of the app, as chat apps have it: the menu's button, where the menu isn't a column
+// already, with the part's title beside it. iOS's bar would put the title in the middle, so there the title is an item
+// of its own, with no glass behind it; Android's top app bar has it at the left already.
+export function MenuButton({ title }: { title: string }) {
   const wide = useWide();
-  if (wide) return null;
-  return <HeaderButtons side="left" buttons={[{ icon: "menu", label: "Menu", testID: "menu", onPress: openMenu }]} />;
+  const c = useColors();
+  const { width } = useWindowDimensions();
+  if (Platform.OS !== "ios")
+    return (
+      <>
+        <Stack.Screen options={{ title }} />
+        {wide ? null : (
+          <HeaderButtons side="left" buttons={[{ icon: "menu", label: "Menu", testID: "menu", onPress: openMenu }]} />
+        )}
+      </>
+    );
+  return (
+    <>
+      <Stack.Screen options={{ title, headerTitle: () => null }} />
+      <Stack.Toolbar placement="left">
+        {wide ? null : <Stack.Toolbar.Button icon={icons.menu.ios} accessibilityLabel="Menu" onPress={openMenu} />}
+        <Stack.Toolbar.View hidesSharedBackground>
+          <Text
+            testID="title"
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[styles.title, { color: c.ink, maxWidth: width - 200 }]}
+          >
+            {title}
+          </Text>
+        </Stack.Toolbar.View>
+      </Stack.Toolbar>
+    </>
+  );
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -284,6 +313,7 @@ export function MenuColumn() {
 }
 
 const styles = StyleSheet.create({
+  title: { fontSize: 17, fontWeight: "600", paddingHorizontal: space.xs },
   fill: { flex: 1 },
   dim: { backgroundColor: "rgba(0, 0, 0, 0.32)" },
   drawer: { position: "absolute", top: 0, bottom: 0, left: 0, boxShadow: "2px 0px 16px rgba(0, 0, 0, 0.18)" },

@@ -53,7 +53,7 @@ export function Feedback() {
   if (sent)
     return (
       <View style={[column, styles.thanks]} testID="feedback-sent">
-        <Stack.Screen options={{ title: "Send feedback", headerLargeTitle: false }} />
+        <Stack.Screen options={{ title: "Send feedback" }} />
         <Icon name="ready" color={c.accent} size={44} />
         <Text style={[styles.title, { color: c.ink }]}>Thank you</Text>
         <Text style={[styles.lede, { color: c.mute }]}>
@@ -69,7 +69,7 @@ export function Feedback() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[column, styles.page]}
     >
-      <Stack.Screen options={{ title: "Send feedback", headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: "Send feedback" }} />
       {mic ? (
         <View style={styles.talk}>
           <Pressable

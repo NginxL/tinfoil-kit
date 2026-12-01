@@ -13,7 +13,7 @@ jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable
 // The menu's button at the top left, which iOS draws in its bar
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
-  Stack: { Toolbar: Object.assign(() => null, { Button: () => null }) },
+  Stack: { Screen: () => null, Toolbar: Object.assign(() => null, { Button: () => null, View: () => null }) },
 }));
 const mockRemoved: string[] = [];
 const mockEmptied: string[] = [];

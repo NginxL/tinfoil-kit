@@ -109,11 +109,11 @@ function Picker({
       : undefined;
   return (
     <>
-      {onDone ? null : <MenuButton />}
+      {onDone ? null : <MenuButton title={mine ? "Your map" : "Map"} />}
       <Stack.Screen
         options={{
           headerShown: true,
-          ...(mine && { title: "Your map", headerLargeTitle: false }),
+          ...(mine && { title: "Your map" }),
           headerSearchBarOptions: {
             placeholder: "Search places",
             hideWhenScrolling: false,

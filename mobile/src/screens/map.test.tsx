@@ -40,7 +40,7 @@ jest.mock("expo-router", () => ({
   router: { push: (to: string) => mockPush(to), back: () => mockBack() },
   Stack: {
     Screen: ({ options }: { options: Options }) => ((mockOptions = options), null),
-    Toolbar: Object.assign(() => null, { Button: () => null }), // the menu's button, in iOS's bar
+    Toolbar: Object.assign(() => null, { Button: () => null, View: () => null }), // the menu's button, in iOS's bar
   },
 }));
 jest.mock("@/kit/maps", () => ({

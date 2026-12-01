@@ -4,8 +4,7 @@ import { Platform, Pressable, View } from "react-native";
 import { Icon, icons } from "@/components/icon";
 import { space, useColors } from "@/theme";
 
-// iOS 26 doesn't draw a large title on a bar with a color of its own, so there the bar stays clear over the page, and
-// the phone frosts it once the page scrolls under it
+// iOS 26's bar stays clear over the page, and the phone frosts it once the page scrolls under it
 const clear = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
 
 // The headers every stack shares: the phone's own, over the page's color, with the accent on iOS's buttons. Android
@@ -22,20 +21,11 @@ export function useHeader() {
   };
 }
 
-// Each part of the app is a stack with iOS's large title
+// Each part of the app is a stack, its title at the left beside the menu's button (MenuButton), as chat apps have it
 export function TabStack({ title }: { title: string }) {
-  const c = useColors();
   const header = useHeader();
   return (
-    <Stack
-      screenOptions={{
-        ...header,
-        headerLargeTitle: true, // the old name, which the screens that turn it off use too
-        headerLargeTitleShadowVisible: false,
-        headerLargeStyle: header.headerStyle,
-        headerLargeTitleStyle: { color: c.ink },
-      }}
-    >
+    <Stack screenOptions={header}>
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
   );

@@ -101,7 +101,7 @@ export function Share() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
-      <Stack.Screen options={{ title: "Share with a phone", headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: "Share with a phone" }} />
       {state?.stopped === "tries" ? (
         <Group footer="Someone typed a wrong code 10 times, so this phone stopped sharing.">
           <Row

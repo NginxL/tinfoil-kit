@@ -153,7 +153,7 @@ export function Settings() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      <MenuButton />
+      <MenuButton title="Settings" />
       <NoInternet />
       <Group>
         {offline ? null : (

@@ -94,7 +94,7 @@ export function Testing() {
   const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
-      <Stack.Screen options={{ title: "Testing", headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: "Testing" }} />
       <Group label="This build">
         <Row
           testID="testing-build"

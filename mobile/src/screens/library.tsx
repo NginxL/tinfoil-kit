@@ -130,7 +130,7 @@ export function Library() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      <MenuButton />
+      <MenuButton title="Reading" />
       <NoInternet />
       {mine.length === 0 ? <ReadyCard /> : null}
       {getting.length > 0 ? (

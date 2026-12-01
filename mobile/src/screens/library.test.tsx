@@ -20,6 +20,7 @@ jest.mock("expo-router", () => {
   const Toolbar = ({ children }: { children: ReactNode }) => children;
   Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
     createElement(Pressable, { accessibilityRole: "button", ...props });
+  Toolbar.View = ({ children }: { children: ReactNode }) => children;
   return {
     router: { push: jest.fn(), navigate: jest.fn() },
     Stack: {

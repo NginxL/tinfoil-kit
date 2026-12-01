@@ -54,7 +54,7 @@ jest.mock("expo-router", () => ({
       mockOptions = options;
       return null;
     },
-    Toolbar: Object.assign(() => null, { Button: () => null }),
+    Toolbar: Object.assign(() => null, { Button: () => null, View: () => null }),
   },
 }));
 jest.mock(

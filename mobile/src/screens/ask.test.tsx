@@ -65,6 +65,7 @@ jest.mock("expo-router", () => {
   const Toolbar = ({ children }: { children: ReactNode }) => children;
   Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
     createElement(Pressable, { accessibilityRole: "button", ...props });
+  Toolbar.View = ({ children }: { children: ReactNode }) => children;
   return {
     router: {
       push: (to: unknown) => mockPush(to),
@@ -214,7 +215,7 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   writes("1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.");
   await ask("How do I purify water?");
   expect(await screen.findByTestId("ask-answer")).toHaveTextContent(/rolling boil for 1 minute/); // its source says it too
-  expect(screen.getByText("How do I purify water?")).toBeOnTheScreen(); // the question, above its answer
+  expect(screen.getAllByText("How do I purify water?")).toHaveLength(2); // the chat's title, and the question above its answer
   expect(screen.getByText("Let it cool, covered.")).toBeOnTheScreen();
   expect(mockOpened).toContain("/library/survival.zim");
   const [instructions, prompt] = mockStream.mock.calls[0];
@@ -319,7 +320,7 @@ test("situations to start from, for the books on this phone: a tap asks one", as
   expect(screen.queryByText("Stop bleeding")).toBeNull(); // no medical book on this phone
   await user.press(screen.getByRole("button", { name: "How do I make water safe to drink?" }));
   expect(await screen.findByText(/Boil it/)).toBeOnTheScreen();
-  expect(screen.getByText("How do I make water safe to drink?")).toBeOnTheScreen();
+  expect(screen.getAllByText("How do I make water safe to drink?")).toHaveLength(2); // the chat's title, and the question
   expect(screen.queryByText("Make water safe")).toBeNull();
 });
 

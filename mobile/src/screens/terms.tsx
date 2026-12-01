@@ -14,7 +14,7 @@ export function Terms() {
   const link = (url: string, words: string) => <TextLink url={url}>{words}</TextLink>;
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      <Stack.Screen options={{ title: "Terms and privacy", headerLargeTitle: false }} />
+      <Stack.Screen options={{ title: "Terms and privacy" }} />
       <Section title="What it is">
         An offline reference for emergencies. It downloads books from the people who publish them, and answers questions
         with an AI that runs on your phone.

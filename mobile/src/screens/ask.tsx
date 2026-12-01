@@ -1,4 +1,4 @@
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import {
@@ -310,8 +310,7 @@ export function Ask() {
 
   const header = (
     <>
-      <Stack.Screen options={{ title: chat?.title ?? "Ask", headerLargeTitle: false }} />
-      <MenuButton />
+      <MenuButton title={chat?.title ?? "Ask"} />
       <HeaderButtons
         buttons={[
           { icon: "help", label: "How Tinfoil Kit works", testID: "ask-help", onPress: () => router.push("/intro") },
