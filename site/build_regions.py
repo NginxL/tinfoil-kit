@@ -2,8 +2,8 @@
 
 Each place is one Geofabrik extract: a US state, a country, or a part of a big country. For each it records the
 street-detail area and the road data for directions (the extract's outline and file), the address database
-(Photon's, by country), a default home (the biggest town inside it, from GeoNames), units, and the languages
-Wikipedia can come in there (Kiwix). Needs the internet; the "refresh builder sizes" workflow runs it.
+(Photon's, by country), a default home (the biggest town inside it, from GeoNames), units, the languages
+Wikipedia can come in there (Kiwix), and the places of the same country that border it. Needs the internet; the "refresh builder sizes" workflow runs it.
 
 usage: python3 site/build_regions.py [--out FILE] [--cache DIR]
 --cache keeps the big downloads (Geofabrik's index, GeoNames' towns) in DIR between runs.
@@ -43,6 +43,7 @@ STATES = "https://download.geonames.org/export/dump/admin1CodesASCII.txt"
 MAX_PBF = 2.2e9
 ALWAYS = {"us-northeast"}  # kit.json's default
 US_GROUPS = ["us-northeast", "us-midwest", "us-south", "us-west"]  # for people near a state line
+NEAR = 0.02  # degrees, about 2 km: outlines this close count as bordering
 # nobody's home; the United Kingdom without Northern Ireland
 SKIP = {
     "antarctica",
@@ -410,6 +411,72 @@ def in_polys(x, y, polys):
     return any(in_ring(x, y, p[0]) and not any(in_ring(x, y, h) for h in p[1:]) for p in polys)
 
 
+def apart(s, t):
+    """How far apart two edges are, in degrees."""
+    (ax, ay, bx, by), (cx, cy, dx, dy) = s, t
+
+    def side(px, py, qx, qy, rx, ry):
+        return (qx - px) * (ry - py) - (qy - py) * (rx - px) > 0
+
+    if side(ax, ay, bx, by, cx, cy) != side(ax, ay, bx, by, dx, dy) and side(cx, cy, dx, dy, ax, ay) != side(
+        cx, cy, dx, dy, bx, by
+    ):
+        return 0.0  # they cross
+
+    def to(px, py, qx, qy, rx, ry):  # from p to the edge from q to r
+        vx, vy = rx - qx, ry - qy
+        t = max(0.0, min(1.0, ((px - qx) * vx + (py - qy) * vy) / (vx * vx + vy * vy))) if vx or vy else 0.0
+        return math.hypot(px - qx - t * vx, py - qy - t * vy)
+
+    return min(
+        to(ax, ay, cx, cy, dx, dy), to(bx, by, cx, cy, dx, dy), to(cx, cy, ax, ay, bx, by), to(dx, dy, ax, ay, bx, by)
+    )
+
+
+def neighbors(places):
+    """For each of places, (id, key, outlines), the ids of the others with the same key whose outlines overlap, touch or
+    come within NEAR of its own, in the order of places. Geofabrik's outlines run a little past each border, so
+    neighbors' overlap, and one can hold another whole (Brandenburg's holds Berlin). A key of None has no neighbors."""
+    cell = 0.25  # degrees: edges are filed by the cells of this grid their boxes cover, to compare only nearby ones
+    edges = [[(*a, *b) for p in polys for ring in p for a, b in zip(ring, ring[1:])] for _, _, polys in places]
+    grids, boxes = [], []
+    for es in edges:
+        g = {}
+        for k, (x0, y0, x1, y1) in enumerate(es):
+            for x in range(math.floor(min(x0, x1) / cell), math.floor(max(x0, x1) / cell) + 1):
+                for y in range(math.floor(min(y0, y1) / cell), math.floor(max(y0, y1) / cell) + 1):
+                    g.setdefault((x, y), []).append(k)
+        grids.append(g)
+        xs, ys = [e[0] for e in es] + [e[2] for e in es], [e[1] for e in es] + [e[3] for e in es]
+        boxes.append((min(xs) - NEAR, min(ys) - NEAR, max(xs) + NEAR, max(ys) + NEAR) if es else None)
+
+    def meet(i, j):
+        a, b = boxes[i], boxes[j]
+        if not (a and b and a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]):
+            return False
+        if in_polys(*edges[i][0][:2], places[j][2]) or in_polys(*edges[j][0][:2], places[i][2]):
+            return True
+        seen = set()  # edges within NEAR of each other have ends in the same or bordering cells
+        for (x, y), ks in grids[i].items():
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for m in grids[j].get((x + dx, y + dy), ()):
+                        for k in ks:
+                            if (k, m) not in seen:
+                                seen.add((k, m))
+                                if apart(edges[i][k], edges[j][m]) < NEAR:
+                                    return True
+        return False
+
+    out = [[] for _ in places]
+    for i in range(len(places)):
+        for j in range(i + 1, len(places)):
+            if places[i][1] is not None and places[i][1] == places[j][1] and meet(i, j):
+                out[i].append(places[j][0])
+                out[j].append(places[i][0])
+    return out
+
+
 # ----------------------------------------------------------------------------- sources
 
 
@@ -720,6 +787,8 @@ def main():
                 r["addresses_wide"] = True  # the kit leaves it out of just the essentials
         r["_pbf_bytes"] = size[ident]
         r["_polys"] = polys
+        # Its neighbors are the other parts of its country under the same extract: US states, Germany's states
+        r["_key"] = (cc, prop(ident, "parent")) if part and country and ident not in US_GROUPS else None
         regions.append(r)
 
     # A group of US states says which: "US Northeast (CT, MA, ...)".
@@ -736,8 +805,14 @@ def main():
         )
         if covered:
             g["name"] += f" ({', '.join(covered)})"
+    # The places that border each, for directions across a state line: the phone offers them after someone picks one.
+    near = neighbors([(r["id"], r["_key"], r["_polys"]) for r in regions])
+    names = {r["id"]: r["name"] for r in regions}
+    for r, ids in zip(regions, near):
+        if ids:
+            r["near"] = sorted(ids, key=lambda i: fold(names[i]))
     for r in regions:
-        del r["_polys"]
+        del r["_polys"], r["_key"]
 
     photon_sizes = sizes(sorted({photon_base + r["photon"] for r in regions if "photon" in r}))
     for r in regions:
@@ -784,6 +859,7 @@ def main():
         print(
             f"  {r['group'][:14]:<15}{r['id'][:28]:<29}{r['name'][:34]:<35}{r['mb']['roads']:>6} MB roads"
             f"{r['mb']['addresses']:>7} MB addr  home {r['home']['label']}  {'/'.join(r['langs'])}  {r.get('photon', '-')}"
+            f"  near {', '.join(r.get('near', [])) or '-'}"
         )
     print("\nLanguages: " + ", ".join(f"{c} {v['zim']} {v['mb'] / 1000:.0f} GB" for c, v in languages.items()))
 
@@ -821,6 +897,7 @@ def check(regions, languages):
     """The kit downloads from what this file says: only Geofabrik paths and Photon folders, nothing else."""
     bad = []
     ids = set()
+    by_id = {r["id"]: r for r in regions}
     for r in regions:
         if r["id"] in ids:
             bad.append(f"{r['id']}: listed twice")
@@ -841,6 +918,14 @@ def check(regions, languages):
             bad.append(f"{r['id']}: home {h} is outside its area")
         if not all(c in languages for c in r["langs"]):
             bad.append(f"{r['id']}: a language has no Wikipedia: {r['langs']}")
+        for o in r.get("near", []):
+            if (
+                o not in by_id
+                or o == r["id"]
+                or by_id[o]["country"] != r["country"]
+                or r["id"] not in by_id[o].get("near", [])
+            ):
+                bad.append(f"{r['id']}: {o} can't be a neighbor")
     for c, v in languages.items():
         if not re.fullmatch(r"wikipedia_[a-z-]+_all_(maxi|nopic|mini)", v["zim"]):
             bad.append(f"language {c}: bad Wikipedia name {v['zim']}")
