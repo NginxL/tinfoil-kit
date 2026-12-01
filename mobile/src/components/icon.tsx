@@ -52,6 +52,7 @@ export const icons = {
   mic: { ios: "mic", android: "mic", web: "mic" },
   speaker: { ios: "speaker.wave.2", android: "volume_up", web: "volume_up" },
   share: { ios: "square.and.arrow.up", android: "share", web: "share" },
+  print: { ios: "printer", android: "print", web: "print" },
   quote: { ios: "text.quote", android: "format_quote", web: "format_quote" },
   call: { ios: "phone.fill", android: "call", web: "call" },
   warning: { ios: "exclamationmark.triangle.fill", android: "warning", web: "warning" },

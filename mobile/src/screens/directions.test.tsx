@@ -30,6 +30,7 @@ const mockBack = jest.fn();
 const mockFly = jest.fn();
 const mockFit = jest.fn();
 const mockSpeak = jest.fn(async (_words: string) => true);
+const mockPrint = jest.fn(async (_html: string, _name: string) => {});
 const mockStopSpeaking = jest.fn();
 // The phone's GPS while following: what it was started with, its notification's words since, and whether it stopped
 type MockFollowing = { mode: string; notes: string[][]; got(f: PhoneFix): void; ended(): void; stopped: boolean };
@@ -60,6 +61,8 @@ jest.mock("../../modules/kit-files", () => ({
   roadsBuilding: () => 0.42,
   speak: (words: string) => mockSpeak(words),
   stopSpeaking: () => mockStopSpeaking(),
+  canPrint: () => true,
+  printHTML: (html: string, name: string) => mockPrint(html, name),
   followGPS: (mode: string, title: string, text: string, got: (f: PhoneFix) => void, ended: () => void) => {
     const f: MockFollowing = { mode, notes: [[title, text]], got, ended, stopped: false };
     mockFollowing = f;
@@ -254,6 +257,14 @@ test("directions from where you are, by car, bike or on foot, with each turn; or
   expect(screen.getByText("(you)")).toBeOnTheScreen();
   expect(mockRoute).toHaveBeenLastCalledWith(expect.any(String), at(0, 0), [hospital.lon, hospital.lat], "car");
   expect(mockFit).toHaveBeenCalled();
+
+  // On paper, to keep and save the battery: each turn, and the map they came from
+  await user.press(screen.getByRole("button", { name: "Print directions" }));
+  const [html, name] = mockPrint.mock.calls[0];
+  expect(name).toBe("Directions to Huntsville Hospital");
+  expect(html).toContain("<p>By car: 4 min, 1.2 mi.</p>");
+  expect(html).toContain("<b>2.</b> Turn right onto Gallatin Street");
+  expect(html).toContain("From this phone's map of Alabama.");
 
   mockRoute.mockResolvedValueOnce({ error: "none" });
   await user.press(screen.getByRole("button", { name: "Walk" }));

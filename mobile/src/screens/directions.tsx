@@ -29,7 +29,9 @@ import type { SearchBarCommands } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+  canPrint,
   followGPS,
+  printHTML,
   roadsBuilding,
   roadsNearest,
   roadsRoute,
@@ -51,6 +53,7 @@ import { Progress } from "@/components/progress";
 import { size } from "@/kit/format";
 import { allow } from "@/kit/permissions";
 import { inside, place, type Place } from "@/kit/places";
+import { directionsPage } from "@/kit/print";
 import {
   distance,
   follow,
@@ -722,6 +725,20 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
             {trip.from ? null : (
               <Button testID="way-start" icon="go" title="Start" onPress={() => setTrip({ ...trip, guiding: true })} />
             )}
+            {canPrint() ? (
+              <Button
+                plain
+                testID="way-print"
+                icon="print"
+                title="Print directions"
+                onPress={() =>
+                  void printHTML(
+                    directionsPage({ to, from: trip.from, route: way.route, by: mode.by }, p.imperial, p.name),
+                    `Directions to ${foundName(to)}`,
+                  )
+                }
+              />
+            ) : null}
             <ScrollView style={{ maxHeight: height * 0.3 }} contentContainerStyle={styles.steps}>
               {way.route.steps.map((s, i) => (
                 <View key={i} style={styles.step} accessible>

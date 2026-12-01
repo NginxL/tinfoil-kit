@@ -118,6 +118,11 @@ class KitFilesModule : Module() {
       Clusters.unzstd(path, offset, length)
     }
 
+    // An answer or directions on paper, on the phone's own print screen (Printer in BookView.kt)
+    AsyncFunction("print") { html: String, name: String ->
+      appContext.currentActivity?.let { Printer.show(it, html, name) }
+    }.runOnQueue(Queues.MAIN)
+
     // What books' pages stored (BookView keeps it), gone, for Wipe all data
     AsyncFunction("forgetPages") { promise: Promise ->
       WebStorage.getInstance().deleteAllData()
@@ -344,6 +349,10 @@ class KitFilesModule : Module() {
 
       AsyncFunction("forward") { view: BookView ->
         view.forward()
+      }
+
+      AsyncFunction("print") { view: BookView ->
+        view.printPage()
       }
 
       // The web view's own threads wait for these

@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { bookView, type BookViewHandle, type Page } from "../../modules/kit-files";
+import { bookView, canPrint, type BookViewHandle, type Page } from "../../modules/kit-files";
 import { Group, Label, Row } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
@@ -274,6 +274,9 @@ export function Reader({ id, page: first, back }: { id: string; page?: string; b
         <Tool icon="home" label="The book's home page" testID="book-home" onPress={() => go(home)} />
         {Platform.OS === "ios" ? (
           <Tool icon="find" label="Find on this page" testID="book-find" onPress={() => void view.current?.find()} />
+        ) : null}
+        {canPrint() ? (
+          <Tool icon="print" label="Print this page" testID="book-print" onPress={() => void view.current?.print?.()} />
         ) : null}
       </View>
       {searching ? (

@@ -1,12 +1,15 @@
 package expo.modules.kitfiles
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -81,6 +84,10 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
   }
 
   fun load(address: String) = web.loadUrl(address)
+
+  fun printPage() {
+    appContext.currentActivity?.let { Printer.show(it, web, web.title ?: "") }
+  }
 
   fun back() {
     if (web.canGoBack()) web.goBack()
@@ -230,5 +237,31 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
         else -> null
       }
     }
+  }
+}
+
+// The phone's own print screen, for a book's page as it's shown or a page of HTML: an answer, or directions
+object Printer {
+  private var held: WebView? = null // a page of HTML, until the print screen has it
+
+  fun show(activity: Activity, web: WebView, name: String) {
+    val job = name.ifEmpty { "Tinfoil Kit" }
+    (activity.getSystemService(Context.PRINT_SERVICE) as PrintManager)
+      .print(job, web.createPrintDocumentAdapter(job), PrintAttributes.Builder().build())
+  }
+
+  fun show(activity: Activity, html: String, name: String) {
+    val web = WebView(activity)
+    web.settings.blockNetworkLoads = true
+    web.webViewClient = object : WebViewClient() {
+      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+      override fun onPageFinished(view: WebView, url: String?) {
+        if (held !== view) return
+        held = null
+        show(activity, view, name)
+      }
+    }
+    held = web
+    web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
   }
 }

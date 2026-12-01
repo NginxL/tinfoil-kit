@@ -41,6 +41,7 @@ const mockStream =
   jest.fn<(instructions: string, prompt: string, onText: (text: string) => void, model?: string) => Writing>();
 let mockHere: [number, number] | undefined; // where the map last found the person
 const mockSpeak = jest.fn<(text: string) => Promise<boolean>>(async () => true);
+const mockPrint = jest.fn(async (_html: string, _name: string) => {});
 const mockNearest = jest.fn<(file: string, kind: string, near: [number, number], limit: number) => Promise<Found[]>>();
 const mockFeedback = jest.fn<(message: string, o?: { tags?: Record<string, string> }) => void>();
 
@@ -92,6 +93,8 @@ jest.mock("../../modules/kit-files", () => ({
   speak: (text: string) => mockSpeak(text),
   stopSpeaking: () => {},
   dictationState: async () => "none", // no talking to type, unless the testing menu pretends it
+  canPrint: () => true,
+  printHTML: (html: string, name: string) => mockPrint(html, name),
 }));
 jest.mock("@/kit/roads", () => ({
   ...jest.requireActual<object>("@/kit/roads"),
@@ -241,6 +244,15 @@ test("a question searches the books, and the phone's AI writes its answer as it 
       "How do I purify water?\n\n1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.\n\n" +
       "AI can make mistakes. It isn't medical advice.",
   });
+
+  // Print, on the phone's print screen: the question, the answer, its sources and the line about mistakes
+  await user.press(screen.getByRole("button", { name: "Print" }));
+  const [html, name] = mockPrint.mock.calls[0];
+  expect(name).toBe("How do I purify water?");
+  expect(html).toContain("<h1>How do I purify water?</h1>");
+  expect(html).toContain("<b>2.</b> Let it cool, covered.");
+  expect(html).toContain(`[1] Water purification, ${b.title}`);
+  expect(html).toContain("AI can make mistakes. It isn&#39;t medical advice.");
 
   // A follow-up carries the chat so far, and searches with the question before it
   writes("Boil it for 3 minutes above 2,000 metres [1].");

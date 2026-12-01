@@ -1,5 +1,6 @@
 import { expect, jest, test } from "@jest/globals";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import type { Ref } from "react";
 
 import type { Page } from "../../modules/kit-files";
 import { book } from "@/kit/test-zim";
@@ -9,14 +10,17 @@ import { Reader } from "./reader";
 
 // The page view is native: a stand-in that lets the test say what the page is doing
 let mockSay: ((page: Page) => void) | undefined;
+const mockPrintPage = jest.fn();
 jest.mock("../../modules/kit-files", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  function Pages({ onPage }: { onPage(e: { nativeEvent: Page }): void }) {
+  const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
+  function Pages({ onPage, ref }: { onPage(e: { nativeEvent: Page }): void; ref: Ref<unknown> }) {
     mockSay = (page) => onPage({ nativeEvent: page });
+    useImperativeHandle(ref, () => ({ print: () => mockPrintPage() }));
     return createElement(View, { testID: "book-pages" });
   }
-  return { bookView: () => Pages };
+  return { bookView: () => Pages, canPrint: () => true };
 });
 let mockZim: Zim | undefined; // a real book, or a stand-in with no pages
 const mockPreview = jest.fn(async (..._: unknown[]) => true);
@@ -81,6 +85,10 @@ test("a book shows its name on paper until its first page has its title, then a 
 
   await act(async () => mockSay?.(page({ title: "Field medicine", loading: false })));
   expect(screen.queryByTestId("book-loading")).toBeNull();
+
+  // On paper as it's shown, on the phone's print screen
+  await userEvent.setup().press(screen.getByRole("button", { name: "Print this page" }));
+  expect(mockPrintPage).toHaveBeenCalled();
 
   // Another page of the book: the bar again, never the cover
   await act(async () => mockSay?.(page({ url: "zim://zimgit-medicine_en/fever", title: "Field medicine" })));

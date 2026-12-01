@@ -101,6 +101,11 @@ public class KitFilesModule: Module {
       try Clusters.unzstd(path, offset: offset, length: length)
     }
 
+    // An answer or directions on paper, on the phone's own print screen (Printer in BookView.swift)
+    AsyncFunction("print") { (html: String, name: String) in
+      MainActor.assumeIsolated { Printer.show(html: html, name: name) }
+    }.runOnQueue(.main)
+
     // What books' pages stored (BookView keeps it), gone, for Wipe all data
     AsyncFunction("forgetPages") { (promise: Promise) in
       WKWebsiteDataStore.default().removeData(
@@ -362,6 +367,10 @@ public class KitFilesModule: Module {
 
       AsyncFunction("find") { (view: BookView) in
         view.find()
+      }.runOnQueue(.main)
+
+      AsyncFunction("print") { (view: BookView) in
+        view.printPage()
       }.runOnQueue(.main)
 
       AsyncFunction("respond") { (view: BookView, id: Int, status: Int, mime: String, body: Data) in

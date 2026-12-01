@@ -57,6 +57,7 @@ const native = requireOptionalNativeModule<{
   follow?(mode: string, title: string, text: string): Promise<boolean>; // missing from builds before it
   followNote?(title: string, text: string): void; // Android only
   stopFollowing?(): void | Promise<void>;
+  print?(html: string, name: string): Promise<void>; // missing from builds before printing
   dictationState?(): Promise<string>; // missing from builds before talking to type
   dictationDownload?(): Promise<void>;
   micAccess?(): Promise<boolean>;
@@ -213,6 +214,7 @@ export type BookViewHandle = {
   back(): Promise<void>;
   forward(): Promise<void>;
   find(): Promise<void>; // iOS's find on page
+  print?(): Promise<void>; // the page as it's shown, on the phone's print screen; missing from builds before it
   respond(id: number, status: number, mime: string, body: Uint8Array): Promise<void>;
   respondFile(id: number, status: number, mime: string, path: string, offset: number, length: number): Promise<void>;
 };
@@ -627,6 +629,15 @@ export async function dictationState(): Promise<DictationState> {
   } catch {
     return "none";
   }
+}
+
+// On paper, on the phone's own print screen: a page of HTML (src/kit/print.ts writes them). A book's page prints from
+// its view (BookViewHandle.print).
+export const canPrint = () => !!native?.print;
+
+export function printHTML(html: string, name: string): Promise<void> {
+  if (!native?.print) return Promise.reject(new Error("This phone can't print"));
+  return native.print(html, name);
 }
 
 // Asks for the phone's language: resolves once it's on the phone on an iPhone, and at once on Android, which downloads

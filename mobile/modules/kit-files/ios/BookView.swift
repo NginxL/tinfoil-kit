@@ -84,6 +84,7 @@ final class BookView: ExpoView, WKNavigationDelegate, WKUIDelegate {
   func back() { web.goBack() }
   func forward() { web.goForward() }
   func find() { web.findInteraction?.presentFindNavigator(showingReplace: false) }
+  func printPage() { Printer.show(web.viewPrintFormatter(), name: web.title ?? "", from: self) }
 
   private func page() {
     onPage([
@@ -244,5 +245,30 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     case let (nil, last?) where last > 0: return (max(0, length - last), length - 1)
     default: return nil
     }
+  }
+}
+
+// The phone's own print screen, for a book's page as it's shown or a page of HTML: an answer, or directions. On an
+// iPad it opens beside what asked for it.
+@MainActor enum Printer {
+  static func show(_ formatter: UIPrintFormatter, name: String, from view: UIView?) {
+    let info = UIPrintInfo(dictionary: nil)
+    info.outputType = .general
+    info.jobName = name.isEmpty ? "Tinfoil Kit" : name
+    formatter.perPageContentInsets = UIEdgeInsets(top: 36, left: 36, bottom: 36, right: 36)
+    let printer = UIPrintInteractionController.shared
+    printer.printInfo = info
+    printer.printFormatter = formatter
+    if UIDevice.current.userInterfaceIdiom == .pad, let view {
+      let middle = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+      _ = printer.present(from: middle, in: view, animated: true, completionHandler: nil)
+    } else {
+      _ = printer.present(animated: true, completionHandler: nil)
+    }
+  }
+
+  static func show(html: String, name: String) {
+    let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    show(UIMarkupTextPrintFormatter(markupText: html), name: name, from: window?.rootViewController?.view)
   }
 }

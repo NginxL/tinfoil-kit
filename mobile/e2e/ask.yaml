@@ -146,6 +146,21 @@ appId: com.tinfoilkit.app
     visible: ".*Oral rehydration solution.*"
     timeout: 30000
 - takeScreenshot: ask-reading
+# A book's page on paper, as it's shown
+- tapOn:
+    id: "book-print"
+    label: "Print a book's page as it's shown, on the phone's own print screen"
+- extendedWaitUntil:
+    visible: "Select Printer|Printer|Save as PDF|Copies.*|Paper size.*" # the phone's own print screen, not the button
+    timeout: 15000
+    optional: true
+- takeScreenshot: book-print
+# Android's print screen is an app of its own: Back closes it. The next step starts the app again on an iPhone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
 # Started again: a new chat, and the chats before kept on the phone, in the menu
 - retry:
     maxRetries: 2
@@ -167,3 +182,22 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "A pretend answer from the testing menu.*"
     timeout: 10000
+# An answer on paper: the question, the steps, the sources and the line about mistakes
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "ask-print"
+- tapOn:
+    id: "ask-print"
+    label: "Print an answer, with its sources, on the phone's own print screen"
+- extendedWaitUntil:
+    visible: "Select Printer|Printer|Save as PDF|Copies.*|Paper size.*" # the phone's own print screen, not the button
+    timeout: 15000
+    optional: true
+- takeScreenshot: ask-print
+# Android's print screen is an app of its own: Back closes it, before the next part starts the app again
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back

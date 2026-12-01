@@ -17,6 +17,9 @@ const SYSTEM =
 
 export type Earlier = { question: string; answer: string };
 
+// Under the box, and on what's shared or printed
+export const CAREFUL = "AI can make mistakes. It isn't medical advice.";
+
 // Questions about someone hurt, sick or in danger now. Only these get the answer's "Get help now if" box and its call
 // button: left to the AI, they went on answers like how to make water safe. Ambiguous words count only with a body
 // part or a person, so burning wood, a broken window or a fire in the stove don't.

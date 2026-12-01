@@ -26,13 +26,14 @@ import { Icon, type icons } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
 import { aiDownload, aiStream, useAI, type AI } from "@/kit/ai";
-import { parts, prompt, spoken, urgent, written, type Part } from "@/kit/answer";
+import { CAREFUL, parts, prompt, spoken, urgent, written, type Part } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
 import { catalog, MODEL } from "@/kit/catalog";
 import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Turn } from "@/kit/chats";
 import { libraryPath } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { place as placeOf } from "@/kit/places";
+import { answerPage } from "@/kit/print";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
@@ -41,7 +42,7 @@ import { store, useKit } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors, useStill } from "@/theme";
-import { roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
+import { canPrint, printHTML, roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -61,7 +62,6 @@ const withBefore = (question: string, before?: string) =>
 const GAP = space.s;
 
 // Under the box, and on each answer shared: once, rather than under every answer
-const CAREFUL = "AI can make mistakes. It isn't medical advice.";
 
 // A question asked before any book was in, which the AI wasn't asked
 const NO_BOOKS = "ERR_NO_BOOKS_YET";
@@ -730,6 +730,14 @@ function TurnView({
             label="Share"
             onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}\n\n${CAREFUL}` })}
           />
+          {canPrint() ? (
+            <Action
+              icon="print"
+              label="Print"
+              testID="ask-print"
+              onPress={() => void printHTML(answerPage(turn, urgent), turn.question)}
+            />
+          ) : null}
           <Action
             icon="flag"
             label={reported ? "Reported" : "Report"}
