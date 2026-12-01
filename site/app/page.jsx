@@ -504,6 +504,26 @@ tools/tinfoilkit/build.sh verify SHA256SUMS`}
               an external drive or your laptop, with a local offline AI that helps you search through them. You set it
               up while you're online, and after that it all works with no internet.
             </Question>
+            <Question q="What should I save before a long internet outage?">
+              Save what you'd otherwise look up online: first aid and medical guides, a map of where you live with
+              directions, how to make water safe and fix things, and Wikipedia for everything else. Tinfoil Kit saves
+              all of it to your laptop or an external drive, with a local AI that finds answers in it, and it all works
+              with no internet. It also picks about 20 pages worth having on paper, for when the power's out too. Keep
+              copies of your own papers as well, like IDs, insurance and important phone numbers.
+            </Question>
+            <Question q="How do I look up first aid with no internet or phone service?">
+              Save medical guides before you need them. Tinfoil Kit keeps WikiMed and the Army's medical manuals on your
+              laptop, so you can search "how to treat a wound" with no internet or phone service, and its AI answers in
+              plain words with links to the pages it used. Print the first aid pages too, in case your battery runs out.
+              The kit isn't a doctor: get trained help as soon as you can.
+            </Question>
+            <Question q="How do I get directions with no internet?">
+              Save a map before the internet goes down. Tinfoil Kit keeps a street map of where you live on your laptop,
+              with driving and walking directions, address search and the nearest hospital, pharmacy or gas station, all
+              with no internet. A laptop has no GPS, so you tell it where you are, and it lists every turn. On the road,
+              a phone with downloaded maps, like Organic Maps or Apple or Google Maps, is better: it has GPS and spoken
+              directions.
+            </Question>
             <Question q="Do I need ChatGPT or Claude?">
               Any AI chat that can read a web page works, free ones included: it reads the kit's setup instructions at
               tinfoilkit.com/llms.txt. One that can run commands on your computer, like Claude Code or Codex, checks
@@ -634,6 +654,11 @@ tools/tinfoilkit/build.sh verify SHA256SUMS`}
               Check it, like you'd check a well-read friend. Each answer links to its sources, so you can read them
               yourself. For anything medical, use it to look things up in WikiMed and the Army's medical manuals. It
               isn't a doctor: read the source, and get trained help when you can.
+            </Question>
+            <Question q="Can I set it up for my parents?">
+              Yes. Set it up on their computer, or on a drive you give them, and in an outage all they do is
+              double-click Open Tinfoil Kit. It opens in their web browser, where they can ask questions in plain words,
+              read the books or look at the map. They never type a command. Print the essentials for them too.
             </Question>
             <Question q="Can my family use it from their phones?">
               Yes. Turn on sharing, and phones and laptops on your Wi-Fi or hotspot can open it: they scan its QR code,
