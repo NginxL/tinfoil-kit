@@ -1,35 +1,90 @@
 import { getDocumentAsync } from "expo-document-picker";
-import { Paths } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
-import { Group, NoInternet, PageEnd, Pill, Row, useOffline } from "@/components/group";
+import { DownloadBand, Group, NoInternet, PageEnd, Pill, Row, useOffline } from "@/components/group";
+import { Hero, HeroBar, HeroButton, HeroNumbers, HeroText } from "@/components/hero";
 import { Icon } from "@/components/icon";
 import { addFile, describe, useAdding } from "@/kit/add";
+import { MODEL } from "@/kit/catalog";
 import { size } from "@/kit/format";
+import { ESSENTIALS } from "@/kit/guide";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
-import { store, useKit } from "@/kit/store";
+import { useOverall } from "@/kit/status";
+import { store, useKit, type State } from "@/kit/store";
 import { wipeAll } from "@/kit/wipe";
 import { column, space, useColors } from "@/theme";
 
-function freeSpace(): string {
+// What a file in the app's own folder takes, or nothing when it isn't there
+function bytes(...path: string[]): number {
   try {
-    return `${size(spaceLeft())} free of ${size(Paths.totalDiskSpace)}`;
+    const f = new File(Paths.document, ...path);
+    return f.exists ? (f.size ?? 0) : 0;
   } catch {
-    return "";
+    return 0;
   }
 }
 
-// The room left changes outside React (downloads, other apps, the testing menu's full phone), so this row reads it
-// again each time it draws, whenever the kit or the menu changes. The compiler would keep its first answer.
-function ThisPhone() {
-  "use no memo";
-  useKit();
-  useFakes();
-  return <Row icon="phone" title="This phone" detail={freeSpace()} />;
+// What the books, the map, its road data and the AI take on this phone
+function taken(state: State): { kit: number; ai: boolean } {
+  let kit = 0;
+  for (const it of Object.values(state.items)) if (it.status === "ready") kit += it.total;
+  if (state.map) kit += bytes("maps", state.map.file);
+  if (state.roads) kit += bytes("roads", state.roads.file);
+  return { kit, ai: state.items[MODEL.id]?.status === "ready" };
+}
+
+function room(): { free: number; total: number } {
+  try {
+    return { free: spaceLeft() || 0, total: Paths.totalDiskSpace || 0 };
+  } catch {
+    return { free: 0, total: 0 };
+  }
 }
 
 const openTesting = tapper(() => router.push("/settings/testing"));
+const PHONE = Platform.OS === "ios" ? (Platform.isPad ? "On this iPad" : "On this iPhone") : "On this phone";
+
+// At the top: whether the phone has what it needs for when the internet's down, what that takes and the room left,
+// with the way to more. Seven taps in a row on its numbers open the testing menu; a tap shows nothing, as the menu is
+// hidden. The room left changes outside React (downloads, other apps, the testing menu's full phone), so the card reads
+// it again each time it draws, whenever the kit or the menu changes: the compiler would keep its first answer.
+function PhoneCard() {
+  "use no memo";
+  const state = useKit();
+  useFakes();
+  const going = useOverall();
+  const { kit, ai } = taken(state);
+  const { free, total } = room();
+  const ready = ESSENTIALS.every((id) => state.items[id]?.status === "ready");
+  const what = kit ? `${size(kit)} of ${ai ? "books, maps and the AI" : "books and maps"}` : "Nothing downloaded yet";
+  const left = free ? `${size(free)} free` : ""; // nothing where the phone won't say
+  const label = left ? `${what}, ${left}` : what;
+  return (
+    <Hero
+      testID="phone-card"
+      kicker={PHONE}
+      icon="phone"
+      title={ready ? "Ready for when the internet goes down" : going ? "Getting your phone ready" : "Not ready yet"}
+    >
+      {ready || going ? null : <HeroText>Choose what to download while you have internet.</HeroText>}
+      <Pressable testID="this-phone" accessibilityLabel={label} onPress={openTesting}>
+        <HeroBar parts={total ? [kit / total, Math.max(0, total - free - kit) / total] : [0]} label={label} />
+        <HeroNumbers left={what} right={left} />
+      </Pressable>
+      {ready || going ? (
+        <HeroButton
+          testID="add-more"
+          title={ready ? "Add more" : "See downloads"}
+          onPress={() => router.push("/downloads")}
+        />
+      ) : (
+        <HeroButton testID="choose-downloads" title="Choose what to download" onPress={() => router.push("/guide")} />
+      )}
+    </Hero>
+  );
+}
 
 const NEARBY = Platform.OS === "ios" ? "AirDrop" : "Quick Share";
 
@@ -153,6 +208,8 @@ export function Settings() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
+      <DownloadBand />
+      <PhoneCard />
       <Group>
         {offline ? null : (
           <Row
@@ -180,12 +237,6 @@ export function Settings() {
           go
           onPress={() => router.push("/settings/feedback")}
         />
-      </Group>
-      <Group>
-        {/* Seven taps in a row open the testing menu. A tap shows nothing, as the menu is hidden. */}
-        <Pressable testID="this-phone" onPress={openTesting}>
-          <ThisPhone />
-        </Pressable>
       </Group>
       {offline ? down : prepare}
       {offline ? prepare : down}

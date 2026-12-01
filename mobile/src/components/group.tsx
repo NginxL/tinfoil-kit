@@ -1,4 +1,5 @@
 import { NetworkStateType, useNetworkState } from "expo-network";
+import { router } from "expo-router";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import {
   Alert,
@@ -17,6 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMetered } from "../../modules/kit-files";
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
+import { useOverall } from "@/kit/status";
+import { useKit } from "@/kit/store";
 import { ios26, radius, space, useColors } from "@/theme";
 
 // Each platform's own lists: iOS's grouped sections, one rounded card with lines between its rows, and Android's
@@ -55,6 +58,46 @@ export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
         <Text style={[styles.bandTitle, { color: c.ink }]}>No internet</Text>
         <Text style={[styles.bandText, { color: c.mute }]}>Everything on this phone still works.</Text>
       </View>
+    </View>
+  );
+}
+
+// At the top of each part of the app while anything downloads: how many, how far along all together, and what it's
+// waiting for, if anything. A tap opens Downloads.
+export function DownloadBand({ style }: { style?: StyleProp<ViewStyle> }) {
+  const c = useColors();
+  const going = useOverall();
+  const offline = useOffline();
+  const onWifi = useOnWifi();
+  const { cellular } = useKit();
+  if (!going) return null;
+  const all = going.total ? Math.floor((100 * going.received) / going.total) : 0;
+  const title = offline
+    ? "Waiting for the internet"
+    : !onWifi && !cellular
+      ? "Waiting for Wi-Fi"
+      : going.count > 1
+        ? `Downloading ${Math.min(going.count, going.done + 1)} of ${going.count}`
+        : "Downloading";
+  // The shadow outside, and the bar along the bottom clipped to the pill's round ends inside
+  return (
+    <View style={[styles.going, style]}>
+      <Pressable
+        testID="download-band"
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${all}%`}
+        accessibilityHint="Opens Downloads"
+        onPress={() => router.push("/downloads")}
+        style={({ pressed }) => [styles.goingPill, { backgroundColor: pressed ? c.pressed : c.cell }]}
+      >
+        <Icon name="download" color={c.accent} size={26} />
+        <Text numberOfLines={1} style={[styles.goingTitle, { color: c.ink }]}>
+          {title}
+        </Text>
+        <Text style={[styles.goingNumber, { color: c.ink }]}>{all}%</Text>
+        <Icon name="forward" color={c.mute} size={14} />
+        <View style={[styles.goingBar, { width: `${all}%`, backgroundColor: c.accent }]} />
+      </Pressable>
     </View>
   );
 }
@@ -395,6 +438,26 @@ const styles = StyleSheet.create({
   },
   bandTitle: { fontSize: android ? 16 : 17, fontWeight: "600" },
   bandText: { fontSize: android ? 14 : 15, marginTop: 2 },
+  going: {
+    borderRadius: 24,
+    marginHorizontal: space.l,
+    marginBottom: space.l,
+    boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.12)",
+  },
+  goingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.m,
+    minHeight: 48,
+    borderRadius: 24,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    paddingLeft: space.m,
+    paddingRight: space.l,
+  },
+  goingTitle: { flex: 1, fontSize: android ? 16 : 17 },
+  goingNumber: { fontSize: android ? 16 : 17, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  goingBar: { position: "absolute", left: 0, bottom: 0, height: 3 },
 });
 
 // Hands a link to the phone. When nothing takes it, as a tablet takes no call and a phone with no email app no email,

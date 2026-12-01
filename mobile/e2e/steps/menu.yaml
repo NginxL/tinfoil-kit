@@ -1,4 +1,4 @@
-# The hidden testing menu: seven taps on This phone in Settings
+# The hidden testing menu: seven taps on the numbers on the card at the top of Settings
 appId: com.tinfoilkit.app
 ---
 - runFlow: settings.yaml

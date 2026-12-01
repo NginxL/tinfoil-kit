@@ -5,7 +5,7 @@ appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "The testing menu: seven taps on This phone"
+    label: "The testing menu: seven taps on the numbers atop Settings"
 - runFlow: steps/menu.yaml
 - assertVisible: "Tinfoil Kit .*"
 - assertVisible: "From commit .*"

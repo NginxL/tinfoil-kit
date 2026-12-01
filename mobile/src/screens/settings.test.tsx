@@ -2,14 +2,21 @@ import { expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
+import { router } from "expo-router";
+
 import { catalog } from "@/kit/catalog";
+import { size } from "@/kit/format";
+import { ESSENTIALS } from "@/kit/guide";
 import { fake } from "@/kit/qa";
 import { store } from "@/kit/store";
 
 import { Settings } from "./settings";
 
 let mockReachable: boolean | undefined = true;
-jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: mockReachable }) }));
+jest.mock("expo-network", () => ({
+  NetworkStateType: { WIFI: "WIFI", ETHERNET: "ETHERNET" },
+  useNetworkState: () => ({ isInternetReachable: mockReachable, type: "WIFI" }),
+}));
 // The menu's button at the top left, which iOS draws in its bar
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
@@ -18,7 +25,11 @@ jest.mock("expo-router", () => ({
 const mockRemoved: string[] = [];
 const mockEmptied: string[] = [];
 const mockForgetPages = jest.fn(async () => {});
-jest.mock("../../modules/kit-files", () => ({ forgetPages: () => mockForgetPages(), closeRoads: async () => {} }));
+jest.mock("../../modules/kit-files", () => ({
+  forgetPages: () => mockForgetPages(),
+  closeRoads: async () => {},
+  useMetered: () => false,
+}));
 jest.mock("@/kit/downloads", () => ({
   libraryPath: () => "/docs/library",
   removeBook: (id: string) => {
@@ -64,12 +75,31 @@ test("with internet, getting ready comes first; with none, what works when it's 
   expect(order()).toEqual(["chapter-online", "chapter-offline"]);
 });
 
-test("This phone shows the room left again when the testing menu pretends the phone is full", async () => {
+test("the card at the top: not ready, then getting ready, then ready, with the room left", async () => {
   await render(<Settings />);
-  expect(screen.queryByText(/^200 MB free of/)).toBeNull();
+  expect(screen.getByText("Not ready yet")).toBeOnTheScreen();
+  expect(screen.getByText("Choose what to download")).toBeOnTheScreen();
+  expect(screen.getByText("Nothing downloaded yet")).toBeOnTheScreen();
+
+  await act(async () => store.welcome(ESSENTIALS));
+  expect(screen.getByText("Getting your phone ready")).toBeOnTheScreen();
+  expect(screen.getByTestId("download-band")).toBeOnTheScreen(); // and the band above it, while they download
+
+  await act(async () => {
+    for (const id of ESSENTIALS) store.update(id, { status: "ready", received: 5e8, total: 5e8 });
+  });
+  expect(screen.getByText("Ready for when the internet goes down")).toBeOnTheScreen();
+  expect(screen.getByText(`${size(5e8 * ESSENTIALS.length)} of books and maps`)).toBeOnTheScreen();
+  expect(screen.queryByTestId("download-band")).toBeNull();
+  await userEvent.setup().press(screen.getByText("Add more"));
+  expect(router.push).toHaveBeenLastCalledWith("/downloads");
+
+  // The room left, read again when the testing menu pretends the phone is full
+  expect(screen.queryByText("200 MB free")).toBeNull();
   await act(async () => fake({ full: true }));
-  expect(screen.getByText(/^200 MB free of/)).toBeOnTheScreen();
+  expect(screen.getByText("200 MB free")).toBeOnTheScreen();
   await act(async () => fake({ full: false }));
+  await act(async () => store.startOver(false));
 });
 
 test("Wipe all data, once you say so, leaves the phone as a fresh install has it, books' stored pages too", async () => {

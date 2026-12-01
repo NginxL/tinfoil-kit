@@ -1,6 +1,6 @@
 # Settings, at the top of its screen: from the menu, after going back to the tabs from any page over them, like the
-# testing menu. When This phone isn't on screen, it's scrolled up to it, then to the top, clear of iOS's see-through
-# bar.
+# testing menu. When the numbers on the card at its top aren't on screen, it's scrolled up to them, then to the top,
+# clear of iOS's see-through bar.
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -20,4 +20,5 @@ appId: com.tinfoilkit.app
       - swipe:
           start: "50%, 40%"
           end: "50%, 80%"
-- assertVisible: "Use mobile data"
+- assertVisible:
+    id: "phone-card"

@@ -21,7 +21,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, openLink, useOffline, useOnline, useOnWifi } from "@/components/group";
+import { DownloadBand, Group, NoInternet, openLink, useOffline, useOnline, useOnWifi } from "@/components/group";
 import { Hero, HeroBar, HeroButton, HeroNumbers, HeroText, PhoneArt } from "@/components/hero";
 import { Icon, type icons } from "@/components/icon";
 import { deleteChat, MenuButton } from "@/components/menu";
@@ -371,6 +371,7 @@ export function Ask() {
         onLayout={() => scroll.current?.measureInWindow((x, y, w, height) => setBox({ height, y }))}
       >
         <NoInternet />
+        {chat ? <DownloadBand /> : null /* before the first question, the card that leads Ask shows them */}
         {chat ? (
           // The last question at the top, its answer written under it, as the newest chat apps do: it's read from the
           // start while it's written. It's at least the screen's height, so it can always rise that far.

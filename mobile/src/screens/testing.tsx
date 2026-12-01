@@ -82,7 +82,7 @@ function sure(title: string, message: string, verb: string, act: () => void) {
 }
 
 // The testing menu, hidden in every build (qa.ts): what this build is, pretend states that are hard to make happen on a
-// real phone, ways to start over, and what the app keeps. Seven taps on This phone in Settings open it.
+// real phone, ways to start over, and what the app keeps. Seven taps on the numbers on the card atop Settings open it.
 export function Testing() {
   const c = useColors();
   const kit = useKit();

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, type AlertButton } from "react-native";
 
 import { Button } from "@/components/button";
-import { Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline, useOnWifi } from "@/components/group";
+import { DownloadBand, Group, Kicker, NoInternet, PageEnd, Prep, Row, useOffline, useOnWifi } from "@/components/group";
 import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { cover, known } from "@/kit/books";
@@ -132,6 +132,7 @@ export function Library() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <MenuButton title="Reading" />
       <NoInternet />
+      {getting.length === 0 ? <DownloadBand /> : null /* each book's own row shows how it's going */}
       {mine.length === 0 ? <ReadyCard /> : null}
       {getting.length > 0 ? (
         <Group>

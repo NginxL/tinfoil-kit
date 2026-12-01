@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Route, RouteMode } from "../../modules/kit-files";
 
 import { Button } from "@/components/button";
-import { Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
+import { DownloadBand, Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { MenuButton, openMenu, useWide } from "@/components/menu";
 import { Progress } from "@/components/progress";
@@ -137,6 +137,7 @@ function Picker({
         ListHeaderComponent={
           <>
             <NoInternet />
+            {download ? null : <DownloadBand />}
             {download ? (
               <Downloading d={download} />
             ) : (
@@ -317,6 +318,7 @@ function Shown({
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
         <NoInternet style={styles.onMap} />
+        <DownloadBand style={styles.onMap} />
         <View style={[styles.bar, guided && styles.right]} pointerEvents="box-none">
           {guided ? null : (
             <>
