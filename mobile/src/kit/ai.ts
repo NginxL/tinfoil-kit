@@ -41,7 +41,7 @@ export function aiFor(builtIn: AIState, fits: boolean, model?: Item): AI {
 // Settings, say) and every few seconds while it downloads. Undefined till it's known.
 export function useAI(): AI | undefined {
   const fakes = useFakes();
-  const model = useKit().items[MODEL.id];
+  const model = useKit((s) => s.items[MODEL.id]);
   const [builtIn, setBuiltIn] = useState<AIState>();
   const [fits] = useState(phone.aiFits);
   useEffect(() => {

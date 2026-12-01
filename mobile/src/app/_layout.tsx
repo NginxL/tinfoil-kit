@@ -35,7 +35,7 @@ store.load().then(() => {
 
 export default function RootLayout() {
   const loaded = useLoaded();
-  const { welcomed } = useKit();
+  const welcomed = useKit((s) => s.welcomed);
   const c = useColors();
   const [opening, setOpening] = useState(true);
   const header = { ...useHeader(), headerShown: true };

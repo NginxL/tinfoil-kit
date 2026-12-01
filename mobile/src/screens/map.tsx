@@ -50,7 +50,8 @@ const FOLLOW: Record<RouteMode, { zoom: number; pitch: number }> = {
 };
 
 export function MapScreen() {
-  const { map, mapDownload } = useKit();
+  const map = useKit((s) => s.map);
+  const mapDownload = useKit((s) => s.mapDownload);
   if (map)
     return <Shown id={map.place} file={map.file} download={mapDownload} onChange={() => router.push("/map/places")} />;
   return <Picker download={mapDownload} />;
@@ -58,7 +59,8 @@ export function MapScreen() {
 
 // Another place, or the newest map of this one: a screen of its own over the map, which a pick goes back to
 export function MapPlaces() {
-  const { map, mapDownload } = useKit();
+  const map = useKit((s) => s.map);
+  const mapDownload = useKit((s) => s.mapDownload);
   return <Picker mine={map} download={mapDownload} onDone={() => router.back()} />;
 }
 
@@ -90,7 +92,8 @@ function Picker({
 }) {
   const c = useColors();
   const newest = useNewest();
-  const { roads, roadsDownload } = useKit();
+  const roads = useKit((s) => s.roads);
+  const roadsDownload = useKit((s) => s.roadsDownload);
   const [typed, setTyped] = useState("");
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>();

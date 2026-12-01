@@ -10,6 +10,25 @@ const MOST = 32 << 20; // a directory or description bigger than this, packed or
 const NONE = 1;
 const GZIP = 2;
 const MERCATOR = 85.0511287798; // the latitude where Web Mercator's square world ends
+const STEP = 0xfff; // tiles between looks at the clock: see Rest
+
+// A big area's map has a million tiles or more to go through, which in one go would keep the app's JavaScript from
+// everything else for seconds, the screens frozen. So it goes through them in steps of a few milliseconds, each
+// followed by a turn for the rest of the app.
+export type Rest = () => Promise<void> | undefined;
+
+export function pace(ms = 20): Rest {
+  let since = Date.now();
+  return () => {
+    if (Date.now() - since < ms) return undefined;
+    return new Promise<void>((resolve) =>
+      setTimeout(() => {
+        since = Date.now();
+        resolve();
+      }, 0),
+    );
+  };
+}
 
 export type Header = {
   rootOffset: number;
@@ -170,22 +189,51 @@ class Bytes {
   }
 }
 
-export function readDirectory(b: Uint8Array): Entries {
+// A directory's entries, stopping every few thousand for planning's steps
+function* entries(b: Uint8Array): Generator<undefined, Entries> {
   const at = { i: 0 };
   const n = varint(b, at);
   const e = new Entries();
   let id = 0;
   for (let k = 0; k < n; k++) {
+    if ((k & STEP) === STEP) yield;
     id += varint(b, at);
     e.push(id, 0, 0, 0);
   }
-  for (let k = 0; k < n; k++) e.runs[k] = varint(b, at);
-  for (let k = 0; k < n; k++) e.lengths[k] = varint(b, at);
   for (let k = 0; k < n; k++) {
+    if ((k & STEP) === STEP) yield;
+    e.runs[k] = varint(b, at);
+  }
+  for (let k = 0; k < n; k++) {
+    if ((k & STEP) === STEP) yield;
+    e.lengths[k] = varint(b, at);
+  }
+  for (let k = 0; k < n; k++) {
+    if ((k & STEP) === STEP) yield;
     const v = varint(b, at);
     e.offsets[k] = v === 0 && k > 0 ? e.offsets[k - 1] + e.lengths[k - 1] : v - 1;
   }
   return e;
+}
+
+export function readDirectory(b: Uint8Array): Entries {
+  return done(entries(b));
+}
+
+// Work that stops now and then, run through at once, or in steps with a turn for the app between them
+function done<T>(work: Generator<undefined, T>): T {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+async function inSteps<T>(work: Generator<undefined, T>, rest: Rest): Promise<T> {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    await rest();
+  }
 }
 
 export function writeDirectory(e: Entries, from = 0, to = e.n): Uint8Array {
@@ -229,7 +277,9 @@ export function tileId(z: number, x: number, y: number): number {
         x = s - 1 - x;
         y = s - 1 - y;
       }
-      [x, y] = [y, x];
+      const t = x;
+      x = y;
+      y = t;
     }
   }
   return id;
@@ -275,13 +325,10 @@ export function cover(box: Box, z: number): Range[] {
       out.push([first, first + side * side]);
       return;
     }
-    for (const [dx, dy] of [
-      [0, 0],
-      [1, 0],
-      [0, 1],
-      [1, 1],
-    ])
-      visit(k + 1, 2 * x + dx, 2 * y + dy);
+    visit(k + 1, 2 * x, 2 * y);
+    visit(k + 1, 2 * x + 1, 2 * y);
+    visit(k + 1, 2 * x, 2 * y + 1);
+    visit(k + 1, 2 * x + 1, 2 * y + 1);
   };
   visit(0, 0, 0);
   return merge(out);
@@ -290,9 +337,17 @@ export function cover(box: Box, z: number): Range[] {
 // What an area's map holds: every tile up to zoom `world`, and the tiles in its boxes from there to zoom `detail`.
 export type Area = { world: number; detail: number; boxes: Box[] };
 
-export function wanted({ world, detail, boxes }: Area): Range[] {
+export function wanted(area: Area): Range[] {
+  return done(covering(area));
+}
+
+function* covering({ world, detail, boxes }: Area): Generator<undefined, Range[]> {
   const ranges: Range[] = [[0, (4 ** (world + 1) - 1) / 3]];
-  for (let z = world + 1; z <= detail; z++) for (const box of boxes) ranges.push(...cover(box, z));
+  for (let z = world + 1; z <= detail; z++)
+    for (const box of boxes) {
+      yield;
+      ranges.push(...cover(box, z));
+    }
   return merge(ranges);
 }
 
@@ -314,8 +369,8 @@ const GAP = 64 << 10; // tiles this close are downloaded together, the bytes bet
 const PART = 8 << 20; // a part's most: a failed part starts over
 
 // Works out which of the world map's bytes the area needs, reading only its directories.
-export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
-  const want = wanted(area);
+export async function plan(read: Read, area: Area, most = PART, rest = pace()): Promise<Plan> {
+  const want = await inSteps(covering(area), rest);
   const directory = (offset: number, length: number) => {
     if (length > MOST) throw damaged();
     return read(offset, length);
@@ -339,6 +394,7 @@ export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
     };
     const needed: number[] = [];
     for (let k = 0, j = 0; k < dir.n; k++) {
+      if ((k & STEP) === STEP) await rest();
       if (dir.runs[k] !== 0) continue;
       const [a, b] = spans(k);
       while (j < want.length && want[j][1] <= a) j++;
@@ -363,11 +419,12 @@ export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
       }
     }
     for (let k = 0, j = 0; k < dir.n; k++) {
+      if ((k & STEP) === STEP) await rest();
       const [a, b] = spans(k);
       while (j < want.length && want[j][1] <= a) j++;
       if (dir.runs[k] === 0) {
         const leaf = leaves.get(k);
-        if (leaf) await walk(readDirectory(inflate(leaf, ic)), b, depth + 1);
+        if (leaf) await walk(await inSteps(entries(inflate(leaf, ic)), rest), b, depth + 1);
         continue;
       }
       for (let i = j; i < want.length && want[i][0] < b; i++) {
@@ -376,48 +433,80 @@ export async function plan(read: Read, area: Area, most = PART): Promise<Plan> {
       }
     }
   };
-  await walk(readDirectory(inflate(rootBytes, ic)), Infinity, 0);
+  await walk(await inSteps(entries(inflate(rootBytes, ic)), rest), Infinity, 0);
 
-  // The parts: the tiles' bytes in the order the world map keeps them, each tile once however many ids share it
-  const order = new Uint32Array(tiles.n);
-  for (let k = 0; k < tiles.n; k++) order[k] = k;
-  order.sort((a, b) => tiles.offsets[a] - tiles.offsets[b]);
+  // The parts: the tiles' bytes in the order the world map keeps them, each tile's once however many ids share them.
+  // Protomaps' keeps them in the order of the tiles' ids, as the tiles came here, but for a tile that shares an earlier
+  // tile's bytes (the sea's, say): only those go back, and few different bytes are shared, so only they need sorting.
+  const n = tiles.n;
+  const ahead = new Uint32Array(n); // the tiles whose bytes come after all those before them, in order
+  let a = 0;
+  const shared = new Map<number, number>(); // where the bytes that go back are, and how long
+  for (let k = 0, last = -1; k < n; k++) {
+    if ((k & STEP) === STEP) await rest();
+    const offset = tiles.offsets[k];
+    if (offset > last) {
+      last = offset;
+      ahead[a++] = k;
+    } else if (!shared.has(offset)) shared.set(offset, tiles.lengths[k]);
+  }
+  const back = Float64Array.from(shared.keys()).sort();
   const parts: Part[] = [];
   let bytes = 0;
   let contents = 0;
-  let last = -1;
-  let moved = 0; // where the last tile went in the area's tile data
-  for (const k of order) {
-    const offset = tiles.offsets[k];
-    if (offset !== last) {
-      last = offset;
-      contents++;
-      const part = parts[parts.length - 1];
-      const end = offset + tiles.lengths[k];
-      if (part && offset - (part.offset + part.length) <= GAP && end - part.offset <= most) {
-        moved = bytes - part.length + (offset - part.offset);
-        bytes += Math.max(0, end - (part.offset + part.length));
-        part.length = Math.max(part.length, end - part.offset);
-      } else {
-        moved = bytes;
-        parts.push({ offset, length: tiles.lengths[k] });
-        bytes += tiles.lengths[k];
-      }
+  // Where a tile's bytes go in the area's tile data: with the part before when they're near it
+  const add = (offset: number, length: number) => {
+    contents++;
+    const part = parts[parts.length - 1];
+    const end = offset + length;
+    if (part && offset - (part.offset + part.length) <= GAP && end - part.offset <= most) {
+      const moved = bytes - part.length + (offset - part.offset);
+      bytes += Math.max(0, end - (part.offset + part.length));
+      part.length = Math.max(part.length, end - part.offset);
+      return moved;
     }
-    tiles.offsets[k] = moved;
+    parts.push({ offset, length });
+    bytes += length;
+    return bytes - length;
+  };
+  const moved = new Float64Array(a); // each of ahead's
+  const movedBack = new Map<number, number>();
+  for (let i = 0, j = 0; i < a || j < back.length;) {
+    if ((i & STEP) === STEP) await rest();
+    const offset = i < a ? tiles.offsets[ahead[i]] : Infinity;
+    if (j < back.length && back[j] < offset) {
+      movedBack.set(back[j], add(back[j], shared.get(back[j])!));
+      j++;
+      continue;
+    }
+    moved[i] = add(offset, tiles.lengths[ahead[i]]);
+    if (j < back.length && back[j] === offset) movedBack.set(back[j++], moved[i]);
+    i++;
+  }
+  for (let k = 0, i = 0; k < n; k++) {
+    if ((k & STEP) === STEP) await rest();
+    tiles.offsets[k] = i < a && ahead[i] === k ? moved[i++] : movedBack.get(tiles.offsets[k])!;
   }
   return { header, metadata, tiles, contents, parts, bytes };
 }
 
 // The area's map file up to its tile data: its header, directories and description. The parts follow, in order.
-export function head(p: Plan, area: Area, home: { lon: number; lat: number; zoom: number }): Uint8Array {
-  const { root, leaves } = directories(p.tiles);
+export async function head(
+  p: Plan,
+  area: Area,
+  home: { lon: number; lat: number; zoom: number },
+  rest = pace(),
+): Promise<Uint8Array> {
+  const { root, leaves } = await directories(p.tiles, rest);
   // MapLibre takes zooms, bounds and center from the description before the header: let the header say them
   const described = { ...p.metadata };
   for (const key of ["minzoom", "maxzoom", "bounds", "center"]) delete described[key];
   const metadata = gzipSync(strToU8(JSON.stringify(described)));
   let addressed = 0;
-  for (let k = 0; k < p.tiles.n; k++) addressed += p.tiles.runs[k];
+  for (let k = 0; k < p.tiles.n; k++) {
+    if ((k & STEP) === STEP) await rest();
+    addressed += p.tiles.runs[k];
+  }
   const at = HEADER + root.length + metadata.length + leaves.length;
   const header = writeHeader({
     ...p.header,
@@ -453,15 +542,19 @@ export function head(p: Plan, area: Area, home: { lon: number; lat: number; zoom
 }
 
 // All the entries in the root when they fit in a reader's first read, otherwise in leaves of a few thousand each,
-// bigger until the root that points at them fits.
-export function directories(tiles: Entries): { root: Uint8Array; leaves: Uint8Array } {
-  const all = gzipSync(writeDirectory(tiles));
-  if (HEADER + all.length <= FIRST) return { root: all, leaves: new Uint8Array(0) };
+// bigger until the root that points at them fits. More entries than the first read has bytes would need less than a
+// byte each, which real tiles' lengths alone never pack into.
+export async function directories(tiles: Entries, rest = pace()): Promise<{ root: Uint8Array; leaves: Uint8Array }> {
+  if (tiles.n <= FIRST) {
+    const all = gzipSync(writeDirectory(tiles));
+    if (HEADER + all.length <= FIRST) return { root: all, leaves: new Uint8Array(0) };
+  }
   for (let size = 4096; ; size *= 2) {
     const root = new Entries();
     const blobs: Uint8Array[] = [];
     let at = 0;
     for (let k = 0; k < tiles.n; k += size) {
+      await rest();
       const leaf = gzipSync(writeDirectory(tiles, k, Math.min(tiles.n, k + size)));
       root.push(tiles.ids[k], at, leaf.length, 0);
       blobs.push(leaf);

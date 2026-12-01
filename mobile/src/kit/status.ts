@@ -2,7 +2,7 @@ import { book, MODEL } from "@/kit/catalog";
 import { duration, size } from "@/kit/format";
 import { mapBytes, roadsBytes, sizeOf } from "@/kit/guide";
 import { place } from "@/kit/places";
-import { useKit, type Item, type MapDownload, type RoadsDownload, type State } from "@/kit/store";
+import { store, useKit, type Item, type MapDownload, type RoadsDownload, type State } from "@/kit/store";
 
 // One line for a book's state on this phone, with the time left once it's known (timeLeft).
 export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string, offline?: boolean): string {
@@ -166,6 +166,10 @@ export function overall(at = Date.now()): Overall | undefined {
 // The same, for a screen, from the state it shows: kept up to date here too, so it never lags the screen
 export function useOverall(): Overall | undefined {
   "use no memo";
-  keepBatch(useKit());
+  // redrawn as the downloads change, not with the rest of the state
+  useKit((s) => s.items);
+  useKit((s) => s.mapDownload);
+  useKit((s) => s.roadsDownload);
+  keepBatch(store.get());
   return overall();
 }

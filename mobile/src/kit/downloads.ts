@@ -26,7 +26,7 @@ import { size } from "@/kit/format";
 import { FORGOTTEN, fileName, fileUrl, headers } from "@/kit/home";
 import { checksum, findFile, ZIM, type ZimFile } from "@/kit/kiwix";
 import { FAILED, faked, spaceLeft } from "@/kit/qa";
-import { store as kitStore, type Store } from "@/kit/store";
+import { store as kitStore, type Item, type Store } from "@/kit/store";
 
 // What this needs from the phone, so the tests can stand in for it.
 export type Phone = {
@@ -99,10 +99,13 @@ export function createDownloads(store: Store, phone: Phone) {
   // Brings the store up to date with the phone's downloads, and stops the ones it no longer wants: a book that was
   // removed, or one that started before mobile data was allowed or turned off (iOS and Android fix that when a
   // download starts).
+  // All of it in one change of the store, so screens redraw once a look, not once a book.
   async function look() {
     const seen = new Set<string>();
-    for (const b of await phone.books()) {
-      const { items, cellular } = store.get();
+    const changes: [string, Partial<Item>][] = [];
+    const list = await phone.books();
+    const { items, cellular } = store.get();
+    for (const b of list) {
       const it = items[b.book];
       if (it?.task !== b.id) {
         if (b.state === "downloading" || b.state === "downloaded") phone.stop(b.id);
@@ -112,19 +115,20 @@ export function createDownloads(store: Store, phone: Phone) {
       seen.add(b.book);
       if (b.state === "downloading" && b.cellular !== (cellular && !it.from)) {
         phone.stop(b.id);
-        store.update(b.book, { status: "queued", received: 0, task: undefined });
+        changes.push([b.book, { status: "queued", received: 0, task: undefined }]);
       } else if (b.state === "downloading") {
-        store.update(b.book, { received: b.received ?? 0, ...(b.total ? { total: b.total } : {}) });
+        changes.push([b.book, { received: b.received ?? 0, ...(b.total ? { total: b.total } : {}) }]);
       } else if (b.state === "downloaded") {
-        store.update(b.book, { status: "checking", received: it.total });
+        changes.push([b.book, { status: "checking", received: it.total }]);
       } else if (b.state === "ready") {
-        store.update(b.book, { status: "ready", received: it.total, task: undefined });
+        changes.push([b.book, { status: "ready", received: it.total, task: undefined }]);
         phone.forget(b.id);
       } else {
-        store.update(b.book, { status: "failed", error: b.error ?? "The download stopped", task: undefined });
+        changes.push([b.book, { status: "failed", error: b.error ?? "The download stopped", task: undefined }]);
         phone.forget(b.id);
       }
     }
+    store.updateMany(changes);
     return seen;
   }
 

@@ -69,7 +69,7 @@ export const YEARLY = [...products("yearly", "a"), ...products("yearly", "b")];
 
 export type Jar = { version: "a" | "b"; library: boolean; ids: string[]; yearly: string[]; backer: string };
 
-export function jar(s: State, fakes = faked()): Jar {
+export function jar(s: Pick<State, "tips" | "tipSeed">, fakes = faked()): Jar {
   const tips = s.tips ?? BUILT;
   const v = fakes.tipVersion ?? versionOf(tips, s.tipSeed ?? "");
   const { library } = (v === "b" && tips.b) || tips.a;
@@ -83,7 +83,9 @@ export function amountOf(id: string): number {
 }
 
 export function useJar(): Jar {
-  return jar(useKit(), useFakes());
+  const tips = useKit((s) => s.tips);
+  const tipSeed = useKit((s) => s.tipSeed);
+  return jar({ tips, tipSeed }, useFakes());
 }
 
 let reading = false;

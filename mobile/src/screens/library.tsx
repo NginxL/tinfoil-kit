@@ -114,7 +114,10 @@ function useCovers(files: string[]): Record<string, string | null> {
 
 // Reading: the books on their way, then the ones on this phone, as the phone's own lists
 export function Library() {
-  const { items, cellular, tipped, noTipCard } = useKit();
+  const items = useKit((s) => s.items);
+  const cellular = useKit((s) => s.cellular);
+  const tipped = useKit((s) => s.tipped);
+  const noTipCard = useKit((s) => s.noTipCard);
   const jar = useJar();
   const offline = useOffline();
   const onWifi = useOnWifi();

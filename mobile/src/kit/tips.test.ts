@@ -71,7 +71,7 @@ test("a test splits phones about half and half, each always the same way, and a 
 
 test("each version tips, once or every year, and backs with its own store products", () => {
   const seed = Array.from({ length: 50 }, (_, i) => `s${i}`).find((s) => versionOf(TEST, s) === "b")!;
-  const b = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { ...TEST, at: 1 } });
+  const b = jar({ tipSeed: seed, tips: { ...TEST, at: 1 } });
   expect(b).toEqual({
     version: "b",
     library: true,
@@ -79,7 +79,7 @@ test("each version tips, once or every year, and backs with its own store produc
     yearly: ["yearly.b.1", "yearly.b.2", "yearly.b.3", "yearly.b.4", "yearly.b.5", "yearly.b.6", "yearly.b.7"],
     backer: "backer.b",
   });
-  const a = jar({ welcomed: true, cellular: false, items: {}, tipSeed: seed, tips: { a: TEST.a, at: 1 } });
+  const a = jar({ tipSeed: seed, tips: { a: TEST.a, at: 1 } });
   expect(a.ids.slice(0, 2)).toEqual(["tip.a.1", "tip.a.2"]); // the two tips there were before Another amount
   expect(a.backer).toBe("backer.a");
   // a phone finds the yearly tip it gives in either version, and each product is the same amount in both
@@ -87,9 +87,9 @@ test("each version tips, once or every year, and backs with its own store produc
   expect(amountOf("yearly.b.4")).toBe(amountOf("tip.a.4"));
   expect(TIERS.map((t) => t.title)).toEqual(["Tip the dev", "Support continued development"]);
   // the testing menu picks a version, and the card in Reading, whatever the website says
-  const faked = jar({ welcomed: true, cellular: false, items: {}, tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
+  const faked = jar({ tips: { ...TEST, at: 1 } }, { tipVersion: "b" });
   expect(faked.version).toBe("b");
-  expect(jar({ welcomed: true, cellular: false, items: {} }, { tipCard: true }).library).toBe(true);
+  expect(jar({}, { tipCard: true }).library).toBe(true);
 });
 
 test("reads the switch at most once a day, without cookies, and keeps the last good one", async () => {
@@ -171,7 +171,7 @@ test("the yearly tip given is the store's, and the pretend store's is the one it
 
 test("the store setup script makes every product the app sells, at the price the pretend store shows", () => {
   const sold = (["a", "b"] as const).flatMap((v) => {
-    const j = jar({ welcomed: true, cellular: false, items: {} }, { tipVersion: v });
+    const j = jar({}, { tipVersion: v });
     return [...j.ids, ...j.yearly, j.backer];
   });
   expect(PRODUCTS.map((p) => p.id)).toEqual(sold);

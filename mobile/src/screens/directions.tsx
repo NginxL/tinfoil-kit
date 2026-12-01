@@ -211,7 +211,8 @@ export function RoadsPrep({ p, d }: { p: Place; d?: RoadsDownload }) {
 // Over the map while the road data downloads or is prepared, after the map's own download
 export function RoadsNote({ p, style }: { p: Place; style: StyleProp<ViewStyle> }) {
   const c = useColors();
-  const { roadsDownload: d, mapDownload } = useKit();
+  const d = useKit((s) => s.roadsDownload);
+  const mapDownload = useKit((s) => s.mapDownload);
   const done = usePreparing(d?.status === "preparing");
   if (!d || d.place !== p.id || mapDownload) return null;
   return (
@@ -231,7 +232,9 @@ export function RoadsNote({ p, style }: { p: Place; style: StyleProp<ViewStyle> 
 // picks where directions start.
 export function MapSearch() {
   const c = useColors();
-  const { map, roads, roadsDownload } = useKit();
+  const map = useKit((s) => s.map);
+  const roads = useKit((s) => s.roads);
+  const roadsDownload = useKit((s) => s.roadsDownload);
   const start = useLocalSearchParams<{ for?: string }>().for === "from";
   const p = map ? place(map.place) : undefined;
   const ready = !!p && roads?.place === p.id;
@@ -808,7 +811,7 @@ export function GuideCard({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { quiet } = useKit();
+  const quiet = useKit((s) => s.quiet);
   const { route, at } = guided;
   const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s; // clear of the tab bar, as the trip card is
   const { s, far, step } = upNext(guided, p.imperial, trip.to);

@@ -49,7 +49,9 @@ const pretty = (code: string) => code.replace(/^(\d{4})(\d{4})$/, "$1 $2");
 // over TLS with this phone's own key. Its QR code, like a kit's, names the key, so nothing else can pose as this phone.
 export function Share() {
   const c = useColors();
-  const { items, map, shareCode } = useKit();
+  const items = useKit((s) => s.items);
+  const map = useKit((s) => s.map);
+  const shareCode = useKit((s) => s.shareCode);
   const [state, setState] = useState<Sharing>();
   const [problem, setProblem] = useState<string>();
   const name = phoneName();

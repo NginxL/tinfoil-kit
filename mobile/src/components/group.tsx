@@ -70,7 +70,7 @@ export function DownloadBand({ style }: { style?: StyleProp<ViewStyle> }) {
   const going = useOverall();
   const offline = useOffline();
   const onWifi = useOnWifi();
-  const { cellular } = useKit();
+  const cellular = useKit((s) => s.cellular);
   if (!going) return null;
   const all = going.total ? Math.floor((100 * going.received) / going.total) : 0;
   const title = offline

@@ -144,7 +144,7 @@ function BookRow({ id, it }: { id: string; it?: Item }) {
 // A download's line and gauge, as Reading shows a book's: the AI's on its page, and centered in Ask
 export function Getting({ id, it, centered }: { id: string; it: Item; centered?: boolean }) {
   const c = useColors();
-  const { cellular } = useKit();
+  const cellular = useKit((s) => s.cellular);
   const offline = useOffline();
   const onWifi = useOnWifi();
   const failed = it.status === "failed";
@@ -169,7 +169,7 @@ export function Getting({ id, it, centered }: { id: string; it: Item; centered?:
 
 function AIRow() {
   const c = useColors();
-  const it = useKit().items[MODEL.id];
+  const it = useKit((s) => s.items[MODEL.id]);
   return (
     <Row
       testID="book-ai"
@@ -204,7 +204,8 @@ function AIRow() {
 }
 
 function MapRow() {
-  const { map, mapDownload } = useKit();
+  const map = useKit((s) => s.map);
+  const mapDownload = useKit((s) => s.mapDownload);
   const p = place(map?.place ?? mapDownload?.place ?? "");
   return (
     <Row
@@ -220,7 +221,7 @@ function MapRow() {
 
 export function Downloads() {
   const c = useColors();
-  const { items } = useKit();
+  const items = useKit((s) => s.items);
   const ai = useAI();
   const [typed, setTyped] = useState("");
   const [t, setTopic] = useState<TopicId>();
@@ -414,7 +415,7 @@ function BookPage({ id }: { id: string }) {
   const c = useColors();
   const planning = usePlan();
   const offline = useOffline();
-  const { items } = useKit();
+  const items = useKit((s) => s.items);
   const b = book(id)!;
   const it = items[id];
   const [chosen, setChosen] = useState<string>(); // a size picked here before Get
@@ -542,7 +543,8 @@ function lookInside(file: string) {
 
 function MapPage() {
   const planning = usePlan();
-  const { map, mapDownload } = useKit();
+  const map = useKit((s) => s.map);
+  const mapDownload = useKit((s) => s.mapDownload);
   const p = place(planning?.plan.place ?? map?.place ?? mapDownload?.place ?? "");
   const day = map && map.place === p?.id ? mapDay(map.file) : undefined;
   return (
@@ -585,7 +587,7 @@ function AIPage() {
   const c = useColors();
   const planning = usePlan();
   const ai = useAI();
-  const it = useKit().items[MODEL.id];
+  const it = useKit((s) => s.items[MODEL.id]);
   const remove = (ready: boolean) =>
     stop(MODEL.id, "the AI", ready, "Ask can't answer without it. You can get it again here.");
   const action =

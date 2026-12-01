@@ -55,7 +55,7 @@ const dayOf = (file?: string) => /-(\d{8})\.pmtiles$/.exec(file ?? "")?.[1];
 // A kit at home, or a phone shared like one: found on the Wi-Fi or typed in, let in with its code, then its books and
 // map to copy
 export function KitAtHome() {
-  const { home } = useKit();
+  const home = useKit((s) => s.home);
   return (
     <>
       <Stack.Screen options={{ title: home ? home.name : "Copy from a kit or phone" }} />
@@ -254,7 +254,9 @@ function Connect() {
 function Copy({ kit }: { kit: HomeKit }) {
   const c = useColors();
   const what = kit.phone ? "phone" : "kit";
-  const { items, map, mapDownload } = useKit();
+  const items = useKit((s) => s.items);
+  const map = useKit((s) => s.map);
+  const mapDownload = useKit((s) => s.mapDownload);
   const [listing, setListing] = useState<KitListing>();
   const [problem, setProblem] = useState<KitError | Error>();
   const [tries, setTries] = useState(0);

@@ -28,16 +28,18 @@ export function Progress({
   const [width, setWidth] = useState(0);
   const unknown = value === undefined;
 
+  // A download's gauge fills by the phone's own animation, as it moves every second; the slides' one sets its width,
+  // which only the app can animate
   useEffect(() => {
     const filling = Animated.timing(fill, {
       toValue: value ?? 100,
       duration: 600,
       easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
+      useNativeDriver: !inked,
     });
     filling.start();
     return () => filling.stop();
-  }, [fill, value]);
+  }, [fill, value, inked]);
 
   // The stripes run while it moves; the short bar runs only while there's no number
   const runs = moving && !paused && !still && (inked || unknown);
@@ -113,17 +115,18 @@ export function Progress({
         ) : moving && !paused ? (
           <View style={[styles.fill, { backgroundColor: c.accent, opacity: 0.35 }]} /> // on its way, standing still
         ) : null
-      ) : (
+      ) : width ? (
+        // The whole bar, slid in from the left as it fills, since the phone can animate where it is but not its width
         <Animated.View
           style={[
             styles.fill,
             {
               backgroundColor: paused ? c.paused : c.accent,
-              width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }),
+              transform: [{ translateX: fill.interpolate({ inputRange: [0, 100], outputRange: [-width, 0] }) }],
             },
           ]}
         />
-      )}
+      ) : null}
     </View>
   );
 }

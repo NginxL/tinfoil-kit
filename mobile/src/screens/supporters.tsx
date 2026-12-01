@@ -192,7 +192,7 @@ function Standing({ backer, spot }: { backer?: Backer; spot?: Supporter }) {
 // still open
 export function Supporters() {
   const c = useColors();
-  const { backer } = useKit();
+  const backer = useKit((s) => s.backer);
   const list = supporters(useFakes());
   const spot = mine(list, backer?.key);
   return (
@@ -219,7 +219,7 @@ const NOTE =
 // Your spot: what a backer would like on it, each part optional, sent with the store's receipt
 export function YourSpot() {
   const c = useColors();
-  const { backer } = useKit();
+  const backer = useKit((s) => s.backer);
   const [name, setName] = useState(backer?.card?.name ?? "");
   const [idea, setIdea] = useState(backer?.card?.idea ?? "");
   const [message, setMessage] = useState(backer?.card?.message ?? "");

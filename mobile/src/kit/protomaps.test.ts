@@ -123,7 +123,7 @@ const zoom = (id: number) => {
       boxes: [[home.lon - 0.05, home.lat - 0.07, home.lon + 0.05, home.lat + 0.07]],
     };
     const p = await plan(range, area);
-    const parts: Uint8Array[] = [head(p, area, { ...home, zoom: 12 })];
+    const parts: Uint8Array[] = [await head(p, area, { ...home, zoom: 12 })];
     for (const q of p.parts) parts.push(await range(p.header.dataOffset + q.offset, q.length));
     const map = concat(parts);
     mkdirSync(dir, { recursive: true });

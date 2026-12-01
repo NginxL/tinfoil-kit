@@ -33,14 +33,15 @@ jest.mock("@/kit/books", () => ({
 }));
 jest.mock("@/kit/fulltext", () => ({ Fulltext: { of: () => undefined } }));
 jest.mock("@/kit/downloads", () => ({ libraryPath: () => "/library" }));
-jest.mock("@/kit/store", () => ({
-  useKit: () => ({
+jest.mock("@/kit/store", () => {
+  const state = {
     items: {
       "zimgit-medicine_en": { status: "ready", file: "zimgit-medicine_en.zim" },
       "zimgit-water_en": { status: "ready", file: "zimgit-water_en.zim" },
     },
-  }),
-}));
+  };
+  return { useKit: (pick?: (s: typeof state) => unknown) => (pick ? pick(state) : state) };
+});
 // The header's options, for its search field
 let mockOptions: {
   title?: string;

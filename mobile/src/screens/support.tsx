@@ -111,7 +111,7 @@ type Again = { price: string; busy: boolean; onPress: () => void };
 // backed, where its spot stands, and the same amount to give again, as a tip
 function Backing({ price, busy, onBack, again }: { price?: string; busy: boolean; onBack: () => void; again?: Again }) {
   const c = useColors();
-  const { backer } = useKit();
+  const backer = useKit((s) => s.backer);
   const list = supporters(useFakes());
   const spot = mine(list, backer?.key);
   if (backer)
@@ -176,7 +176,7 @@ export function Support() {
   const c = useColors();
   const offline = useOffline();
   const { ids, yearly, backer } = useJar();
-  const owned = useKit().backer;
+  const owned = useKit((s) => s.backer);
   const [shown, setShown] = useState<string[] | null>(); // the prices once, then the backer's; null: none to offer
   const [shownYearly, setShownYearly] = useState<string[] | null>(); // null: the store has no yearly tips
   const [often, setOften] = useState<"once" | "yearly">("once");

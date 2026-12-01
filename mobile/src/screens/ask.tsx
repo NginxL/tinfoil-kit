@@ -37,7 +37,7 @@ import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
 import { joined, useDictation } from "@/kit/speech";
 import { useOverall, type Overall } from "@/kit/status";
-import { store, useKit } from "@/kit/store";
+import { store, useKit, type Item } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors } from "@/theme";
@@ -53,6 +53,13 @@ import {
 } from "../../modules/kit-files";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
+
+// The books Ask answers from, by id: on the phone, checked and filed
+function answerable(items: Record<string, Item>): string[] {
+  return Object.entries(items)
+    .filter(([id, it]) => byId.has(id) && it.status === "ready" && it.file)
+    .map(([id]) => id);
+}
 
 const since = (started: number) => Math.round((Date.now() - started) / 100) / 10;
 
@@ -196,7 +203,9 @@ function whyNot({ state, downloads }: AI): Why | undefined {
 // when the question calls for it. The chats before are in the menu.
 export function Ask() {
   const c = useColors();
-  const { items, understood } = useKit();
+  const understood = useKit((s) => s.understood);
+  // The books to answer from, by id, in one string: Ask redraws when one comes in or goes, not as books download
+  const bookIds = useKit((s) => answerable(s.items).join(" "));
   const online = useOnline();
   const all = useChats();
   const chatId = useOpenChat();
@@ -222,9 +231,8 @@ export function Ask() {
   useLayoutEffect(() => {
     talking.current = talk; // the latest, for when Ask is left
   });
-  const mine = Object.entries(items).filter(([id]) => byId.has(id));
-  const books = mine.filter(([, it]) => it.status === "ready" && it.file);
-  const matched = SITUATIONS.filter((t) => books.some(([id]) => t.books.test(id)));
+  const ids = bookIds ? bookIds.split(" ") : [];
+  const matched = SITUATIONS.filter((t) => ids.some((id) => t.books.test(id)));
   const ideas = matched.slice(0, matched.length > 1 ? matched.length - (matched.length % 2) : 1); // two to a row
 
   // Another chat picked, or a new one from the menu: its last question at the top, and an answer still coming in to
@@ -259,8 +267,10 @@ export function Ask() {
       .map((t) => ({ question: t.question, answer: t.answer }));
     // With no book in yet there's nothing to answer from: the turn says how far along they are instead. With some in,
     // the answer comes from those, and says which are still coming.
-    const still = mine
-      .filter(([, it]) => it.status !== "ready" && it.status !== "failed")
+    const { items } = store.get();
+    const books = answerable(items).map((id) => [id, items[id]] as const);
+    const still = Object.entries(items)
+      .filter(([b, it]) => byId.has(b) && it.status !== "ready" && it.status !== "failed")
       .map(([b]) => byId.get(b)!.title);
     const turn: Turn = books.length
       ? { question: q, passages: [], answer: "", state: "searching", ...(still.length ? { coming: still } : {}) }
@@ -311,7 +321,7 @@ export function Ask() {
 
   // A passage opens its page in the book, and a document in the phone's own viewer
   function open(p: Passage) {
-    const it = items[p.book];
+    const it = store.get().items[p.book];
     if (shown(p.file) || !it?.file)
       return router.push({ pathname: "/book/[id]", params: { id: p.book, page: p.page, from: "ask" } });
     const file = `${libraryPath()}/${it.file}`;
@@ -390,7 +400,7 @@ export function Ask() {
             );
           })
         ) : (
-          <Start ai={ai} ideas={ideas} books={books.length} onAsk={(q) => send(q)} />
+          <Start ai={ai} ideas={ideas} books={ids.length} onAsk={(q) => send(q)} />
         )}
       </ScrollView>
       <Composer
@@ -508,7 +518,7 @@ function Start({
 function GettingReady({ going, asking }: { going: Overall; asking?: string }) {
   const offline = useOffline();
   const onWifi = useOnWifi();
-  const { cellular } = useKit();
+  const cellular = useKit((s) => s.cellular);
   const pct = (received: number, total: number) => (total ? Math.floor((100 * received) / total) : 0);
   const now = going.parts.findIndex((p) => !p.done);
   const from = Math.max(0, (now < 0 ? going.parts.length : now) - 1);
@@ -945,7 +955,7 @@ function Cited({ text, onCite }: { text: string; onCite(n: number): void }) {
 // Asked before any book was in: how far along they are, as they come in, and when they're in
 function NoBooksYet() {
   const c = useColors();
-  const { items } = useKit();
+  const items = useKit((s) => s.items);
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const coming = mine.filter(([, it]) => it.status !== "ready" && it.status !== "failed");
   const total = coming.reduce((sum, [id, it]) => sum + (it.total || byId.get(id)!.bytes || 0), 0);
@@ -1006,7 +1016,7 @@ function Action({
 // The nearest place the question calls for, from the map's road data, with the way there on the map
 function Nearby({ question, inside }: { question: string; inside?: boolean }) {
   const c = useColors();
-  const { map } = useKit();
+  const map = useKit((s) => s.map);
   const want = NEARBY.find((n) => n.words.test(question));
   const [found, setFound] = useState<Found>();
   useEffect(() => {

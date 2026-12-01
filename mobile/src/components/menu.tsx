@@ -189,7 +189,8 @@ export function Menu() {
   const all = useChats();
   const open = useOpenChat();
   const offline = useOffline();
-  const { tipped, backer } = useKit();
+  const tipped = useKit((s) => s.tipped);
+  const backer = useKit((s) => s.backer);
   const [typed, setTyped] = useState("");
   const found = searched(all, typed);
   const bottom = Math.max(insets.bottom, space.s);

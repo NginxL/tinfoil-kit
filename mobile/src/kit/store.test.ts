@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
+import { act, renderHook } from "@testing-library/react-native";
 
-import { createStore, type Storage } from "./store";
+import { createStore, store, useKit, type Storage } from "./store";
 
 function memory(text: string | null = null): Storage & { text: string | null } {
   const m = {
@@ -90,4 +91,51 @@ test("the guide's books come in one go, each in the size picked, keeping any alr
   s.startOver(true);
   expect(s.get().welcomed).toBe(false);
   expect(Object.keys(s.get().items)).toEqual(["a", "b", "c"]); // kept
+});
+
+// Downloads report every book each second: all of it is one change, so screens redraw once, and none when nothing moved
+test("several books' progress is one change, and progress that didn't move is none", async () => {
+  const disk = memory();
+  const s = createStore(disk);
+  await s.load();
+  s.queueAll(["a", "b", "c"]);
+  let changes = 0;
+  s.subscribe(() => changes++);
+  s.updateMany([
+    ["a", { status: "downloading", received: 5, total: 10 }],
+    ["b", { status: "downloading", received: 1, total: 10 }],
+    ["gone", { received: 3 }],
+  ]);
+  expect(changes).toBe(1);
+  expect(s.get().items.a).toEqual({ status: "downloading", received: 5, total: 10 });
+  expect(JSON.parse(disk.text!).items.b.received).toBe(1);
+  const before = s.get();
+  s.updateMany([["a", { received: 5 }]]);
+  s.update("b", { status: "downloading", task: undefined });
+  expect(changes).toBe(1);
+  expect(s.get()).toBe(before);
+  s.update("c", { received: 2 });
+  expect(changes).toBe(2);
+  expect(s.get().items.a).toBe(before.items.a); // a book that didn't change is the same, for screens that pick it
+});
+
+// A screen that picks a part of the state, such as the app's frame by whether the first slides are done, doesn't redraw
+// as books download
+test("a part of the state redraws its screen when it changes, not with downloads' progress", async () => {
+  await act(() => store.load());
+  let draws = 0;
+  const { result } = await renderHook(() => {
+    draws++;
+    return useKit((s) => s.welcomed);
+  });
+  const drawn = draws;
+  await act(() => {
+    store.queue("progress-test");
+    store.update("progress-test", { status: "downloading", received: 1, total: 9 });
+  });
+  expect(draws).toBe(drawn);
+  await act(() => store.welcome([]));
+  expect(result.current).toBe(true);
+  expect(draws).toBe(drawn + 1);
+  await act(() => store.remove("progress-test"));
 });

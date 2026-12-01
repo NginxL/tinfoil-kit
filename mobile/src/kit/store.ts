@@ -83,9 +83,21 @@ export function createStore(storage: Storage) {
     storage.write(JSON.stringify(state)).catch(() => {}); // the next change writes it again
   }
 
+  // Changes to books, in one change of the state, so screens redraw once for all of them; a change that changes nothing,
+  // such as a download's progress when no bytes came, is left out
+  function updateMany(changes: [string, Partial<Item>][]) {
+    let items: Record<string, Item> | undefined;
+    for (const [id, item] of changes) {
+      const now = (items ?? state.items)[id];
+      if (!now || Object.entries(item).every(([k, v]) => now[k as keyof Item] === v)) continue;
+      items ??= { ...state.items };
+      items[id] = { ...now, ...item };
+    }
+    if (items) set({ ...state, items });
+  }
+
   function update(id: string, item: Partial<Item>) {
-    const now = state.items[id];
-    if (now) set({ ...state, items: { ...state.items, [id]: { ...now, ...item } } });
+    updateMany([[id, item]]);
   }
 
   return {
@@ -164,6 +176,7 @@ export function createStore(storage: Storage) {
       set({ ...state, backer: undefined });
     },
     update,
+    updateMany,
     retry(id: string) {
       if (state.items[id]?.status === "failed") update(id, { status: "queued", received: 0, error: undefined });
     },
@@ -243,8 +256,13 @@ function fileStorage(): Storage {
 
 export const store = createStore(fileStorage());
 
-export function useKit(): State {
-  return useSyncExternalStore(store.subscribe, store.get);
+// The state, or a part of it, so a screen redraws only when that part changes, not with each download's progress, which
+// changes the state every second. A part is a value as the state holds it, such as items or one book, or a string,
+// number or boolean worked out from it: never a new object or list, which would be new each time and redraw forever.
+export function useKit(): State;
+export function useKit<T>(pick: (s: State) => T): T;
+export function useKit<T>(pick?: (s: State) => T): State | T {
+  return useSyncExternalStore<State | T>(store.subscribe, pick ? () => pick(store.get()) : store.get);
 }
 
 export function useLoaded(): boolean {

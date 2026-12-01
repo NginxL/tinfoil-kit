@@ -128,7 +128,9 @@ function Chapter({ online, title, lede, testID }: { online: boolean; title: stri
 }
 
 export function Settings() {
-  const { cellular, home, crashReports } = useKit();
+  const cellular = useKit((s) => s.cellular);
+  const home = useKit((s) => s.home);
+  const crashReports = useKit((s) => s.crashReports);
   const adding = useAdding();
   const offline = useOffline();
   const c = useColors();

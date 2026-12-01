@@ -14,8 +14,8 @@ export function concat(parts: Uint8Array[]): Uint8Array {
 // A world map of every tile up to a zoom: most tiles have bytes of their own; the sea's tiles share one tile's bytes,
 // in long runs (the last quarter of each zoom, east of 0° and north of the equator) and one by one (every seventh).
 // With leafSize, the directory goes in leaves of that many tiles; with gzip, every tile is compressed, as Protomaps'
-// are.
-export function world(maxZoom: number, { leafSize = 0, gzip = false } = {}): Uint8Array {
+// are; backwards, the tiles' bytes go in the opposite order to their ids, as in a map that isn't clustered.
+export function world(maxZoom: number, { leafSize = 0, gzip = false, backwards = false } = {}): Uint8Array {
   const tiles = new Entries();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -39,6 +39,10 @@ export function world(maxZoom: number, { leafSize = 0, gzip = false } = {}): Uin
         tiles.push(id, offset, length, 1);
       }
     }
+  if (backwards) {
+    for (let k = 0; k < tiles.n; k++) tiles.offsets[k] = size - tiles.offsets[k] - tiles.lengths[k];
+    chunks.reverse();
+  }
   let root = tiles;
   const leafBlobs: Uint8Array[] = [];
   if (leafSize) {
@@ -67,7 +71,7 @@ export function world(maxZoom: number, { leafSize = 0, gzip = false } = {}): Uin
     addressedTiles: base(maxZoom + 1),
     tileEntries: tiles.n,
     tileContents: chunks.length,
-    clustered: true,
+    clustered: !backwards,
     internalCompression: 2,
     tileCompression: gzip ? 2 : 1,
     tileType: 1,

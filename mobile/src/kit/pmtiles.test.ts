@@ -138,7 +138,7 @@ async function extract(file: Uint8Array, area: Area) {
     reads.push([offset, length]);
     return file.slice(offset, offset + length);
   }, area);
-  const top = head(p, area, { lon: -86.59, lat: 34.73, zoom: 9 });
+  const top = await head(p, area, { lon: -86.59, lat: 34.73, zoom: 9 });
   const parts = p.parts.map((part) =>
     file.subarray(h.dataOffset + part.offset, h.dataOffset + part.offset + part.length),
   );
@@ -168,6 +168,16 @@ test("an area's map: its tiles, the same bytes as the world's, and nothing else,
       strFromU8(gunzipSync(out.subarray(header.metadataOffset, header.metadataOffset + header.metadataLength))),
     );
     expect(m).toEqual({ name: "test world", vector_layers: [] });
+  }
+});
+
+test("a map that keeps the tiles' bytes in another order than their ids: the same tiles", async () => {
+  for (const leafSize of [0, 50]) {
+    const file = world(7, { leafSize, backwards: true });
+    const area: Area = { world: 3, detail: 7, boxes: [[-88.49, 29.95, -84.88, 35.01]] };
+    const { out } = await extract(file, area);
+    const want = new Set(ids(wanted(area)));
+    for (let id = 0; id < base(8); id++) expect(find(out, id)).toBe(want.has(id) ? find(file, id) : undefined);
   }
 });
 
@@ -202,7 +212,7 @@ test("a damaged map file stops with an error, never with gigabytes to read", asy
   }
 });
 
-test("a directory too big for the first read goes into leaves, the root still in it", () => {
+test("a directory too big for the first read goes into leaves, the root still in it", async () => {
   const tiles = new Entries();
   for (let k = 0, at = 0, seed = 1; k < 100_000; k++) {
     seed = (seed * 1103515245 + 12345) % 2 ** 31; // tiles' sizes vary as real ones do
@@ -210,7 +220,7 @@ test("a directory too big for the first read goes into leaves, the root still in
     tiles.push(k * 2, at, length, 1 + (k % 3));
     at += length;
   }
-  const { root, leaves } = directories(tiles);
+  const { root, leaves } = await directories(tiles);
   expect(HEADER + root.length).toBeLessThanOrEqual(16384);
   const top = readDirectory(gunzipSync(root));
   expect(top.n).toBeGreaterThan(1);

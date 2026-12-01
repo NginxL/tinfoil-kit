@@ -83,7 +83,7 @@ async function openFile(zim: Zim, file: string, path: string, mime?: string, tit
 export function Reader({ id, page: first, back }: { id: string; page?: string; back?: string }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const item = useKit().items[id];
+  const item = useKit((s) => s.items[id]);
   const name = byId.get(id)?.title ?? id;
   const file = item?.status === "ready" && item.file ? `${libraryPath()}/${item.file}` : undefined;
   const book = useMemo(() => open(file), [file]);

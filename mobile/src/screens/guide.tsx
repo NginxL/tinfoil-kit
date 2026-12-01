@@ -278,7 +278,9 @@ export function GuidePlan({ first }: { first?: boolean }) {
   const c = useColors();
   const close = useClose();
   const { plan, change, steps } = usePlan()!;
-  const { items, map, cellular } = useKit();
+  const items = useKit((s) => s.items);
+  const map = useKit((s) => s.map);
+  const cellular = useKit((s) => s.cellular);
   const ai = useAI();
   const room = useRoom(items);
   const wanted = (id: string) => !plan.off.includes(id);
@@ -427,7 +429,7 @@ export function GuidePlan({ first }: { first?: boolean }) {
 export function GuidePack({ id }: { id: string }) {
   const c = useColors();
   const { plan, change } = usePlan()!;
-  const { items } = useKit();
+  const items = useKit((s) => s.items);
   const pack = PACKS.find((x) => x.id === id);
   if (!pack) return null;
   const books = pack.books.filter((x) => book(x));

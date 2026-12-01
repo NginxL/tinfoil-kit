@@ -206,7 +206,7 @@ export function createMaps(
       return phone.read(scratch, 0, n);
     };
     const pl = await plan(read, area, part).finally(() => phone.remove(scratch));
-    const top = head(pl, area, { lon: p.home.lon, lat: p.home.lat, zoom: 12 });
+    const top = await head(pl, area, { lon: p.home.lon, lat: p.home.lat, zoom: 12 });
     if (phone.free() < top.length + pl.bytes + SPARE)
       throw new Error(`Not enough free space for its ${size(top.length + pl.bytes)}`);
     const next: Next = {
