@@ -1,6 +1,6 @@
-// The app's menu, as chat apps have it: New chat, the map and the books on the phone, the chats before, and Settings
-// at the bottom. On a phone it slides over the screen from the button at the top left; on a wide screen it stays
-// open as a column at the left.
+// The app's menu, as chat apps have it: the map, the books and downloads on the phone and the chats before, with
+// Settings and New chat at the bottom. On a phone it slides over the screen from the button at the top left; on a
+// wide screen it stays open as a column at the left.
 import { router, Stack, usePathname } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -174,8 +174,9 @@ export function Menu() {
   const open = useOpenChat();
   const [typed, setTyped] = useState("");
   const found = searched(all, typed);
+  const bottom = Math.max(insets.bottom, space.s);
   return (
-    <View style={[styles.fill, { paddingTop: insets.top + space.s, paddingBottom: Math.max(insets.bottom, space.s) }]}>
+    <View style={[styles.fill, { paddingTop: insets.top + space.s }]}>
       <View style={[styles.search, { backgroundColor: c.fill }]}>
         <Icon name="search" color={c.mute} size={16} />
         <TextInput
@@ -189,15 +190,6 @@ export function Menu() {
           style={[styles.searchText, { color: c.ink }]}
         />
       </View>
-      <Item
-        testID="menu-new"
-        icon="compose"
-        title="New chat"
-        onPress={() => {
-          openChat(undefined);
-          to("/");
-        }}
-      />
       <Item testID="menu-map" icon="map" title="Map" chosen={part === "map"} onPress={() => to("/map")} />
       <Item
         testID="menu-reading"
@@ -213,7 +205,12 @@ export function Menu() {
         chosen={part === "downloads"}
         onPress={() => to("/downloads")}
       />
-      <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={{ paddingBottom: BUTTON + space.xl + bottom }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {found.length === 0 ? (
           <Text style={[styles.none, { color: c.mute }]}>
             {typed.trim() ? "No chats with those words." : "Your chats show here. They stay on this phone."}
@@ -238,13 +235,34 @@ export function Menu() {
           </View>
         ))}
       </ScrollView>
-      <Item
-        testID="menu-settings"
-        icon="settings"
-        title="Settings"
-        chosen={part === "settings"}
-        onPress={() => to("/settings")}
-      />
+      {/* As Claude's app has them, over the chats as they scroll under: Settings at the left, New chat at the right */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.bar, { paddingBottom: bottom, backgroundImage: `linear-gradient(${c.cell}00, ${c.cell} 40%)` }]}
+      >
+        <Pressable
+          testID="menu-settings"
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          accessibilityState={{ selected: part === "settings" }}
+          onPress={() => to("/settings")}
+          style={({ pressed }) => [styles.round, { backgroundColor: pressed ? c.pressed : c.fill }]}
+        >
+          <Icon name="settings" color={part === "settings" ? c.accent : c.ink} size={22} />
+        </Pressable>
+        <Pressable
+          testID="menu-new"
+          accessibilityRole="button"
+          onPress={() => {
+            openChat(undefined);
+            to("/");
+          }}
+          style={({ pressed }) => [styles.pill, { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Icon name="plus" color={c.onAccent} size={20} />
+          <Text style={[styles.pillText, { color: c.onAccent }]}>New chat</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -313,6 +331,8 @@ export function MenuColumn() {
   );
 }
 
+const BUTTON = 48; // Settings' and New chat's height
+
 const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "600", paddingHorizontal: space.xs },
   fill: { flex: 1 },
@@ -344,4 +364,27 @@ const styles = StyleSheet.create({
   chatText: { fontSize: 16, flexShrink: 1 },
   label: { fontSize: 13, fontWeight: "600", marginTop: space.l, marginBottom: space.xs, marginHorizontal: space.xl },
   none: { fontSize: 15, lineHeight: 21, marginTop: space.l, marginHorizontal: space.xl },
+  bar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: space.l,
+    paddingTop: space.xl,
+  },
+  round: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: "center", justifyContent: "center" },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s,
+    height: BUTTON,
+    paddingLeft: space.l,
+    paddingRight: space.l + 4,
+    borderRadius: BUTTON / 2,
+    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.16)",
+  },
+  pillText: { fontSize: 17, fontWeight: "600" },
 });

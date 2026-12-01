@@ -128,10 +128,18 @@ appId: com.tinfoilkit.app
     direction: UP
     timeout: 60000
 - assertVisible: "A pretend answer from the testing menu.*"
-# New chat: another question from the start, and a passage it read opens its page in the book
+# New chat, at the foot of the menu as chat apps have it: another question from the start, and a passage it read
+# opens its page in the book
 - tapOn:
-    text: "New chat"
-    label: "New chat, whose passages open their pages"
+    text: "Menu"
+- extendedWaitUntil:
+    visible:
+      id: "menu-new"
+    timeout: 10000
+- takeScreenshot: menu
+- tapOn:
+    id: "menu-new"
+    label: "New chat from the menu, whose passages open their pages"
 - extendedWaitUntil:
     visible: "What do you need to know?"
     timeout: 10000
