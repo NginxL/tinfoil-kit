@@ -10,5 +10,5 @@ appId: com.tinfoilkit.app
     id: "support"
 - extendedWaitUntil:
     visible:
-      id: "support-title"
+      id: "support-card"
     timeout: 10000

@@ -4,9 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import {
   ActivityIndicator,
   Alert,
-  Animated,
-  Easing,
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -22,7 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Button } from "@/components/button";
 import { DownloadBand, Group, NoInternet, openLink, useOffline, useOnline, useOnWifi } from "@/components/group";
-import { Hero, HeroBar, HeroButton, HeroNumbers, HeroText, PhoneArt } from "@/components/hero";
+import { Hero, HeroBar, HeroButton, HeroNumbers, HeroText, Mark, PhoneArt } from "@/components/hero";
 import { Icon, type icons } from "@/components/icon";
 import { deleteChat, MenuButton } from "@/components/menu";
 import { HeaderButtons, type MenuItem } from "@/components/tab-stack";
@@ -43,7 +40,7 @@ import { useOverall, type Overall } from "@/kit/status";
 import { store, useKit } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
-import { column, radius, space, useColors, useStill } from "@/theme";
+import { column, radius, space, useColors } from "@/theme";
 import {
   canCopy,
   canPrint,
@@ -1057,49 +1054,6 @@ function Nearby({ question, inside }: { question: string; inside?: boolean }) {
         <Icon name="directions" color={c.onAccent} size={18} />
       </View>
     </Pressable>
-  );
-}
-
-// The globe in its tinfoil hat, the hat tipping now and then while the phone works
-const BRIM = "50.5% 48.1%"; // the middle of the hat's brim, as in the opening (splash.tsx)
-function Mark({ size, busy }: { size: number; busy?: boolean }) {
-  const still = useStill();
-  const [tip] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!busy || still) return;
-    const run = Animated.loop(
-      Animated.sequence([
-        Animated.timing(tip, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.delay(120),
-        Animated.spring(tip, { toValue: 0, stiffness: 360, damping: 16, useNativeDriver: true }),
-        Animated.delay(500),
-      ]),
-    );
-    run.start();
-    return () => run.stop();
-  }, [busy, still, tip]);
-  const layer = { position: "absolute" as const, width: size, height: size };
-  return (
-    <View
-      style={{ width: size, height: size }}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Image source={require("../../assets/splash-globe.png")} style={layer} />
-      <Animated.Image
-        source={require("../../assets/splash-hat.png")}
-        style={[
-          layer,
-          {
-            transformOrigin: BRIM,
-            transform: [
-              { translateY: tip.interpolate({ inputRange: [0, 1], outputRange: [0, -size / 8] }) },
-              { rotate: tip.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "-16deg"] }) },
-            ],
-          },
-        ]}
-      />
-    </View>
   );
 }
 

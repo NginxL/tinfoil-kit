@@ -220,16 +220,22 @@ appId: com.tinfoilkit.app
     label: "Backing goes through, and the backer's form opens"
 - extendedWaitUntil:
     visible:
-      id: "your-spot-title"
+      id: "your-spot-card"
     timeout: 10000
 - assertVisible: "Thank you!"
 - tapOn:
     id: "card-name"
 - inputText: "Maya R."
+# Each field into view first, with the keyboard down, under the card at the top
+- hideKeyboard
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "card-idea"
 - tapOn:
     id: "card-idea"
 - inputText: "A lighthouse in a storm"
-# Under the keyboard on Android, where a tap can't find it: into view first
+- hideKeyboard
 - scrollUntilVisible:
     centerElement: true
     element:

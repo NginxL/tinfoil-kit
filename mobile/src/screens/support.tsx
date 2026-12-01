@@ -2,9 +2,6 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
-  Animated,
-  Easing,
-  Image,
   Linking,
   Platform,
   Pressable,
@@ -17,6 +14,7 @@ import {
 
 import { Button } from "@/components/button";
 import { Group, NoInternet, Row, Segments, useOffline } from "@/components/group";
+import { Hero, Mark } from "@/components/hero";
 import { Icon } from "@/components/icon";
 import { back, filling, findBacker, inCohort, mine, open, supporters } from "@/kit/backers";
 import { useFakes } from "@/kit/qa";
@@ -37,43 +35,6 @@ const CANCEL =
 // to both where a subscription is offered
 const TERMS = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
 const PRIVACY = "https://tinfoilkit.com/privacy";
-const SIZE = 88;
-const BRIM = "50.5% 48.1%"; // the middle of the hat's brim, as in the opening (splash.tsx)
-
-// The globe from the opening, which tips its tinfoil hat when a tip goes through
-function Mark({ tipped }: { tipped: boolean }) {
-  const still = useStill();
-  const [tip] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!tipped || still) return;
-    const run = Animated.sequence([
-      Animated.timing(tip, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.delay(160),
-      Animated.spring(tip, { toValue: 0, stiffness: 360, damping: 16, useNativeDriver: true }),
-    ]);
-    run.start();
-    return () => run.stop();
-  }, [tipped, still, tip]);
-  return (
-    <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={require("../../assets/splash-globe.png")} style={styles.layer} />
-      <Animated.Image
-        source={require("../../assets/splash-hat.png")}
-        style={[
-          styles.layer,
-          {
-            transformOrigin: BRIM,
-            transform: [
-              { translateY: tip.interpolate({ inputRange: [0, 1], outputRange: [0, -11] }) },
-              { rotate: tip.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "-16deg"] }) },
-            ],
-          },
-        ]}
-      />
-    </View>
-  );
-}
-
 // As the stores show a price: orange on a gray capsule, tinted with a check for the yearly tip given now
 const capsule = (c: Colors, mine?: boolean) => [styles.price, { backgroundColor: mine ? c.tint : c.fill }];
 
@@ -319,13 +280,15 @@ export function Support() {
   return (
     <ScrollView ref={page} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <NoInternet />
-      <View style={styles.top}>
-        <Mark tipped={said === "done" || said === "yearly" || said === "pending" || said === "backed"} />
-        <Text testID="support-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
-          {title}
-        </Text>
-        <Text style={[styles.lede, { color: c.mute }]}>{lede}</Text>
-      </View>
+      {/* The globe tips its hat when a tip goes through */}
+      <Hero
+        testID="support-card"
+        art={
+          <Mark size={120} tipped={said === "done" || said === "yearly" || said === "pending" || said === "backed"} />
+        }
+        title={title}
+        text={lede}
+      />
       <Group
         label="Leave a tip"
         footer={!ready ? undefined : each === "yearly" ? <YearlyTerms /> : "Give any amount as often as you like."}
@@ -443,11 +406,6 @@ export function Support() {
 
 const styles = StyleSheet.create({
   page: { paddingTop: space.s, paddingBottom: space.xl },
-  top: { alignItems: "center", marginHorizontal: space.xl, marginBottom: space.xl },
-  mark: { width: SIZE, height: SIZE, marginTop: space.s, marginBottom: space.m },
-  layer: { position: "absolute", width: SIZE, height: SIZE },
-  title: { fontSize: 26, fontWeight: Platform.OS === "android" ? "400" : "700", textAlign: "center" },
-  lede: { fontSize: 16, lineHeight: 22, marginTop: space.s, textAlign: "center" },
   tier: {
     flexDirection: "row",
     alignItems: "center",

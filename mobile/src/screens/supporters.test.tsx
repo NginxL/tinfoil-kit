@@ -95,7 +95,7 @@ test("the backer's form sends what they wrote with the receipt, then goes back",
 
   // once sent, the form shows what went, to change
   await render(<YourSpot />);
-  expect(screen.getByText("Your spot")).toBeOnTheScreen();
+  expect(screen.getByText("Change what goes on your spot. Each part is optional.")).toBeOnTheScreen();
   expect(screen.getByTestId("card-name")).toHaveDisplayValue("Maya R.");
   expect(screen.getByRole("button", { name: "Send changes" })).toBeOnTheScreen();
 });

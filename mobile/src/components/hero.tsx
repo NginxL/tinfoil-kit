@@ -1,5 +1,15 @@
-import type { ReactNode } from "react";
-import { Animated, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Animated,
+  Easing,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 import { Icon, type icons } from "@/components/icon";
 import { Progress } from "@/components/progress";
@@ -169,6 +179,48 @@ export function MapArt() {
       <View style={styles.pin}>
         <Icon name="place" color={c.accent} size={34} />
       </View>
+    </View>
+  );
+}
+
+// The globe in its tinfoil hat, as in the opening: the hat tips once as `tipped` turns true, as a thank-you, and now
+// and then while `busy`, as the phone works
+const BRIM = "50.5% 48.1%"; // the middle of the hat's brim (splash.tsx)
+export function Mark({ size, tipped, busy }: { size: number; tipped?: boolean; busy?: boolean }) {
+  const still = useStill();
+  const [tip] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if ((!tipped && !busy) || still) return;
+    const once = Animated.sequence([
+      Animated.timing(tip, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.delay(busy ? 120 : 160),
+      Animated.spring(tip, { toValue: 0, stiffness: 360, damping: 16, useNativeDriver: true }),
+    ]);
+    const run = busy ? Animated.loop(Animated.sequence([once, Animated.delay(500)])) : once;
+    run.start();
+    return () => run.stop();
+  }, [tipped, busy, still, tip]);
+  const layer = { position: "absolute" as const, width: size, height: size };
+  return (
+    <View
+      style={{ width: size, height: size }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Image source={require("../../assets/splash-globe.png")} style={layer} />
+      <Animated.Image
+        source={require("../../assets/splash-hat.png")}
+        style={[
+          layer,
+          {
+            transformOrigin: BRIM,
+            transform: [
+              { translateY: tip.interpolate({ inputRange: [0, 1], outputRange: [0, -size / 8] }) },
+              { rotate: tip.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "-16deg"] }) },
+            ],
+          },
+        ]}
+      />
     </View>
   );
 }

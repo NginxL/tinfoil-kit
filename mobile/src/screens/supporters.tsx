@@ -4,6 +4,7 @@ import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, Te
 
 import { Button } from "@/components/button";
 import { Group, Prep, useOffline } from "@/components/group";
+import { Hero, Mark } from "@/components/hero";
 import { COHORTS, cohortOf, inCohort, LIMITS, mine, open, sendCard, supporters, type Cohort } from "@/kit/backers";
 import { useFakes } from "@/kit/qa";
 import { useKit, type Backer } from "@/kit/store";
@@ -242,14 +243,18 @@ export function YourSpot() {
       keyboardDismissMode="on-drag"
       contentContainerStyle={[column, styles.page]}
     >
-      <View style={styles.top}>
-        <Text testID="your-spot-title" accessibilityRole="header" style={[styles.title, { color: c.ink }]}>
-          {backer.sent ? "Your spot" : "Thank you!"}
-        </Text>
-        <Text style={[styles.topLede, { color: c.mute }]}>
-          Tell us what to put on your spot on the Supporters page. Each part is optional.
-        </Text>
-      </View>
+      <Hero
+        testID="your-spot-card"
+        art={<Mark size={120} tipped={!backer.sent} />}
+        kicker="Founding backer"
+        icon="people"
+        title="Thank you!"
+        text={
+          backer.sent
+            ? "Change what goes on your spot. Each part is optional."
+            : "Tell us what to put on your spot on the Supporters page. Each part is optional."
+        }
+      />
       <Group label="Name to show" footer="A nickname is fine. Left empty, your spot says “A founding backer”.">
         <TextInput
           testID="card-name"
@@ -337,9 +342,6 @@ const styles = StyleSheet.create({
   smallSeats: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   smallSeat: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },
   dots: { fontSize: 9, lineHeight: 13, letterSpacing: 1 },
-  top: { alignItems: "center", marginHorizontal: space.xl, marginTop: space.s, marginBottom: space.xl },
-  title: { fontSize: 26, fontWeight: android ? "400" : "700", textAlign: "center" },
-  topLede: { fontSize: 16, lineHeight: 22, marginTop: space.s, textAlign: "center" },
   input: { fontSize: 17, padding: space.l, paddingVertical: space.m },
   many: { minHeight: 88, textAlignVertical: "top" },
   note: { fontSize: 13, lineHeight: 18, marginHorizontal: space.l * 2, marginBottom: space.l },
