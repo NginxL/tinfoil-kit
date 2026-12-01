@@ -574,6 +574,7 @@ with sync_playwright() as p:
                 {s["id"] for s in sources if not s["source"]}
                 == {
                     "zimgit-medicine_en",
+                    "zimgit-post-disaster_en",
                     "zimgit-water_en",
                     "zimgit-food-preparation_en",
                     "zimgit-knots_en",
