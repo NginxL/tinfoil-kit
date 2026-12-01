@@ -44,6 +44,7 @@ MAX_PBF = 2.2e9
 ALWAYS = {"us-northeast"}  # kit.json's default
 US_GROUPS = ["us-northeast", "us-midwest", "us-south", "us-west"]  # for people near a state line
 NEAR = 0.02  # degrees, about 2 km: outlines this close count as bordering
+NOT_NEAR = {*US_GROUPS, "us-pacific"}  # several states together (US Pacific: Alaska and Hawaii), beside none of them
 # nobody's home; the United Kingdom without Northern Ireland
 SKIP = {
     "antarctica",
@@ -788,7 +789,7 @@ def main():
         r["_pbf_bytes"] = size[ident]
         r["_polys"] = polys
         # Its neighbors are the other parts of its country under the same extract: US states, Germany's states
-        r["_key"] = (cc, prop(ident, "parent")) if part and country and ident not in US_GROUPS else None
+        r["_key"] = (cc, prop(ident, "parent")) if part and country and ident not in NOT_NEAR else None
         regions.append(r)
 
     # A group of US states says which: "US Northeast (CT, MA, ...)".
