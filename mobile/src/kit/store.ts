@@ -47,8 +47,6 @@ export type Backer = Omit<Proof, "store"> & { store: Proof["store"] | "pretend";
 export type State = {
   welcomed: boolean; // past the first slides
   understood?: boolean; // past the notice before Ask's first question: for when there's no other help, and can be wrong
-  // The download guide: opens by itself once the first slides are done, then is put off till later, or done with
-  guide?: "open" | "later" | "done";
   cellular: boolean; // big downloads may use mobile data: off until the person turns it on
   quiet?: boolean; // directions show each turn without saying it
   askedToNotify?: boolean; // Android asked, the first time directions started, to show the next turn in a notification
@@ -108,10 +106,7 @@ export function createStore(storage: Storage) {
     welcome(ids: string[]) {
       const items = { ...state.items };
       for (const id of ids) items[id] ??= { status: "queued", received: 0, total: 0 };
-      set({ ...state, welcomed: true, items, guide: state.guide ?? "open" });
-    },
-    setGuide(guide: "later" | "done") {
-      set({ ...state, guide });
+      set({ ...state, welcomed: true, items });
     },
     understand() {
       set({ ...state, understood: true });
@@ -229,10 +224,9 @@ export function createStore(storage: Storage) {
     forgetRoads() {
       set({ ...state, roads: undefined, roadsDownload: undefined });
     },
-    // The testing menu's: the first slides and the download guide again, keeping what's on the phone, or all as a fresh
-    // install has it
+    // The testing menu's: the first slides again, keeping what's on the phone, or all as a fresh install has it
     startOver(keep: boolean) {
-      set(keep ? { ...state, welcomed: false, guide: undefined } : initial);
+      set(keep ? { ...state, welcomed: false } : initial);
     },
   };
 }

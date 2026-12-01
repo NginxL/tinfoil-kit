@@ -1,6 +1,5 @@
 import { expect, jest, test } from "@jest/globals";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
-import { router } from "expo-router";
 import { Alert } from "react-native";
 
 import { catalog } from "@/kit/catalog";
@@ -63,15 +62,6 @@ test("with internet, getting ready comes first; with none, what works when it's 
   mockReachable = undefined; // not known yet: as with internet
   await rerender(<Settings />);
   expect(order()).toEqual(["chapter-online", "chapter-offline"]);
-});
-
-test("getting books: the download guide, and every download by topic", async () => {
-  const user = userEvent.setup();
-  await render(<Settings />);
-  await user.press(screen.getByText("What to download"));
-  expect(router.push).toHaveBeenCalledWith("/guide");
-  await user.press(screen.getByText("All downloads"));
-  expect(router.push).toHaveBeenCalledWith("/downloads");
 });
 
 test("This phone shows the room left again when the testing menu pretends the phone is full", async () => {

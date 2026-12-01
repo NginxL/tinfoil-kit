@@ -7,7 +7,7 @@ import { fake } from "@/kit/qa";
 import { store } from "@/kit/store";
 
 import { Download } from "./downloads";
-import { GuideChangePlace, GuidePack, GuidePlan, GuideStart, PlanProvider, ReadyCard, useLeaveGuide } from "./guide";
+import { GuideChangePlace, GuidePack, GuidePlan, GuideStart, PlanProvider, ReadyCard } from "./guide";
 
 type MockOptions = {
   title?: string;
@@ -15,6 +15,7 @@ type MockOptions = {
 };
 
 const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 const mockClose = jest.fn();
 // The header as a test can use it: the bar's buttons, its search field and the sides' own buttons
@@ -25,7 +26,11 @@ jest.mock("expo-router", () => {
   Toolbar.Button = ({ children, ...props }: { children: ReactNode; accessibilityLabel: string; onPress(): void }) =>
     createElement(Pressable, { accessibilityRole: "button", ...props }, createElement(Text, null, children));
   return {
-    router: { push: (to: unknown) => mockPush(to), back: () => mockBack(), navigate: jest.fn() },
+    router: {
+      push: (to: unknown) => mockPush(to),
+      back: () => mockBack(),
+      navigate: (to: unknown) => mockNavigate(to),
+    },
     useNavigation: () => ({ getParent: () => ({ goBack: () => mockClose() }) }),
     Stack: {
       Screen: ({ options }: { options: MockOptions }) =>
@@ -61,7 +66,6 @@ const flip = async (testID: string, on: boolean) => {
 };
 
 function Guide({ children }: { children: ReactNode }) {
-  useLeaveGuide();
   return <PlanProvider>{children}</PlanProvider>;
 }
 
@@ -110,18 +114,16 @@ test("what to download: the essentials with their sizes, then packs whose switch
   await flip("guide-pack-switch-food", true);
   expect(total()).not.toBe(before); // 5.2 GB more
 
-  // Download: the map, the essentials and the pack's books, each in its size; the guide's done, and it closes
+  // Download: the map, the essentials and the pack's books, each in its size, and the guide closes
   await user.press(screen.getByTestId("guide-download"));
   const food = PACKS.find((p) => p.id === "food")!.books;
   expect(Object.keys(store.get().items).sort()).toEqual([...ESSENTIALS, ...food].sort());
   expect(store.get().mapDownload?.place).toBe("us/alabama");
-  expect(store.get().guide).toBe("done");
   expect(mockClose).toHaveBeenCalled();
 });
 
-test("Not now, or any way out but Download, puts the guide off: its card stays in the chat", async () => {
+test("Not now, or any way out but Download, downloads nothing: its card stays in the chat", async () => {
   await act(async () => store.welcome([]));
-  expect(store.get().guide).toBe("open");
   const user = userEvent.setup();
   const { unmount } = await render(
     <Guide>
@@ -131,7 +133,6 @@ test("Not now, or any way out but Download, puts the guide off: its card stays i
   await user.press(screen.getByRole("button", { name: "Not now" }));
   expect(mockClose).toHaveBeenCalled();
   await unmount(); // as the guide closes
-  expect(store.get().guide).toBe("later");
   expect(store.get().items).toEqual({});
 });
 
@@ -231,5 +232,5 @@ test("the guide's card opens the guide or the full list", async () => {
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(mockPush).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));
-  expect(mockPush).toHaveBeenCalledWith("/downloads");
+  expect(mockNavigate).toHaveBeenCalledWith("/downloads");
 });

@@ -88,7 +88,7 @@ export function Settings() {
         lede={
           offline
             ? "There's no internet right now. Books you pick download once it's back."
-            : "Get books for this phone. Big ones wait for Wi-Fi unless you allow mobile data."
+            : "Big downloads wait for Wi-Fi unless you allow mobile data."
         }
       />
       <Group footer="Mobile data can cost money.">
@@ -103,24 +103,6 @@ export function Settings() {
               trackColor={{ true: c.accent }}
             />
           }
-        />
-      </Group>
-      <Group>
-        <Row
-          testID="open-guide"
-          icon="download"
-          title="What to download"
-          detail="The essentials, with why each matters, then more if there's room"
-          go
-          onPress={() => router.push("/guide")}
-        />
-        <Row
-          testID="all-downloads"
-          icon="book"
-          title="All downloads"
-          detail="Every book and the map, by topic"
-          go
-          onPress={() => router.push("/downloads")}
         />
       </Group>
     </>

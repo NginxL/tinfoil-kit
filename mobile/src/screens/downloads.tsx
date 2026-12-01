@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Group, NoInternet, PageEnd, Row, useOffline, useOnWifi } from "@/components/group";
 import { Icon } from "@/components/icon";
+import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { aiDownload, useAI } from "@/kit/ai";
 import { book, bytesIn, lookFor, MODEL, type Book } from "@/kit/catalog";
@@ -256,7 +257,18 @@ export function Downloads() {
           },
         }}
       />
+      <MenuButton />
       <NoInternet />
+      <Group>
+        <Row
+          testID="downloads-guide"
+          icon="download"
+          title="What to download"
+          detail="Step by step: the essentials, then more if there's room"
+          go
+          onPress={() => router.push("/guide")}
+        />
+      </Group>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         <Chip testID="topic-all" label="All" on={!t} onPress={() => setTopic(undefined)} />
         {TOPICS.map((x) => (

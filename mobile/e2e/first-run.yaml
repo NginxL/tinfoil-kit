@@ -37,8 +37,18 @@ appId: com.tinfoilkit.app
 - takeScreenshot: intro-3
 - tapOn:
     text: "Get started"
-    label: "Then the download guide, over Ask: where you live first"
+    label: "Then Ask, with the card that opens the download guide: nothing opens by itself"
     waitToSettleTimeoutMs: 2000
+- extendedWaitUntil:
+    visible:
+      id: "ready-card"
+    timeout: 15000
+- assertNotVisible:
+    id: "guide-skip-map"
+- takeScreenshot: ask-ready
+- tapOn:
+    id: "open-guide"
+    label: "The download guide: where you live first"
 - extendedWaitUntil:
     visible:
       id: "guide-skip-map"

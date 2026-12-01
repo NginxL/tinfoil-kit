@@ -1,6 +1,6 @@
-# The hidden testing menu: what this build is, each permission's pop-up, and the intro and the download guide again with
-# the books kept; then Wipe all data in Settings, which leaves the app as a fresh install has it, and Not now in the
-# guide: nothing downloads
+# The hidden testing menu: what this build is, each permission's pop-up, and the intro again with the books kept; then
+# Wipe all data in Settings, which leaves the app as a fresh install has it: Ask with the download guide's card, and
+# nothing downloading
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -95,13 +95,12 @@ appId: com.tinfoilkit.app
     label: "Show the intro: the books stay"
 - tapOn: "Show it"
 - runFlow: steps/intro.yaml
-# The guide opens at where you live, or with a map on the phone, at what to download
+# Then Ask, with the books still on the phone: the guide opens only from its card
 - extendedWaitUntil:
-    visible: "Not now"
+    visible: "What do you need to know?"
     timeout: 30000
-- tapOn:
-    text: "Not now"
-    label: "Then the guide, which Not now puts off: the books stay"
+- assertNotVisible:
+    id: "guide-skip-map|guide-download"
 - runFlow:
     file: steps/go.yaml
     env:
@@ -120,17 +119,11 @@ appId: com.tinfoilkit.app
     label: "Wipe all data, in Settings: as a fresh install"
 - tapOn: "Wipe"
 - runFlow: steps/intro.yaml
-- extendedWaitUntil:
-    visible:
-      id: "guide-skip-map"
-    timeout: 30000
-- tapOn:
-    text: "Not now"
-    label: "Not now in the guide: nothing downloads, and a card brings it back"
+# Ask, with the card that opens the guide: nothing downloads till the guide's Download
 - extendedWaitUntil:
     visible:
       id: "ready-card"
-    timeout: 10000
+    timeout: 30000
 - takeScreenshot: ask-empty
 - runFlow:
     file: steps/go.yaml

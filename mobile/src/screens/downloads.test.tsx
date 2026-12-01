@@ -36,7 +36,9 @@ jest.mock("expo-router", () => {
               })
             : null,
         ),
-      Toolbar: ({ children }: { children: ReactNode }) => children,
+      Toolbar: Object.assign(({ children }: { children: ReactNode }) => children, {
+        Button: () => null, // the menu's button, which these tests don't press
+      }),
     },
   };
 });

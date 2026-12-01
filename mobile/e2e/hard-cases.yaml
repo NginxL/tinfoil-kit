@@ -37,10 +37,6 @@ appId: com.tinfoilkit.app
     id: "get-medlineplus.gov_en_all"
     label: "A full phone: a new book says there's not enough free space"
 - runFlow:
-    file: steps/back.yaml
-    env:
-      TO: "Settings"
-- runFlow:
     file: steps/go.yaml
     env:
       TO: "reading"

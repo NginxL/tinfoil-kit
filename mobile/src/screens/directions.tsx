@@ -285,7 +285,7 @@ export function MapSearch() {
           headerLargeTitle: false,
           headerSearchBarOptions: {
             ref: bar,
-            placeholder: p ? `Search ${p.name}` : "Search",
+            placeholder: p ? `Address or place in ${p.name}` : "Address or place", // so it says what it finds
             autoFocus: true,
             hideWhenScrolling: false,
             obscureBackground: false,

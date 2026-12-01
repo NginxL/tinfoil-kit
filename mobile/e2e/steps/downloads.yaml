@@ -1,13 +1,10 @@
-# All downloads, from Settings: every book and the map, by the need each meets
+# Downloads, from the menu: every book and the map, by the need each meets
 appId: com.tinfoilkit.app
 ---
-- runFlow: settings.yaml
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "all-downloads"
-- tapOn:
-    id: "all-downloads"
+- runFlow:
+    file: go.yaml
+    env:
+      TO: "downloads"
 - extendedWaitUntil:
     visible:
       id: "topic-all"

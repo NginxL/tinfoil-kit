@@ -133,7 +133,7 @@ test("with no books, a card opens the download guide or the full list", async ()
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(router.push).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));
-  expect(router.push).toHaveBeenCalledWith("/downloads");
+  expect(router.navigate).toHaveBeenCalledWith("/downloads");
   await act(async () => store.queue(starter[0].id));
   expect(screen.queryByTestId("ready-card")).toBeNull();
   await act(async () => store.startOver(false));

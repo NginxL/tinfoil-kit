@@ -64,7 +64,7 @@ appId: com.tinfoilkit.app
     waitToSettleTimeoutMs: 2000
 - extendedWaitUntil:
     visible:
-      id: "guide-skip-map"
+      id: "open-guide"
     timeout: 30000
     optional: true
 - runFlow:
@@ -75,8 +75,14 @@ appId: com.tinfoilkit.app
           id: "intro-next"
           waitToSettleTimeoutMs: 2000
 
-# The download guide: where you live, then what to download, each with why. No map from it: the map comes later, from
-# its own screen. The essentials: seven books from Kiwix, about 3 GB.
+# The download guide, from Ask's card: where you live, then what to download, each with why. No map from it: the map
+# comes later, from its own screen. The essentials: seven books from Kiwix, about 3 GB.
+- extendedWaitUntil:
+    visible:
+      id: "open-guide"
+    timeout: 30000
+- tapOn:
+    id: "open-guide"
 - extendedWaitUntil:
     visible:
       id: "guide-skip-map"

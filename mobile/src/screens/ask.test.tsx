@@ -152,7 +152,7 @@ test("the app opens on Ask, which offers the download guide first, and says when
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(mockPush).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));
-  expect(mockPush).toHaveBeenCalledWith("/downloads");
+  expect(mockNavigate).toHaveBeenCalledWith("/downloads"); // a part of the app, in the menu
 
   await act(async () => store.queue(starter[0].id));
   expect(screen.queryByTestId("ready-card")).toBeNull();

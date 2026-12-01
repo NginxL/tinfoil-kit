@@ -71,7 +71,7 @@ export function searched(all: Chat[], typed: string): Chat[] {
   );
 }
 
-type Part = "/" | "/map" | "/reading" | "/settings";
+type Part = "/" | "/map" | "/reading" | "/downloads" | "/settings";
 
 // To a part of the app, at its top: another part is there already, as each goes back to its top when left; this one,
 // from a screen inside it beside a wide screen's column, goes back to it
@@ -175,6 +175,13 @@ export function Menu() {
         title="Reading"
         chosen={part === "reading"}
         onPress={() => to("/reading")}
+      />
+      <Item
+        testID="menu-downloads"
+        icon="download"
+        title="Downloads"
+        chosen={part === "downloads"}
+        onPress={() => to("/downloads")}
       />
       <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {found.length === 0 ? (

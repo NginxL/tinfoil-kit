@@ -20,7 +20,7 @@ test("starts on the first screen, with mobile data off", async () => {
   expect(s.get()).toEqual({ welcomed: false, cellular: false, items: {} });
 });
 
-test("past the first screen, the guide opens, and every change is saved", async () => {
+test("past the first screen, and every change is saved", async () => {
   const disk = memory();
   const s = createStore(disk);
   await s.load();
@@ -34,7 +34,6 @@ test("past the first screen, the guide opens, and every change is saved", async 
   await again.load();
   expect(again.get()).toEqual({
     welcomed: true,
-    guide: "open", // the download guide opens next
     cellular: true,
     items: { a: { status: "ready", received: 10, total: 10 } },
   });
@@ -88,7 +87,7 @@ test("the guide's books come in one go, each in the size picked, keeping any alr
     b: { status: "queued", received: 0, total: 0, edition: "b_maxi" },
     c: { status: "queued", received: 0, total: 0 },
   });
-  s.setGuide("done");
   s.startOver(true);
-  expect(s.get().guide).toBeUndefined();
+  expect(s.get().welcomed).toBe(false);
+  expect(Object.keys(s.get().items)).toEqual(["a", "b", "c"]); // kept
 });

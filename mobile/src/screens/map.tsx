@@ -347,13 +347,13 @@ function Shown({
               <Pressable
                 testID="map-search"
                 accessibilityRole="search"
-                accessibilityLabel={`Search ${name}`}
+                accessibilityLabel={`Find an address or place in ${name}`}
                 onPress={() => router.push("/map/search")}
                 style={[styles.search, styles.float, { backgroundColor: c.cell }]}
               >
                 <Icon name="search" color={c.mute} size={16} />
                 <Text style={[styles.searchText, { color: c.mute }]} numberOfLines={1}>
-                  Search
+                  Address or place
                 </Text>
               </Pressable>
             </>

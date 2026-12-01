@@ -1,8 +1,8 @@
-// The download guide, over the chat once the first slides are done, and again from its card in the chat or Settings.
+// The download guide, from its card in the chat or Reading, or from Settings: never by itself, so Ask shows first.
 // Where you live comes first, for the map; then the essentials everyone gets, each with why it matters; then packs
 // to add if there's room, each a switch with its size, opening to its books. Nothing downloads till Download.
 import { router, Stack, useNavigation } from "expo-router";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -52,19 +52,10 @@ export function usePlan(): Planning | undefined {
   return useContext(Planned);
 }
 
-// Out of the guide from any of its screens. Leaving it any way but Download puts it off till later: its card stays.
+// Out of the guide from any of its screens. Leaving it any way but Download leaves its card where it was.
 function useClose() {
   const navigation = useNavigation();
   return () => navigation.getParent()?.goBack();
-}
-
-export function useLeaveGuide() {
-  useEffect(
-    () => () => {
-      if (store.get().guide === "open") store.setGuide("later");
-    },
-    [],
-  );
 }
 
 // The room the guide can fill: what's free, less what downloads under way still need and the room they leave. It
@@ -274,7 +265,6 @@ export function GuidePlan({ first }: { first?: boolean }) {
     if (p && !mapHere) store.getMap(p.id);
     if (ai?.state === "downloadable") aiDownload();
     store.queueAll(planned(plan), plan.picked);
-    store.setGuide("done");
     close();
   };
 
@@ -435,7 +425,7 @@ export function GuidePack({ id }: { id: string }) {
 
 // In the chat and Reading while the phone has no books and none coming: the way into the guide
 export function ReadyCard() {
-  return <GetReady onChoose={() => router.push("/guide")} onAll={() => router.push("/downloads")} />;
+  return <GetReady onChoose={() => router.push("/guide")} onAll={() => router.navigate("/downloads")} />;
 }
 
 const styles = StyleSheet.create({

@@ -1,10 +1,10 @@
-# All downloads, from Settings: every book by the need it meets, each with why and its size, and a page for each; one
+# Downloads, from the menu: every book by the need it meets, each with why and its size, and a page for each; one
 # gets downloaded, opens, and is touched and held to send it or remove it
 appId: com.tinfoilkit.app
 ---
 - runFlow:
     file: steps/open.yaml
-    label: "All downloads: every book by the need it meets, each with why and its size"
+    label: "Downloads: every book by the need it meets, each with why and its size"
 - runFlow: steps/downloads.yaml
 - assertVisible: "Everyone gets these"
 - assertVisible:
@@ -47,10 +47,6 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Downloads"
-- runFlow:
-    file: steps/back.yaml
-    env:
-      TO: "Settings"
 - runFlow:
     file: steps/go.yaml
     env:
@@ -97,7 +93,7 @@ appId: com.tinfoilkit.app
 - assertVisible: "It comes off this phone, freeing .*"
 - tapOn:
     text: "Remove"
-    label: "Removed: it leaves Reading, and All downloads offers it again"
+    label: "Removed: it leaves Reading, and Downloads offers it again"
 - extendedWaitUntil:
     notVisible:
       id: "ready-wikivoyage_en_all_maxi"

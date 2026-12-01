@@ -41,7 +41,7 @@ appId: com.tinfoilkit.app
       platform: iOS
     commands:
       - tapOn:
-          text: "Search Alabama"
+          text: "Address or place in Alabama"
           label: "Typed words: made-up ones find nothing, an address finds itself"
       - retry:
           maxRetries: 2

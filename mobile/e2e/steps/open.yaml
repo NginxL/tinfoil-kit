@@ -10,7 +10,7 @@ appId: com.tinfoilkit.app
       - extendedWaitUntil:
           visible: "Menu|New chat|Know what to do" # the menu's button, its column on a wide screen, or the first slides
           timeout: 60000
-# A fresh install: the first slides, then the download guide, which gets the essentials
+# A fresh install: the first slides, then the download guide from Ask's card, which gets the essentials
 - runFlow:
     when:
       visible:
