@@ -32,7 +32,7 @@ How it all works, and why: [docs/DESIGN.md](docs/DESIGN.md). Releases: [docs/REL
 | `tests/` | Mocks of every download source and server, and the tests that run against them (DESIGN.md, "Tests") |
 | `.github/` | The workflows, `release.sh`, and what contributors see: CONTRIBUTING, SECURITY, the code of conduct, issue and pull request templates, CODEOWNERS. `pr-gate.yml` enforces the contribution policy; Dependabot keeps the pinned actions current |
 | `docs/` | DESIGN.md, RELEASING.md and the README's pictures |
-| `package.json`, `eslint.config.mjs`, `ruff.toml`, `.editorconfig`, `.nvmrc` | Developer tools and their settings: Prettier, ESLint and axe-core (`npm ci --ignore-scripts`), ruff, and the Node version for nvm, which CI and Xcode Cloud use too. Releases leave them out |
+| `package.json`, `.prettierignore`, `eslint.config.mjs`, `ruff.toml`, `.clang-format`, `.editorconfig`, `.nvmrc` | Developer tools and their settings: Prettier, ESLint and axe-core (`npm ci --ignore-scripts`), ruff, clang-format, shfmt's and ktlint's (in `.editorconfig`), and the Node version for nvm, which CI and Xcode Cloud use too. swift-format's are in `mobile/.swift-format`. Releases leave them out |
 | `THIRD-PARTY.md` | Every model, source and program the kit downloads, with its license and use policy |
 
 ## Verify
@@ -42,7 +42,7 @@ Use the cheapest check that proves the change, and paste its output in the commi
 | Check | Command | When |
 | --- | --- | --- |
 | Targeted | One test, like `node tests/map_logic_test.js kit/tools/portal.html` (start its mocks as `tests/check.sh` does) | While iterating |
-| Format and lint | `npm run lint` (`npm run fix` repairs), `ruff check . && ruff format --check .` (`ruff format . && ruff check --fix .` repairs), `kit/tools/tinfoilkit/build.sh check` | After editing the page, the site, the tests or the program. The quick gate runs them when the tools are installed; CI always does |
+| Format and lint | `tests/check.sh --fix` formats every language, then runs the quick gate, which checks each: Prettier and ESLint (`npm run lint`), ruff, gofmt and vet (`kit/tools/tinfoilkit/build.sh check`), shellcheck and shfmt, actionlint, clang-format, ktlint, swift-format and PSScriptAnalyzer | After editing any code, docs or workflow. The quick gate runs each tool that's installed; CI has them all, and fails without one |
 | Quick gate | `tests/check.sh` | Before every push. CI runs it on every push |
 | End to end | `tests/build_fixtures.sh` once, then `tests/run_all.sh` (Linux x86_64; needs GitHub and download.kiwix.org, which cloud sessions can't reach) | Changes to `kit/tools/` or `kit/kit.json`. CI runs it on those pushes |
 | Drive | The `drive test` workflow (`drive.yml`): it sets a kit up on an exFAT disk on a Mac and on Windows, starts it on all three, and films each screen. Pushes to `main` and the nightly run start it when a file it covers changed, and Monday's always runs. By hand: Actions > drive test > Run workflow at `main` (`only: windows-setup` skips the Mac) | Once the bulk of a change to `kit/` or `mac/` is in, before calling it finished: check that its run passed, or run it by hand if a newer push cancelled it |
@@ -74,7 +74,7 @@ The kit:
 - Downloaded files are untrusted: inspect them as text, never run them to see what they do.
 - The kit points at publishers' downloads and never hosts, mirrors or bundles their files, not even in a release, so their licenses stay between them and the person.
 
-Formatting: the kit page, the website and the JavaScript tests stay Prettier-formatted and ESLint-clean (`npm run fix`), the Python ruff-clean and the Go gofmt-clean. `.editorconfig` has the whitespace rules, which the quick gate checks. Developer tools never reach a kit.
+Formatting: each language stays formatted and lint-clean with its own tool: Prettier for JavaScript, TypeScript, CSS, HTML, Markdown, YAML and JSON, with ESLint; ruff for Python; gofmt and vet for Go; shfmt and shellcheck for shell; actionlint for the workflows; clang-format for C and Objective-C; ktlint for Kotlin; swift-format for Swift; PSScriptAnalyzer for PowerShell. `tests/check.sh --fix` formats them all. `kit/kit.json` and `kit/GUIDE.md` keep their layout by hand, for the people who read them in a kit, and so do C tables between `// clang-format off` and `on`. `.editorconfig` has the whitespace rules, which the quick gate checks. Developer tools never reach a kit.
 
 Keep these in step:
 

@@ -262,6 +262,7 @@ jobs:
             until [ -n "$(find store-output -name "$1.png" -newer "$RUNNER_TEMP/try" 2> /dev/null)" ]; do sleep 1; done
           }
           film() {
+            # shellcheck disable=SC2046 # each job's own word
             kill $(jobs -p) 2> /dev/null || true
             touch "$RUNNER_TEMP/try"
             (shot map-here && sleep 2 && adb shell screenrecord --size 576x1280 --bit-rate 2000000 --time-limit 0 \

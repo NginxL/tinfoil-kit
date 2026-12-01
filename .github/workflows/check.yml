@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  workflow_dispatch:    # a commit a workflow pushed starts no checks, and a release needs them
+  workflow_dispatch: # a commit a workflow pushed starts no checks, and a release needs them
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      # the developer tools in package.json, for the formatting and lint of the kit page, the website and the
-      # JavaScript tests, with no install scripts
+      # the developer tools in package.json, Prettier and ESLint, with no install scripts. GitHub's runner has the other
+      # languages' formatters and linters: shellcheck, clang-format 18, Swift's swift-format, Java for ktlint, and
+      # PowerShell with PSScriptAnalyzer. Go fetches shfmt and actionlint.
       - run: npm ci --ignore-scripts
       # ruff, for the Python's lint and formatting, at the version ruff.toml requires
       - run: pipx install "ruff$(sed -n 's/^required-version = "\([^"]*\)".*/\1/p' ruff.toml)"
@@ -53,7 +54,7 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: site
       - run: pip install playwright && playwright install --with-deps chromium
-      - run: npm ci --ignore-scripts    # axe-core, for the accessibility checks, from package.json
+      - run: npm ci --ignore-scripts # axe-core, for the accessibility checks, from package.json
       # the kit's own program, which the test gives the kit builder's options to (Go fetches the version build.sh pins)
       - run: kit/tools/tinfoilkit/build.sh
       - run: python3 tests/site_test.py

@@ -7,7 +7,8 @@
 # it).
 kit/tools/commit export-subst
 # A release is kit/ with the license, README and THIRD-PARTY.md added (kit/tools/tinfoilkit/build.sh archive).
-# Download ZIP carries the same, with the kit in kit/: no tests, docs, website, Mac app, phone app or developer tools.
+# Download ZIP carries the same, with the kit in kit/: no tests, docs, website, Mac app, phone app, developer tools
+# or skills for agents working on this repo.
 /tests export-ignore
 /docs export-ignore
 /mac export-ignore
@@ -23,3 +24,6 @@ kit/tools/commit export-subst
 /ruff.toml export-ignore
 /.git-blame-ignore-revs export-ignore
 /.nvmrc export-ignore
+/.prettierignore export-ignore
+/.clang-format export-ignore
+/.claude export-ignore

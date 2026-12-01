@@ -14,7 +14,7 @@ A bot closes issues filed without a form (with `gh` or the API, say), feature pr
 
 ## Setting up
 
-You need Go 1.21 or newer (`kit/tools/tinfoilkit/build.sh` then fetches the exact version it pins), Node 22 (`nvm install` gives the one CI uses, from `.nvmrc`), Python 3.9 or newer and curl. The quick gate also runs shellcheck and ruff 0.17.5 (`pip install ruff==0.17.5`) when they're installed; CI always does.
+You need Go 1.21 or newer (`kit/tools/tinfoilkit/build.sh` then fetches the exact version it pins), Node 22 (`nvm install` gives the one CI uses, from `.nvmrc`), Python 3.9 or newer and curl. The quick gate also runs each language's formatter and linter that's installed (CI has them all): ruff 0.17.5 (`pip install ruff==0.17.5`), shellcheck, clang-format 18 (`pip install clang-format==18.1.8`), swift-format (with Xcode) and PowerShell's PSScriptAnalyzer. Go fetches shfmt and actionlint itself, and the gate downloads ktlint when there's a JDK. `tests/check.sh --fix` formats every language.
 
 ```bash
 git clone https://github.com/tudor-city-ventures/tinfoil-kit.git && cd tinfoil-kit
