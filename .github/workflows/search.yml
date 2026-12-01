@@ -1,11 +1,15 @@
 name: kiwix search
-# Cloud agent sessions can't reach library.kiwix.org; run `./kit search` here instead.
+# Cloud agent sessions can't reach library.kiwix.org or download.kiwix.org: run `./kit search` here instead, or look
+# inside a ZIM to see who made what's in it.
 on:
   workflow_dispatch:
     inputs:
       words:
         description: "Words to search for, comma-separated for several searches"
-        required: true
+        required: false
+      inside:
+        description: "Or ZIM names to look inside, comma-separated: their details, their files and a collection's list"
+        required: false
 permissions:
   contents: read
 jobs:
@@ -15,9 +19,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - env:
+      - if: inputs.words != ''
+        env:
           WORDS: ${{ inputs.words }}
         run: |
           set -f    # the words are search terms, never file patterns
           IFS=',' read -ra Q <<< "$WORDS"
           for q in "${Q[@]}"; do echo "### $q"; kit/kit search $q | head -25; echo; done
+      # A ZIM is read as text by zimdump, never opened in anything that runs it: its details (M/), its files, and the
+      # list of documents with their authors that a collection made by openZIM's nautilus keeps
+      - if: inputs.inside != ''
+        env:
+          INSIDE: ${{ inputs.inside }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zim-tools > /dev/null
+          IFS=',' read -ra Z <<< "$INSIDE"
+          for z in "${Z[@]}"; do
+            z=${z// /}
+            url=$(curl -sf "https://library.kiwix.org/catalog/v2/entries?name=$z&count=1" |
+              grep -o 'https://download.kiwix.org/[^"]*\.zim' | head -1)
+            echo "### $z: ${url:-not in the catalog}"
+            [ -n "$url" ] || continue
+            curl -sfL --max-filesize 3000000000 -o "$RUNNER_TEMP/z.zim" "$url" || { echo "download failed"; continue; }
+            rm -rf "$RUNNER_TEMP/z"
+            zimdump dump --dir="$RUNNER_TEMP/z" "$RUNNER_TEMP/z.zim" > /dev/null || echo "zimdump failed"
+            cd "$RUNNER_TEMP/z" || continue
+            find . -path '*M/*' -type f ! -name 'Illustration*' -print0 |
+              while IFS= read -r -d '' f; do echo "$f: $(head -c 800 "$f")"; done
+            find . -type f ! -path '*M/*' | sort | head -400
+            find . -type f \( -name '*.json' -o -name 'database.js' \) ! -path '*/assets/*' -print0 | head -z -n 6 |
+              while IFS= read -r -d '' f; do echo "## $f"; head -c 60000 "$f"; echo; done
+            cd "$GITHUB_WORKSPACE" || exit 1
+          done

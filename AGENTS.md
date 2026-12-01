@@ -128,7 +128,7 @@ If you can't push to this repo, you're working for an outside contributor: [.git
 
 ## From a cloud session
 
-Cloud sessions can't reach library.kiwix.org, GitHub releases or most download hosts. Use the workflows instead: `kiwix search` (run by hand with search words) runs `./kit search`; `refresh builder sizes` runs `./kit plan --json`, lists any kit.json source that no longer resolves, and rebuilds `kit/tools/regions.json`; `pin program builds` runs `./kit pins`; `xcode cloud` (run by hand with a build number, or empty for the newest) prints why an Xcode Cloud build failed.
+Cloud sessions can't reach library.kiwix.org, GitHub releases or most download hosts. Use the workflows instead: `kiwix search` (run by hand with search words) runs `./kit search`, and with ZIM names looks inside them: their details, files and a collection's list of documents, with who wrote each; `refresh builder sizes` runs `./kit plan --json`, lists any kit.json source that no longer resolves, and rebuilds `kit/tools/regions.json`; `pin program builds` runs `./kit pins`; `xcode cloud` (run by hand with a build number, or empty for the newest) prints why an Xcode Cloud build failed.
 
 ## Adding or replacing a library source
 
