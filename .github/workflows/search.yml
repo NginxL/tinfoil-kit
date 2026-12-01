@@ -36,11 +36,16 @@ jobs:
           IFS=',' read -ra Z <<< "$INSIDE"
           for z in "${Z[@]}"; do
             z=${z// /}
-            url=$(curl -sf "https://library.kiwix.org/catalog/v2/entries?name=$z&count=1" |
-              grep -o 'https://download.kiwix.org/[^"]*\.zim' | head -1)
+            entry=$(curl -sf "https://library.kiwix.org/catalog/v2/entries?name=$z&count=1" | tr -d '\n')
+            url=$(grep -o 'https://download.kiwix.org/[^"]*\.zim' <<< "$entry" | head -1)
             echo "### $z: ${url:-not in the catalog}"
             [ -n "$url" ] || continue
-            curl -sfL --max-filesize 3000000000 -o "$RUNNER_TEMP/z.zim" "$url" || { echo "download failed"; continue; }
+            # The catalog's own words on it: its title, summary, who made it and who published it
+            sed 's/></>\n</g' <<< "$entry" | sed -n '/<entry>/,$p' | grep -E '<(title|summary|name|tags|dc:issued)>' || true
+            # Only small ones download: a channel's videos are gigabytes, and its details are in the catalog's words
+            size=$(grep -o 'length="[0-9]*"' <<< "$entry" | head -1 | tr -dc '0-9')
+            [ "${size:-0}" -lt 1500000000 ] || { echo "too big to look inside: ${size} bytes"; continue; }
+            curl -sfL -o "$RUNNER_TEMP/z.zim" "$url" || { echo "download failed"; continue; }
             rm -rf "$RUNNER_TEMP/z"
             zimdump dump --dir="$RUNNER_TEMP/z" "$RUNNER_TEMP/z.zim" > /dev/null || echo "zimdump failed"
             cd "$RUNNER_TEMP/z" || continue
