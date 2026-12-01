@@ -24,7 +24,7 @@ import { APP, Footer, JsonLd, LICENSES, pageMetadata, Question, REPO, SITE } fro
 // the Mac app can be signed). Plain words (AI, never LLM, GGUF or ZIM): llms.txt and the README name the parts for
 // technical readers.
 const DESCRIPTION =
-  "A free, open-source copy of the world's knowledge for when the internet is down for days or weeks: Wikipedia, medical and survival guides, repair manuals, maps and a local offline AI that helps you search through them.";
+  "Tinfoil Kit is a free, open-source copy of the world's knowledge for when the internet is down for days or weeks: Wikipedia, medical and survival guides, repair manuals, maps and a local offline AI that helps you search through them.";
 
 export const metadata = pageMetadata({
   path: "/",
