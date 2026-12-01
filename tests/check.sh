@@ -188,6 +188,17 @@ import sys; sys.path.insert(0, 'site'); from skills import tame
 md = tame('---\\nname: x\\nallowed-tools: Bash(npx x *)\\nhooks:\\n  PreToolUse:\\n    - x\\ndescription: y\\n---\\nRun !\\x60npx x info\\x60 now.\\n')
 sys.exit(0 if md.startswith('---\\nname: x\\ndescription: y\\n---\\n') and 'npx x info' in md and '!\\x60' not in md else 'not tamed: ' + md)"
 
+step "places that border each other, in the same country, are neighbors in regions.json, and only those"
+run python3 -c "
+import sys; sys.path.insert(0, 'site'); from build_regions import neighbors
+sq = lambda w, s, e, n, *holes: [[[[w, s], [e, s], [e, n], [w, n], [w, s]], *holes]]
+# beside, far, overlapping in another country, inside, without a country, a hole and what fills it, too far
+got = neighbors([('a', 'k', sq(0, 0, 1, 1)), ('b', 'k', sq(1.01, 0, 2, 1)), ('c', 'k', sq(3, 0, 4, 1)), ('d', 'x', sq(0.5, 0, 1.5, 1)),
+                 ('e', 'k', sq(0.2, 0.2, 0.4, 0.4)), ('f', None, sq(0, 0, 1, 1)), ('g', 'h', sq(10, 10, 13, 13, sq(11, 11, 12, 12)[0][0])),
+                 ('h', 'h', sq(11, 11, 12, 12)), ('i', 'k', sq(2.05, 0, 2.9, 1))])
+want = [['b', 'e'], ['a'], [], [], ['a'], [], ['h'], ['g'], []]
+sys.exit(0 if got == want else f'{got}')"
+
 step "archives of the kit write their commit into kit/tools/commit (./kit update needs it)"
 if git rev-parse --git-dir > /dev/null 2>&1; then
   run grep -qx '\$Format:%H\$' kit/tools/commit

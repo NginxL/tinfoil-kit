@@ -4,7 +4,7 @@
 Write tokens only where WRITES allows them, actions pinned to full commit SHAs from GitHub (plus Scorecard),
 no outsider-triggered events that run with a write token, no ${{ }} pasted into shell or script code, GitHub's
 own runners only, no git credentials left behind, and secrets only where SECRETS allows them. Also that sizes.yml's commit job lets a weekly refresh change
-only sizes and checked download names in tools/regions.json, and pins.yml's only program versions and checksums. Usage: python3 tests/actions_test.py
+only sizes, checked download names and places nearby in tools/regions.json, and pins.yml's only program versions and checksums. Usage: python3 tests/actions_test.py
 """
 
 import re
@@ -273,6 +273,13 @@ def regions_check():
             lambda m: same("photon")(m) and "addresses_wide" not in first(m),
         ),
         ("an unknown language", lambda d: first(d)["langs"].append("zz"), same("langs")),
+        (
+            "places nearby",
+            lambda d: first(d).update(near=[d["regions"][1]["id"]]),
+            lambda m: first(m)["near"] == [base["regions"][1]["id"]],
+        ),
+        ("a place nearby that isn't one", lambda d: first(d).update(near=["xx"]), lambda m: m == base),
+        ("nothing nearby now", lambda d: first(d).pop("near", None), lambda m: "near" not in first(m)),
         ("a new place", lambda d: d["regions"].append(dict(first(d), id="xx")), lambda m: m == base),
     ]
     errs = []
