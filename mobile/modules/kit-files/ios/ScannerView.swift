@@ -8,7 +8,8 @@ final class ScannerView: ExpoView, AVCaptureMetadataOutputObjectsDelegate {
 
   private let session = AVCaptureSession()
   private let shown = AVCaptureVideoPreviewLayer()
-  private let queue = DispatchQueue(label: "com.tinfoilkit.scanner")  // starting a camera takes a while: off the main thread
+  // Starting a camera takes a while: off the main thread
+  private let queue = DispatchQueue(label: "com.tinfoilkit.scanner")
   private var seen = Set<String>()
 
   // Whether the app may use the camera: the first time, iOS asks the person

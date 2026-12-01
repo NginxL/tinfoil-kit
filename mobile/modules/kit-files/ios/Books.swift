@@ -115,7 +115,9 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
     }
     task.taskDescription = String(decoding: try JSONEncoder().encode(book), as: UTF8.self)
     task.resume()
-    logger.notice("Book \(book.id, privacy: .public): started, mobile data \(o.cellular ? "allowed" : "not allowed", privacy: .public)")
+    logger.notice(
+      "Book \(book.id, privacy: .public): started, mobile data \(o.cellular ? "allowed" : "not allowed", privacy: .public)"
+    )
   }
 
   func stop(_ id: String) {
@@ -239,11 +241,14 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
       // Stopped by the app: nothing more to do. Stopped by iOS (the app was swiped away, Background App Refresh is
       // off, or the phone needed the room): carry on from where it got to.
       guard error.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] != nil else { return }
-      let next = resume.map { session.downloadTask(withResumeData: $0) }
+      let next =
+        resume.map { session.downloadTask(withResumeData: $0) }
         ?? task.originalRequest.map { session.downloadTask(with: $0) }
       next?.taskDescription = task.taskDescription
       next?.resume()
-      logger.notice("Book \(book.id, privacy: .public): iOS stopped it, so it carries on \(resume == nil ? "from the start" : "where it was", privacy: .public)")
+      logger.notice(
+        "Book \(book.id, privacy: .public): iOS stopped it, so it carries on \(resume == nil ? "from the start" : "where it was", privacy: .public)"
+      )
       return
     }
     if let resume {
@@ -328,7 +333,8 @@ final class Books: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {  
       book.error = Self.message(error)
     }
     if FileManager.default.fileExists(atPath: record(book.id).path) { save(book) }
-    logger.notice("Book \(book.id, privacy: .public): \(book.state, privacy: .public) \(book.error ?? "", privacy: .public)")
+    logger.notice(
+      "Book \(book.id, privacy: .public): \(book.state, privacy: .public) \(book.error ?? "", privacy: .public)")
   }
 
   // MARK: - Records
@@ -413,7 +419,8 @@ final class Adding {
 
   func add(from: String, to: String, promise: Promise) {
     queue.async {
-      let source = from.hasPrefix("file:") ? URL(string: from) ?? URL(fileURLWithPath: from) : URL(fileURLWithPath: from)
+      let source =
+        from.hasPrefix("file:") ? URL(string: from) ?? URL(fileURLWithPath: from) : URL(fileURLWithPath: from)
       let dest = URL(fileURLWithPath: to)
       self.progress(0, 0)
       do {
@@ -461,7 +468,8 @@ final class Adding {
     guard let header = try handle.read(upToCount: 80), header.count == 80,
       UInt32(littleEndian: header.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }) == 72_173_914
     else { throw Refusal(code: "ERR_NOT_A_BOOK", message: "This file isn't a book") }
-    let end = Int64(UInt64(littleEndian: header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 72, as: UInt64.self) }))
+    let end = Int64(
+      UInt64(littleEndian: header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 72, as: UInt64.self) }))
     guard end >= 80, end + 16 == size else { throw Refusal(code: "ERR_DAMAGED", message: "It came through cut short") }
     var md5 = Insecure.MD5()
     var sha = SHA256()

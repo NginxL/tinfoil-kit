@@ -19,7 +19,9 @@ final class BookView: ExpoView, WKNavigationDelegate, WKUIDelegate {
   static let inside: Set<String> = [BookFiles.scheme, "about", "data", "blob"]
 
   // Block every load, then let those through. WebKit's rules have no "or".
-  static let rules = "[" + (["{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"block\"}}"]
+  static let rules =
+    "["
+    + (["{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"block\"}}"]
     + inside.map { "{\"trigger\":{\"url-filter\":\"^\($0):\"},\"action\":{\"type\":\"ignore-previous-rules\"}}" })
     .joined(separator: ",") + "]"
 
@@ -240,9 +242,9 @@ final class BookFiles: NSObject, WKURLSchemeHandler {
     let from = Int(parts[0].trimmingCharacters(in: .whitespaces))
     let to = Int(parts[1].trimmingCharacters(in: .whitespaces))
     switch (from, to) {
-    case let (from?, to?) where from <= to && from < length: return (from, min(to, length - 1))
-    case let (from?, nil) where from < length: return (from, length - 1)
-    case let (nil, last?) where last > 0: return (max(0, length - last), length - 1)
+    case (let from?, let to?) where from <= to && from < length: return (from, min(to, length - 1))
+    case (let from?, nil) where from < length: return (from, length - 1)
+    case (nil, let last?) where last > 0: return (max(0, length - last), length - 1)
     default: return nil
     }
   }

@@ -3,8 +3,9 @@ import CoreLocation
 import ExpoModulesCore
 import Network
 import WebKit
+
 #if canImport(FoundationModels)
-import FoundationModels
+  import FoundationModels
 #endif
 
 public class KitFilesModule: Module {
@@ -134,11 +135,13 @@ public class KitFilesModule: Module {
       Roads.shared.route(file, points, mode, heading, promise: promise)
     }
 
-    AsyncFunction("roadsSearch") { (file: String, words: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
+    AsyncFunction("roadsSearch") {
+      (file: String, words: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
       Roads.shared.search(file, words, lat, lon, limit, promise: promise)
     }
 
-    AsyncFunction("roadsNearest") { (file: String, kind: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
+    AsyncFunction("roadsNearest") {
+      (file: String, kind: String, lat: Double, lon: Double, limit: Int, promise: Promise) in
       Roads.shared.nearest(file, kind, lat, lon, limit, promise: promise)
     }
 
@@ -251,24 +254,24 @@ public class KitFilesModule: Module {
     // and its answer, at the kit page's temperature
     Function("aiState") { () -> String in
       #if canImport(FoundationModels)
-      if #available(iOS 26.0, *) {
-        switch SystemLanguageModel.default.availability {
-        case .available: return "ready"
-        case .unavailable(.appleIntelligenceNotEnabled): return "off"
-        case .unavailable(.modelNotReady): return "downloading"
-        default: return "none"
+        if #available(iOS 26.0, *) {
+          switch SystemLanguageModel.default.availability {
+          case .available: return "ready"
+          case .unavailable(.appleIntelligenceNotEnabled): return "off"
+          case .unavailable(.modelNotReady): return "downloading"
+          default: return "none"
+          }
         }
-      }
       #endif
       return "old"
     }
 
     AsyncFunction("aiAnswer") { (instructions: String, prompt: String) async throws -> String in
       #if canImport(FoundationModels)
-      if #available(iOS 26.0, *) {
-        let session = LanguageModelSession(instructions: instructions)
-        return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.3)).content
-      }
+        if #available(iOS 26.0, *) {
+          let session = LanguageModelSession(instructions: instructions)
+          return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.3)).content
+        }
       #endif
       throw Exception(name: "NoAI", description: "This phone has no AI built in")
     }
@@ -289,24 +292,24 @@ public class KitFilesModule: Module {
         }
       }
       #if canImport(FoundationModels)
-      if #available(iOS 26.0, *) {
-        let writing = Task { () async throws -> String in
-          let session = LanguageModelSession(instructions: instructions)
-          var text = ""
-          for try await snapshot in session.streamResponse(to: prompt, options: GenerationOptions(temperature: 0.3)) {
-            text = snapshot.content
-            self.sendEvent("onAIText", ["id": id, "text": text])
+        if #available(iOS 26.0, *) {
+          let writing = Task { () async throws -> String in
+            let session = LanguageModelSession(instructions: instructions)
+            var text = ""
+            for try await snapshot in session.streamResponse(to: prompt, options: GenerationOptions(temperature: 0.3)) {
+              text = snapshot.content
+              self.sendEvent("onAIText", ["id": id, "text": text])
+            }
+            return text
           }
-          return text
+          AIWriting.shared.add(id, writing)
+          defer { AIWriting.shared.remove(id) }
+          do {
+            return try await writing.value
+          } catch {
+            throw AIWriting.failure(error)
+          }
         }
-        AIWriting.shared.add(id, writing)
-        defer { AIWriting.shared.remove(id) }
-        do {
-          return try await writing.value
-        } catch {
-          throw AIWriting.failure(error)
-        }
-      }
       #endif
       throw Exception(name: "NoAI", description: "This phone has no AI built in")
     }

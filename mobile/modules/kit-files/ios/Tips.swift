@@ -73,7 +73,8 @@ final class Tips: @unchecked Sendable {
   // a backer's receipt says whether Apple signed it, and whoever reads the card checks.
   private func buy(_ id: String) async throws -> [String: String] {
     guard let product = try? await Product.products(for: [id]).first else {
-      throw Exception(name: "TipUnavailable", description: "The App Store has no such product", code: "ERR_TIP_UNAVAILABLE")
+      throw Exception(
+        name: "TipUnavailable", description: "The App Store has no such product", code: "ERR_TIP_UNAVAILABLE")
     }
     do {
       switch try await purchase(product) {

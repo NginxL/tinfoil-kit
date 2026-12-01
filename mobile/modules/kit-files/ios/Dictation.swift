@@ -119,7 +119,9 @@ final class Dictation {
   ) -> AVAudioNodeTapBlock {
     return { buffer, _ in
       let frames = Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate
-      guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 1024) else { return }
+      guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 1024) else {
+        return
+      }
       var given = false
       var error: NSError?
       let status = converter.convert(to: out, error: &error) { _, state in

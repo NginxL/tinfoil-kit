@@ -117,7 +117,7 @@ function Get-RoomAnswer($dir, $place) {
 
 # The kit's servers, the kit's own program (which also shares the kit and keeps the notes), and the Open Tinfoil Kit
 # windows that started them.
-function Stop-Kit($kit, $proc) {
+function Close-Kit($kit, $proc) {
   Get-Process | Where-Object { $_.Path -and ($_.Path.StartsWith("$kit\downloads\bin\", "OrdinalIgnoreCase") -or
     $_.Path.StartsWith("$kit\app\tools\", "OrdinalIgnoreCase")) } | Stop-Process -Force
   $mine = "$kit\app\Open Tinfoil Kit for Windows.bat", "$kit\Open Tinfoil Kit for Windows.bat"
@@ -176,7 +176,7 @@ function Test-Kit($kit, $name, [switch]$Share) {
     if (-not ($address -and $code)) { Fail "the kit's program didn't show the address and the access code: $said" }
     Test-Share $kit $address $code
   }
-  Stop-Kit $kit $p
+  Close-Kit $kit $p
   Copy-Item -Recurse "$kit\data\logs" "$logs\$($name -replace '\W', '-')-logs" -ErrorAction SilentlyContinue
 }
 
@@ -218,7 +218,7 @@ if ($Drive) {
   $env:KIT_TEST_SHOTS = "$work\shots\windows"
   python "$tests\ui_test.py"
   if ($LASTEXITCODE -ne 0) { Fail "the page in Edge" }
-  Stop-Kit $kit $p
+  Close-Kit $kit $p
   ""
   if ($script:fails) { "$($script:fails) FAILED"; exit 1 }
   "ALL PASSED"
@@ -302,7 +302,7 @@ Test-Program $kit "the kit Windows started"
 $out = & "$kit\app\kit.cmd" autostart
 "kit.cmd autostart: $out"
 if ($LASTEXITCODE -ne 0 -or -not ("$out" -match "starts when you sign in")) { Fail "kit.cmd autostart doesn't say the kit starts as you sign in" }
-Stop-Kit $kit $null
+Close-Kit $kit $null
 Step "./kit fit: Windows says how much memory this PC has"
 $fit = & "$kit\app\kit.cmd" fit
 $fit

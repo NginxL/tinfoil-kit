@@ -13,7 +13,8 @@ final class Gemma: @unchecked Sendable {  // its state is touched on its queue o
   static let shared = Gemma()
   // About 6 GB of memory or more, as on Android
   static var fits: Bool { ProcessInfo.processInfo.physicalMemory >= 5_000_000_000 }
-  private static let tokens: Int32 = 4096  // as much as Apple's model holds, which Ask's prompts are cut to fit (answer.ts)
+  // As much as Apple's model holds, which Ask's prompts are cut to fit (answer.ts)
+  private static let tokens: Int32 = 4096
   // Set while the graphics chip starts, as one that runs short of memory can take the app down with it: the processor
   // from then on
   private static let starting = "gemmaStartingOnGraphics"

@@ -35,9 +35,9 @@ final class KitFinder: @unchecked Sendable {  // its state is touched on its que
     let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_tinfoilkit._tcp", domain: "local."), using: .tcp)
     browser.browseResultsChangedHandler = { [self] results, _ in
       for result in results {
-        guard case let .service(name, _, _, _) = result.endpoint else { continue }
+        guard case .service(let name, _, _, _) = result.endpoint else { continue }
         var phone = false
-        if case let .bonjour(txt) = result.metadata { phone = txt["kind"] == "phone" }
+        if case .bonjour(let txt) = result.metadata { phone = txt["kind"] == "phone" }
         resolve(name, phone, result.endpoint)
       }
     }
@@ -58,7 +58,8 @@ final class KitFinder: @unchecked Sendable {  // its state is touched on its que
     connection.stateUpdateHandler = { [self] state in
       switch state {
       case .ready:
-        if case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint, case let .ipv4(address) = host {
+        if case .hostPort(let host, let port)? = connection.currentPath?.remoteEndpoint, case .ipv4(let address) = host
+        {
           let dotted = address.rawValue.map { String($0) }.joined(separator: ".")  // without the network's name
           found[name] = FoundKit(name: name, host: dotted, port: Int(port.rawValue), phone: phone)
         }
@@ -77,7 +78,7 @@ final class KitFinder: @unchecked Sendable {  // its state is touched on its que
     guard let done else { return }
     self.done = nil
     browser?.cancel()
-    connections.forEach { $0.cancel() }
+    for connection in connections { connection.cancel() }
     done.resume(returning: found.values.sorted { $0.name < $1.name })
   }
 }
@@ -214,7 +215,9 @@ final class KitRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable { 
     guard let http = task.response as? HTTPURLResponse, let shown else {
       return promise.reject("ERR_TLS", "No answer over TLS")
     }
-    let answer: [String: Any] = ["status": http.statusCode, "body": String(decoding: body, as: UTF8.self), "pin": shown]
+    let answer: [String: Any] = [
+      "status": http.statusCode, "body": String(decoding: body, as: UTF8.self), "pin": shown,
+    ]
     promise.resolve(answer)
   }
 }
@@ -306,9 +309,10 @@ enum PhoneKey {
   // One DER element: its tag, its length, then its contents, one part after another
   private static func der(_ tag: UInt8, _ parts: Data...) -> Data {
     var contents = Data()
-    parts.forEach { contents.append($0) }
+    for part in parts { contents.append(part) }
     let n = contents.count
-    let length: [UInt8] = n < 0x80 ? [UInt8(n)] : n < 0x100 ? [0x81, UInt8(n)] : [0x82, UInt8(n >> 8), UInt8(n & 0xff)]
+    let length: [UInt8] =
+      n < 0x80 ? [UInt8(n)] : n < 0x100 ? [0x81, UInt8(n)] : [0x82, UInt8(n >> 8), UInt8(n & 0xff)]
     var element = Data([tag] + length)
     element.append(contents)
     return element
@@ -425,7 +429,7 @@ final class Sharing: @unchecked Sendable {  // its state is touched on its queue
   private func halt() {
     listener?.cancel()
     listener = nil
-    open.values.forEach { $0.cancel() }
+    for connection in open.values { connection.cancel() }
     open = [:]
     waiting = []
     starting?.reject("ERR_STOPPED", "Sharing stopped")

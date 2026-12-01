@@ -74,7 +74,7 @@ if [ "${1:-}" = --fix ]; then
   [ -n "$clang_format" ] && "$clang_format" -i "${C[@]}"
   [ -f "$ktlint" ] && java -jar "$ktlint" --format --relative "$KOTLIN"
   [ -n "$swift" ] && swift format -i --configuration mobile/.swift-format "${SWIFT[@]}"
-  [ -n "$pwsh" ] && pwsh -NoProfile -Command "Set-Content -NoNewline $PS (Invoke-Formatter (Get-Content -Raw $PS) $PS_FORMAT)"
+  [ -n "$pwsh" ] && pwsh -NoProfile -Command "[IO.File]::WriteAllText('$PWD/$PS', (Invoke-Formatter (Get-Content -Raw $PS) $PS_FORMAT))"
 fi
 # A test's failed checks, each with all of its detail (a command's output can run over many lines).
 fails() { awk '/^(PASS|SKIP|ALL|[0-9]+ FAILED)/ {on = 0} /^FAIL/ {on = 1} on'; }
@@ -136,8 +136,8 @@ fi
 step "PowerShell lint and formatting (PSScriptAnalyzer): what formatting would change, then what's left"
 if [ -n "$pwsh" ]; then
   tmp="$(mktemp)"
-  pwsh -NoProfile -Command "Set-Content -NoNewline $tmp (Invoke-Formatter (Get-Content -Raw $PS) $PS_FORMAT)"
-  run diff -u --label "a/$PS" --label "b/$PS" "$PS" "$tmp"
+  run pwsh -NoProfile -Command "[IO.File]::WriteAllText('$tmp', (Invoke-Formatter (Get-Content -Raw $PS) $PS_FORMAT))"
+  [ -s "$tmp" ] && run diff -u --label "a/$PS" --label "b/$PS" "$PS" "$tmp"
   run pwsh -NoProfile -Command "\$found = Invoke-ScriptAnalyzer $PS -Severity Warning, Error
     \$found | Format-Table -AutoSize -Wrap Line, RuleName, Message | Out-String -Width 160
     exit \$found.Count"

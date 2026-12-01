@@ -49,7 +49,9 @@ final class Roads: @unchecked Sendable {  // its state is behind its lock, or to
   private func claim() throws {
     lock.lock()
     defer { lock.unlock() }
-    if building { throw Exception(name: "Roads", description: "Directions are being prepared already", code: "ERR_BUSY") }
+    if building {
+      throw Exception(name: "Roads", description: "Directions are being prepared already", code: "ERR_BUSY")
+    }
     (building, done, stopping) = (true, 0, false)
   }
 
@@ -109,7 +111,9 @@ final class Roads: @unchecked Sendable {  // its state is behind its lock, or to
   }
 
   // Its errors' codes: ERR_NO_ROADS (no roads.bin there, or one this version doesn't read), ERR_MEMORY
-  private func ask(_ file: String, _ promise: Promise, _ question: @escaping (OpaquePointer) -> UnsafeMutablePointer<CChar>?) {
+  private func ask(
+    _ file: String, _ promise: Promise, _ question: @escaping (OpaquePointer) -> UnsafeMutablePointer<CChar>?
+  ) {
     queue.async {
       guard let roads = self.handle(file) else { return promise.reject("ERR_NO_ROADS", "Directions aren't ready") }
       guard let json = question(roads) else { return promise.reject("ERR_MEMORY", "There isn't enough memory") }

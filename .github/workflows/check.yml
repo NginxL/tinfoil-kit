@@ -17,11 +17,13 @@ jobs:
         with:
           node-version-file: .nvmrc
       # the developer tools in package.json, Prettier and ESLint, with no install scripts. GitHub's runner has the other
-      # languages' formatters and linters: shellcheck, clang-format 18, Swift's swift-format, Java for ktlint, and
-      # PowerShell with PSScriptAnalyzer. Go fetches shfmt and actionlint.
+      # languages' formatters and linters: shellcheck, Swift's swift-format, Java for ktlint, and PowerShell with
+      # PSScriptAnalyzer. Go fetches shfmt and actionlint.
       - run: npm ci --ignore-scripts
-      # ruff, for the Python's lint and formatting, at the version ruff.toml requires
+      # ruff, for the Python's lint and formatting, at the version ruff.toml requires, and clang-format 18 for the C and
+      # Objective-C, the version check.sh asks for (pip's builds of it are the same on every computer)
       - run: pipx install "ruff$(sed -n 's/^required-version = "\([^"]*\)".*/\1/p' ruff.toml)"
+      - run: pipx install clang-format==18.1.8
       - run: tests/check.sh
       # The SHA-256 of the kit's own program as check.sh built it from this commit. .github/release.sh builds it
       # again on the maintainer's Mac and publishes only if they match.

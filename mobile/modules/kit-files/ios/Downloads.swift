@@ -102,7 +102,11 @@ final class Downloads: NSObject, URLSessionDataDelegate {
     lock.lock()
     let all = Array(sessions.values)
     lock.unlock()
-    for session in all { session.getAllTasks { tasks in tasks.forEach { $0.cancel() } } }
+    for session in all {
+      session.getAllTasks { tasks in
+        for task in tasks { task.cancel() }
+      }
+    }
   }
 
   private func job(_ task: URLSessionTask) -> Job? {
@@ -132,14 +136,17 @@ final class Downloads: NSObject, URLSessionDataDelegate {
     }
     if let range = job.range {
       guard http.statusCode == 206 else {
-        job.failure = (http.statusCode == 200 ? "ERR_NO_RANGE" : "ERR_HTTP_\(http.statusCode)", "The server said \(http.statusCode)")
+        job.failure = (
+          http.statusCode == 200 ? "ERR_NO_RANGE" : "ERR_HTTP_\(http.statusCode)", "The server said \(http.statusCode)"
+        )
         return completionHandler(.cancel)
       }
       // bytes from-to/size: from where asked, to where asked or the file's end before it
       let parts = (http.value(forHTTPHeaderField: "Content-Range") ?? "")
         .replacingOccurrences(of: "bytes ", with: "").split(whereSeparator: { $0 == "-" || $0 == "/" })
         .compactMap { Int64($0) }
-      guard parts.count == 3, parts[0] == range.from, parts[1] == range.to || (parts[1] < range.to && parts[1] == parts[2] - 1)
+      guard parts.count == 3, parts[0] == range.from,
+        parts[1] == range.to || (parts[1] < range.to && parts[1] == parts[2] - 1)
       else {
         job.failure = ("ERR_NO_RANGE", "The server sent other bytes than those asked for")
         return completionHandler(.cancel)
