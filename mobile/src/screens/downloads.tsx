@@ -11,7 +11,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Group, NoInternet, PageEnd, Row, useOffline, useOnWifi } from "@/components/group";
 import { Icon } from "@/components/icon";
-import { MenuButton } from "@/components/menu";
 import { Progress } from "@/components/progress";
 import { aiDownload, useAI } from "@/kit/ai";
 import { book, bytesIn, lookFor, MODEL, type Book } from "@/kit/catalog";
@@ -257,7 +256,6 @@ export function Downloads() {
           },
         }}
       />
-      <MenuButton title="Downloads" />
       <NoInternet />
       <Group>
         <Row

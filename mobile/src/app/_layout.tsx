@@ -3,6 +3,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 
+import { Frame } from "@/components/menu";
 import { Splash } from "@/components/splash";
 import { PermissionPopUp } from "@/components/permission";
 import { useHeader } from "@/components/tab-stack";
@@ -43,21 +44,29 @@ export default function RootLayout() {
     <>
       <StatusBar style="auto" />
       {loaded ? (
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
-          <Stack.Protected guard={welcomed}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="book/[id]" options={header} />
-            <Stack.Screen name="support" options={{ ...header, title: "Support Tinfoil Kit" }} />
-            <Stack.Screen name="supporters" options={{ ...header, title: "Supporters" }} />
-            <Stack.Screen name="backer" options={{ ...header, title: "Your spot" }} />
-            <Stack.Screen name="intro" options={{ presentation: "fullScreenModal" }} />
-            <Stack.Screen name="guide" options={{ presentation: "modal" }} />
-            <Stack.Screen name="download/[id]" options={header} />
-          </Stack.Protected>
-          <Stack.Protected guard={!welcomed}>
-            <Stack.Screen name="welcome" />
-          </Stack.Protected>
-        </Stack>
+        // The menu at the left, once the app's set up. Downloads and Settings are pages over the tabs, with Back
+        <Frame on={welcomed}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+            <Stack.Protected guard={welcomed}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="downloads/index" options={{ ...header, title: "Downloads" }} />
+              <Stack.Screen name="settings/index" options={{ ...header, title: "Settings" }} />
+              {["feedback", "home", "share", "terms", "testing"].map((name) => (
+                <Stack.Screen key={name} name={`settings/${name}`} options={header} />
+              ))}
+              <Stack.Screen name="book/[id]" options={header} />
+              <Stack.Screen name="support" options={{ ...header, title: "Support Tinfoil Kit" }} />
+              <Stack.Screen name="supporters" options={{ ...header, title: "Supporters" }} />
+              <Stack.Screen name="backer" options={{ ...header, title: "Your spot" }} />
+              <Stack.Screen name="intro" options={{ presentation: "fullScreenModal" }} />
+              <Stack.Screen name="guide" options={{ presentation: "modal" }} />
+              <Stack.Screen name="download/[id]" options={header} />
+            </Stack.Protected>
+            <Stack.Protected guard={!welcomed}>
+              <Stack.Screen name="welcome" />
+            </Stack.Protected>
+          </Stack>
+        </Frame>
       ) : null}
       {/* Before the phone asks for a permission: why. Here, as no screen that asks is a modal, so it shows over any */}
       <PermissionPopUp />

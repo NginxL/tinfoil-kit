@@ -1,7 +1,10 @@
-# To the top of a part of the app from the menu (TO: new, map, reading, downloads or settings): New chat on Ask, the
-# map, the books on the phone, every download, Settings. On a phone the menu opens from the button at the top left of each part, and once more if a tap
-# as the map draws goes unnoticed; on an iPad on its side it's a column beside the screen already. The books' gauges
-# move until they're done, so Maestro waits 2 s at most after each tap for a still screen.
+# To the top of a part of the app (TO: new, map, reading, downloads or settings): New chat on Ask, the map, the books
+# on the phone, every download, Settings. The map and Reading are tabs at the bottom, and a tab tapped again goes to
+# its top. The rest are in the menu, from the button at the top left of each tab, or its column beside the screen on
+# an iPad on its side. From a page over the tabs, like Settings or a book, or one further in a tab, it goes back
+# first. A tap as the map draws can go unnoticed, so it all goes once more if need be, and the books' gauges move until
+# they're done, so Maestro waits 2 s at most after each tap for a still screen. A tab's id is only on iOS: Android's
+# is found by its name.
 appId: com.tinfoilkit.app
 ---
 - retry:
@@ -9,12 +12,66 @@ appId: com.tinfoilkit.app
     commands:
       - runFlow:
           when:
-            notVisible:
-              id: "menu-${TO}"
+            true: ${TO == "map" || TO == "reading"}
+            platform: iOS
           commands:
+            - repeat:
+                times: 4
+                while:
+                  notVisible:
+                    id: "tab-${TO}"
+                commands:
+                  - tapOn:
+                      id: "BackButton"
+                      optional: true
+                      waitToSettleTimeoutMs: 2000
             - tapOn:
-                text: "Menu"
+                id: "tab-${TO}"
                 waitToSettleTimeoutMs: 2000
-      - tapOn:
-          id: "menu-${TO}"
-          waitToSettleTimeoutMs: 2000
+      - runFlow:
+          when:
+            true: ${TO == "map" || TO == "reading"}
+            platform: Android
+          commands:
+            - repeat:
+                times: 4
+                while:
+                  notVisible: "(?i)${TO}"
+                commands:
+                  - back
+            - tapOn:
+                text: "(?i)${TO}"
+                waitToSettleTimeoutMs: 2000
+      - runFlow:
+          when:
+            true: ${TO != "map" && TO != "reading"}
+          commands:
+            - repeat:
+                times: 4
+                while:
+                  notVisible: "Menu|New chat" # the menu's button on a tab, or its column
+                commands:
+                  - runFlow:
+                      when:
+                        platform: Android
+                      commands:
+                        - back
+                  - runFlow:
+                      when:
+                        platform: iOS
+                      commands:
+                        - tapOn:
+                            id: "BackButton"
+                            optional: true
+                            waitToSettleTimeoutMs: 2000
+            - runFlow:
+                when:
+                  notVisible:
+                    id: "menu-${TO}"
+                commands:
+                  - tapOn:
+                      text: "Menu"
+                      waitToSettleTimeoutMs: 2000
+            - tapOn:
+                id: "menu-${TO}"
+                waitToSettleTimeoutMs: 2000

@@ -630,8 +630,8 @@ export function TripCard({ p, trip, way, onLayout }: { p: Place; trip: Trip; way
   const { height } = useWindowDimensions();
   const { to } = trip;
   if (!to) return null;
-  // Clear of the home indicator or navigation bar, which the map runs under
-  const bottom = insets.bottom + space.s;
+  // Clear of the tab bar: iOS's is inside the tab's safe area, and Android's sits below the screen already
+  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s;
   const close = () => setTrip({ mode: trip.mode });
   const mode = MODES.find((m) => m.mode === trip.mode) ?? MODES[0];
   const startFrom = () => router.push("/map/search?for=from");
@@ -810,7 +810,7 @@ export function GuideCard({
   const insets = useSafeAreaInsets();
   const { quiet } = useKit();
   const { route, at } = guided;
-  const bottom = insets.bottom + space.s; // clear of the home indicator or navigation bar, as the trip card is
+  const bottom = (Platform.OS === "ios" ? insets.bottom : 0) + space.s; // clear of the tab bar, as the trip card is
   const { s, far, step } = upNext(guided, p.imperial, trip.to);
   const there = !!at?.there;
   const voice = () => {

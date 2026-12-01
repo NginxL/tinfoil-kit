@@ -3,7 +3,7 @@ import { act, render, screen, userEvent, waitFor } from "@testing-library/react-
 import type { ReactNode } from "react";
 import { Alert, Linking, Share } from "react-native";
 
-import { closeMenu, SideMenu } from "@/components/menu";
+import { closeMenu, Frame } from "@/components/menu";
 import { PermissionPopUp } from "@/components/permission";
 import { MODEL, starter } from "@/kit/catalog";
 import { chats, openChat } from "@/kit/chats";
@@ -205,10 +205,9 @@ test("with no AI to answer, there's no notice: Ask says why", async () => {
 test("More at the top shows the first run's slides again, and Menu the menu, with the chats before", async () => {
   const user = userEvent.setup();
   await render(
-    <>
+    <Frame on>
       <Ask />
-      <SideMenu />
-    </>,
+    </Frame>,
   );
   await user.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
   expect(mockPush).toHaveBeenCalledWith("/intro");

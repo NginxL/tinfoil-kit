@@ -5,7 +5,6 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View 
 
 import { Group, NoInternet, PageEnd, Pill, Row, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
-import { MenuButton } from "@/components/menu";
 import { addFile, describe, useAdding } from "@/kit/add";
 import { size } from "@/kit/format";
 import { spaceLeft, tapper, useFakes } from "@/kit/qa";
@@ -153,7 +152,6 @@ export function Settings() {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
-      <MenuButton title="Settings" />
       <NoInternet />
       <Group>
         {offline ? null : (

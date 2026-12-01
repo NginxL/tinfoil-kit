@@ -1,26 +1,41 @@
-import { Tabs } from "expo-router";
-import { View } from "react-native";
+import { NativeTabs } from "expo-router/native-tabs";
+import { Platform } from "react-native";
 
-import { MenuColumn, SideMenu, useWide } from "@/components/menu";
+import { useColors } from "@/theme";
 
-// The app's parts, each a stack that's back at its top when left: Ask first, as the app opens on it ("/"), then the
-// map, the books on the phone, every download and Settings. The menu goes between them, with no tab bar: over the screen on a phone,
-// and a column at the left on a wide screen.
+// Ask, the map and Reading, as tabs at the bottom in each phone's own style: Ask first, as the app opens on it ("/").
+// The menu (Frame, in the layout around them) has the rest. Android's bar is Material 3's, every tab named and the
+// chosen one on a pale orange; iOS draws its own.
 export default function TabsLayout() {
-  const wide = useWide();
+  const c = useColors();
+  const android = Platform.OS === "android";
   return (
-    <View style={{ flex: 1 }}>
-      <Tabs
-        screenOptions={{ headerShown: false, popToTopOnBlur: true, tabBarPosition: wide ? "left" : "bottom" }}
-        tabBar={() => (wide ? <MenuColumn /> : null)}
-      >
-        <Tabs.Screen name="(ask)" />
-        <Tabs.Screen name="map" />
-        <Tabs.Screen name="reading" />
-        <Tabs.Screen name="downloads" />
-        <Tabs.Screen name="settings" />
-      </Tabs>
-      <SideMenu />
-    </View>
+    <NativeTabs
+      labelVisibilityMode="labeled"
+      tintColor={c.accent}
+      backgroundColor={android ? c.background : undefined}
+      indicatorColor={c.indicator}
+      iconColor={android ? { default: c.mute, selected: c.accent } : undefined}
+      labelStyle={android ? { default: { color: c.mute }, selected: { color: c.ink } } : undefined}
+    >
+      <NativeTabs.Trigger name="(ask)" testID="tab-ask">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "bubble.left.and.text.bubble.right", selected: "bubble.left.and.text.bubble.right.fill" }}
+          md="question_answer"
+        />
+        <NativeTabs.Trigger.Label>Ask</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="map" testID="tab-map">
+        <NativeTabs.Trigger.Icon sf={{ default: "map", selected: "map.fill" }} md="map" />
+        <NativeTabs.Trigger.Label>Map</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reading" testID="tab-reading">
+        <NativeTabs.Trigger.Icon
+          sf={{ default: "books.vertical", selected: "books.vertical.fill" }}
+          md="library_books"
+        />
+        <NativeTabs.Trigger.Label>Reading</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }

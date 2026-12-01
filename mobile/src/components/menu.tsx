@@ -1,13 +1,12 @@
-// The app's menu, as chat apps have it: the map, the books and downloads on the phone and the chats before, with
-// Settings and New chat at the bottom. On a phone it slides over the screen from the button at the top left; on a
+// The app's menu, as chat apps have it: Search chats, every download and the chats before, with Support Tinfoil Kit,
+// Settings and New chat at the bottom. Ask, the map and Reading are tabs at the bottom of the screen. On a phone the menu
+// pushes the screen over from the left, from the button at the top left of each tab or a swipe from the left edge; on a
 // wide screen it stays open as a column at the left.
 import { router, Stack, usePathname } from "expo-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Alert,
-  Animated,
   BackHandler,
-  Easing,
   Platform,
   Pressable,
   ScrollView,
@@ -17,12 +16,15 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { Drawer } from "react-native-drawer-layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useOffline } from "@/components/group";
 import { Icon, icons } from "@/components/icon";
 import { HeaderButtons } from "@/components/tab-stack";
 import { chats, openChat, useChats, useOpenChat, type Chat } from "@/kit/chats";
-import { radius, space, useColors, useStill } from "@/theme";
+import { useKit } from "@/kit/store";
+import { radius, space, useColors } from "@/theme";
 
 // As wide as an iPad on its side, or a phone that unfolds: the menu has room to stay open
 export const useWide = () => useWindowDimensions().width >= 900;
@@ -100,14 +102,29 @@ export function searched(all: Chat[], typed: string): Chat[] {
   );
 }
 
-type Part = "/" | "/map" | "/reading" | "/downloads" | "/settings";
+type Tab = "/" | "/map" | "/reading";
+type Page = "/downloads" | "/settings";
 
-// To a part of the app, at its top: another part is there already, as each goes back to its top when left; this one,
-// from a screen inside it beside a wide screen's column, goes back to it
-function go(to: Part, path: string) {
+// On one of the tabs, or a page over them: Downloads, Settings, a book's page
+const onTab = (path: string) => ["", "map", "reading"].includes(path.split("/")[1]);
+
+// To a tab, from a page over the tabs too, which goes first
+export function toTab(to: Tab, path = "/") {
   closeMenu();
-  if (`/${path.split("/")[1]}` !== to) router.navigate(to);
-  else if (path !== to) router.dismissAll();
+  if (!onTab(path)) router.dismissAll();
+  router.navigate(to);
+}
+
+// To a page over the tabs, at its top: in place of another page, or back to its top from a screen inside it, as a wide
+// screen's column is beside them
+function toPage(to: Page, path: string) {
+  closeMenu();
+  if (`/${path.split("/")[1]}` === to) {
+    if (path !== to) router.dismissTo(to);
+    return;
+  }
+  if (!onTab(path)) router.dismissAll();
+  router.push(to);
 }
 
 // A chat off the phone, once the person says so: from the menu, touching and holding it, or from More in the chat
@@ -169,12 +186,15 @@ export function Menu() {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const part = path.split("/")[1] || "ask";
-  const to = (where: Part) => go(where, path);
   const all = useChats();
   const open = useOpenChat();
+  const offline = useOffline();
+  const { tipped, backer } = useKit();
   const [typed, setTyped] = useState("");
   const found = searched(all, typed);
   const bottom = Math.max(insets.bottom, space.s);
+  // Until a tip or a founding backer's spot goes through, and while the store can be reached
+  const support = !offline && !tipped && !backer;
   return (
     <View style={[styles.fill, { paddingTop: insets.top + space.s }]}>
       <View style={[styles.search, { backgroundColor: c.fill }]}>
@@ -190,24 +210,16 @@ export function Menu() {
           style={[styles.searchText, { color: c.ink }]}
         />
       </View>
-      <Item testID="menu-map" icon="map" title="Map" chosen={part === "map"} onPress={() => to("/map")} />
-      <Item
-        testID="menu-reading"
-        icon="book"
-        title="Reading"
-        chosen={part === "reading"}
-        onPress={() => to("/reading")}
-      />
       <Item
         testID="menu-downloads"
         icon="download"
         title="Downloads"
         chosen={part === "downloads"}
-        onPress={() => to("/downloads")}
+        onPress={() => toPage("/downloads", path)}
       />
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={{ paddingBottom: BUTTON + space.xl + bottom }}
+        contentContainerStyle={{ paddingBottom: (support ? SUPPORT : 0) + BUTTON + space.xl + bottom }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
@@ -227,7 +239,7 @@ export function Menu() {
                 chosen={part === "ask" && chat.id === open}
                 onPress={() => {
                   openChat(chat.id);
-                  to("/");
+                  toTab("/", path);
                 }}
                 onLongPress={() => deleteChat(chat, open)}
               />
@@ -235,110 +247,106 @@ export function Menu() {
           </View>
         ))}
       </ScrollView>
-      {/* As Claude's app has them, over the chats as they scroll under: Settings at the left, New chat at the right */}
+      {/* As Claude's app has them, over the chats as they scroll under: Settings at the left, New chat at the right,
+          and Support Tinfoil Kit over them */}
       <View
         pointerEvents="box-none"
         style={[styles.bar, { paddingBottom: bottom, backgroundImage: `linear-gradient(${c.cell}00, ${c.cell} 40%)` }]}
       >
-        <Pressable
-          testID="menu-settings"
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          accessibilityState={{ selected: part === "settings" }}
-          onPress={() => to("/settings")}
-          style={({ pressed }) => [styles.round, { backgroundColor: pressed ? c.pressed : c.fill }]}
-        >
-          <Icon name="settings" color={part === "settings" ? c.accent : c.ink} size={22} />
-        </Pressable>
-        <Pressable
-          testID="menu-new"
-          accessibilityRole="button"
-          onPress={() => {
-            openChat(undefined);
-            to("/");
-          }}
-          style={({ pressed }) => [styles.pill, { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Icon name="plus" color={c.onAccent} size={20} />
-          <Text style={[styles.pillText, { color: c.onAccent }]}>New chat</Text>
-        </Pressable>
+        {support ? (
+          <Pressable
+            testID="menu-support"
+            accessibilityRole="button"
+            onPress={() => {
+              closeMenu();
+              router.push({ pathname: "/support", params: { from: "menu" } });
+            }}
+            style={({ pressed }) => [styles.support, { backgroundColor: pressed ? c.pressed : c.fill }]}
+          >
+            <Icon name="heart" color={c.accent} size={22} />
+            <View style={styles.fill}>
+              <Text style={[styles.supportTitle, { color: c.ink }]}>Support Tinfoil Kit</Text>
+              <Text style={[styles.supportText, { color: c.mute }]}>Free, with no ads. A tip keeps it going.</Text>
+            </View>
+            <Icon name="forward" color={c.mute} size={16} />
+          </Pressable>
+        ) : null}
+        <View style={styles.buttons}>
+          <Pressable
+            testID="menu-settings"
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            accessibilityState={{ selected: part === "settings" }}
+            onPress={() => toPage("/settings", path)}
+            style={({ pressed }) => [styles.round, { backgroundColor: pressed ? c.pressed : c.fill }]}
+          >
+            <Icon name="settings" color={part === "settings" ? c.accent : c.ink} size={22} />
+          </Pressable>
+          <Pressable
+            testID="menu-new"
+            accessibilityRole="button"
+            onPress={() => {
+              openChat(undefined);
+              toTab("/", path);
+            }}
+            style={({ pressed }) => [styles.pill, { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Icon name="plus" color={c.onAccent} size={20} />
+            <Text style={[styles.pillText, { color: c.onAccent }]}>New chat</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
 }
 
-// On a phone: over the screen from the left, with the screen dimmed beside it. A tap there, or Back, closes it.
-export function SideMenu() {
+// Around the app once it's set up: the menu at the left. On a phone it pushes the screen over, as Claude's app does,
+// from the button at the top left of each tab or a swipe from the left edge of Ask or Reading: on the map a swipe moves
+// the map, and on a page over the tabs it goes back. A tap on the screen beside it, or Back, closes it. On a wide
+// screen it's a column that stays.
+export function Frame({ on, children }: { on: boolean; children: ReactNode }) {
   const c = useColors();
-  const on = useShown();
+  const shown = useShown();
   const wide = useWide();
-  const still = useStill();
+  const path = usePathname();
   const { width } = useWindowDimensions();
-  const across = Math.min(320, Math.round(width * 0.84));
-  const [slide] = useState(() => new Animated.Value(0)); // not useAnimatedValue, which the web preview lacks
-  const [gone, setGone] = useState(true); // closed all the way, once it's slid off
+  const across = wide ? COLUMN : Math.min(COLUMN, Math.round(width * 0.84));
+  const open = on && !wide && shown;
   useEffect(() => {
-    Animated.timing(slide, {
-      toValue: on ? 1 : 0,
-      duration: still ? 0 : 240,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => finished && setGone(!on));
-  }, [on, still, slide]);
-  useEffect(() => {
-    if (!on) return;
+    if (!open) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => (closeMenu(), true));
     return () => back.remove();
-  }, [on]);
-  useEffect(() => {
-    if (wide) closeMenu(); // a column now
-  }, [wide]);
-  if (wide || (!on && gone)) return null;
+  }, [open]);
+  useEffect(() => closeMenu(), [wide, on]); // a column now, or set up just now: it starts closed
   return (
-    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: slide }]}>
-        <Pressable
-          testID="menu-close"
-          accessibilityRole="button"
-          accessibilityLabel="Close the menu"
-          style={StyleSheet.absoluteFill}
-          onPress={closeMenu}
-        />
-      </Animated.View>
-      <Animated.View
-        style={[
-          styles.drawer,
-          {
-            width: across,
-            backgroundColor: c.cell,
-            transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [-across, 0] }) }],
-          },
-        ]}
-      >
-        <Menu />
-      </Animated.View>
-    </View>
-  );
-}
-
-// On a wide screen: a column at the left, in place of a tab bar
-export function MenuColumn() {
-  const c = useColors();
-  return (
-    <View style={[styles.column, { backgroundColor: c.cell, borderColor: c.line }]}>
-      <Menu />
-    </View>
+    <Drawer
+      open={open}
+      onOpen={openMenu}
+      onClose={closeMenu}
+      drawerType={on && wide ? "permanent" : "slide"}
+      drawerStyle={[
+        { width: across, backgroundColor: c.cell },
+        on && wide ? { borderRightWidth: StyleSheet.hairlineWidth, borderColor: c.line } : null,
+      ]}
+      overlayStyle={styles.dim}
+      overlayAccessibilityLabel="Close the menu"
+      swipeEnabled={on && !wide && (path === "/" || path === "/reading")}
+      renderDrawerContent={() => (on ? <Menu /> : null)}
+      style={styles.fill}
+    >
+      {children}
+    </Drawer>
   );
 }
 
 const BUTTON = 48; // Settings' and New chat's height
+const SUPPORT = 72; // Support Tinfoil Kit's, with the room under it
+const COLUMN = 320; // the menu's width, at most
 
 const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "600", paddingHorizontal: space.xs },
   fill: { flex: 1 },
-  dim: { backgroundColor: "rgba(0, 0, 0, 0.32)" },
-  drawer: { position: "absolute", top: 0, bottom: 0, left: 0, boxShadow: "2px 0px 16px rgba(0, 0, 0, 0.18)" },
-  column: { width: 320, borderRightWidth: StyleSheet.hairlineWidth },
+  dim: { backgroundColor: "rgba(0, 0, 0, 0.16)" },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -364,17 +372,21 @@ const styles = StyleSheet.create({
   chatText: { fontSize: 16, flexShrink: 1 },
   label: { fontSize: 13, fontWeight: "600", marginTop: space.l, marginBottom: space.xs, marginHorizontal: space.xl },
   none: { fontSize: 15, lineHeight: 21, marginTop: space.l, marginHorizontal: space.xl },
-  bar: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+  bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.l, paddingTop: space.xl },
+  buttons: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  support: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: space.l,
-    paddingTop: space.xl,
+    gap: space.m,
+    minHeight: SUPPORT - space.m,
+    marginBottom: space.m,
+    paddingHorizontal: space.m,
+    paddingVertical: space.s,
+    borderRadius: radius.group,
+    borderCurve: "continuous",
   },
+  supportTitle: { fontSize: 16, fontWeight: "600" },
+  supportText: { fontSize: 13, lineHeight: 18, marginTop: 2 },
   round: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: "center", justifyContent: "center" },
   pill: {
     flexDirection: "row",

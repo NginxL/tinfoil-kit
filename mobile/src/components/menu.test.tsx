@@ -3,17 +3,27 @@ import { act, render, screen, userEvent, waitFor } from "@testing-library/react-
 import { Alert, Text, type AlertButton } from "react-native";
 
 import { chats, openChat, useOpenChat, type Chat, type Turn } from "@/kit/chats";
+import { store } from "@/kit/store";
 
-import { closeMenu, grouped, Menu, openMenu, searched, SideMenu } from "./menu";
+import { closeMenu, Frame, grouped, Menu, openMenu, searched } from "./menu";
 
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 const mockDismissAll = jest.fn();
+const mockDismissTo = jest.fn();
 let mockPath = "/";
 jest.mock("expo-router", () => ({
-  router: { navigate: (to: unknown) => mockNavigate(to), dismissAll: () => mockDismissAll() },
+  router: {
+    navigate: (to: unknown) => mockNavigate(to),
+    push: (to: unknown) => mockPush(to),
+    dismissAll: () => mockDismissAll(),
+    dismissTo: (to: unknown) => mockDismissTo(to),
+  },
   usePathname: () => mockPath,
   Stack: { Screen: () => null },
 }));
+let mockReachable = true;
+jest.mock("expo-network", () => ({ useNetworkState: () => ({ isInternetReachable: mockReachable }) }));
 jest.mock(
   "react-native-safe-area-context",
   () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
@@ -31,9 +41,10 @@ const chat = (id: string, hoursAgo: number, t = turn("How do I boil water?", "1.
 
 beforeEach(async () => {
   mockPath = "/";
-  mockNavigate.mockClear();
-  mockDismissAll.mockClear();
+  mockReachable = true;
+  for (const m of [mockNavigate, mockPush, mockDismissAll, mockDismissTo]) m.mockClear();
   await act(async () => {
+    await store.startOver(false);
     chats.clear();
     openChat(undefined);
     closeMenu();
@@ -63,28 +74,33 @@ function Open() {
   return <Text>{useOpenChat() ?? "none"}</Text>;
 }
 
-test("the menu goes to the top of each part of the app, opens a chat or a new one, and one can go after asking first", async () => {
+test("the menu opens Downloads and Settings over the tabs, a chat or a new one in Ask, each from a page over the tabs too", async () => {
   const user = userEvent.setup();
   await act(async () => {
     chats.put(chat("a", 1));
     chats.put(chat("b", 2));
   });
-  mockPath = "/settings/testing"; // a screen inside Settings, as a wide screen's column is beside
-  await render(
+  const shown = () => (
     <>
       <Menu />
       <Open />
-    </>,
+    </>
   );
-  await user.press(screen.getByTestId("menu-map"));
-  expect(mockNavigate).toHaveBeenLastCalledWith("/map");
-  await user.press(screen.getByTestId("menu-reading"));
-  expect(mockNavigate).toHaveBeenLastCalledWith("/reading");
+  const { rerender } = await render(shown());
+  await user.press(screen.getByTestId("menu-downloads"));
+  expect(mockPush).toHaveBeenLastCalledWith("/downloads");
+  expect(mockDismissAll).not.toHaveBeenCalled(); // from a tab
+
+  mockPath = "/settings/testing"; // a page inside Settings, as a wide screen's column is beside it
+  await rerender(shown());
   await user.press(screen.getByTestId("menu-settings"));
-  expect(mockDismissAll).toHaveBeenCalledTimes(1); // back to Settings' top
-  expect(mockNavigate).toHaveBeenCalledTimes(2);
+  expect(mockDismissTo).toHaveBeenLastCalledWith("/settings"); // back to Settings' top
+  await user.press(screen.getByTestId("menu-downloads"));
+  expect(mockDismissAll).toHaveBeenCalledTimes(1); // Settings goes first
+  expect(mockPush).toHaveBeenLastCalledWith("/downloads");
 
   await user.press(screen.getByText("Chat a"));
+  expect(mockDismissAll).toHaveBeenCalledTimes(2);
   expect(mockNavigate).toHaveBeenLastCalledWith("/");
   expect(screen.getByText("a")).toBeOnTheScreen();
   await user.press(screen.getByTestId("menu-new"));
@@ -96,6 +112,19 @@ test("the menu goes to the top of each part of the app, opens a chat or a new on
   await act(async () => (alert.mock.calls[0][2] as AlertButton[]).find((b) => b.text === "Delete")!.onPress?.());
   expect(screen.queryByText("Chat b")).toBeNull();
   expect(chats.all().map((c) => c.title)).toEqual(["Chat a"]);
+});
+
+test("Support Tinfoil Kit is over Settings and New chat while there's internet, until a tip goes through", async () => {
+  const user = userEvent.setup();
+  mockReachable = false;
+  const { rerender } = await render(<Menu />);
+  expect(screen.queryByTestId("menu-support")).toBeNull(); // the store can't be reached
+  mockReachable = true;
+  await rerender(<Menu />);
+  await user.press(screen.getByTestId("menu-support"));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/support", params: { from: "menu" } });
+  await act(async () => store.tipped());
+  expect(screen.queryByTestId("menu-support")).toBeNull();
 });
 
 test("the part on screen is marked, and the chat open in Ask; searching narrows the chats", async () => {
@@ -121,13 +150,25 @@ test("the part on screen is marked, and the chat open in Ask; searching narrows 
   expect(screen.getByText("No chats with those words.")).toBeOnTheScreen();
 });
 
-test("on a phone the menu slides over the screen when opened, and a tap beside it closes it", async () => {
+test("on a phone the menu pushes the screen over when opened, and a tap beside it closes it; not before it's set up", async () => {
   const user = userEvent.setup();
-  await render(<SideMenu />);
+  const { rerender } = await render(
+    <Frame on={false}>
+      <Text>The screen</Text>
+    </Frame>,
+  );
+  await act(async () => openMenu());
+  expect(screen.queryByTestId("menu-new")).toBeNull(); // the welcome screen has no menu
+  await rerender(
+    <Frame on>
+      <Text>The screen</Text>
+    </Frame>,
+  );
   expect(screen.queryByTestId("menu-new")).toBeNull();
   await act(async () => openMenu());
   expect(screen.getByTestId("menu-new")).toBeOnTheScreen();
   expect(screen.getByText("Your chats show here. They stay on this phone.")).toBeOnTheScreen();
+  expect(screen.getByText("The screen")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Close the menu" }));
   await waitFor(() => expect(screen.queryByTestId("menu-new")).toBeNull());
 });
