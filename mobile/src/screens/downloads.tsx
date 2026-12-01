@@ -356,7 +356,7 @@ function Value({ text }: { text: string }) {
   return <Text style={[styles.value, { color: c.mute }]}>{text}</Text>;
 }
 
-// What it is, why it matters, what's inside and what it answers: the same on every download's page
+// What it is, why it matters, what's inside, what it answers and who made it: the same on every download's page
 function Story({ id }: { id: string }) {
   const c = useColors();
   const info = INFO[id];
@@ -383,6 +383,9 @@ function Story({ id }: { id: string }) {
         {info.asks.map((x) => (
           <Row key={x} icon="help" title={x} />
         ))}
+      </Group>
+      <Group label="Who made it">
+        <Row testID="who" title={info.by} detail={info.who} />
       </Group>
     </>
   );

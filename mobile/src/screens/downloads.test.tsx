@@ -132,12 +132,14 @@ test("a + gets a book; its row then shows it coming, and a tap opens its page", 
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/download/[id]", params: { id: "zimgit-water_en" } });
 });
 
-test("a book's page: what it is, why, what's inside, what it answers, and its sizes; Get takes the size picked", async () => {
+test("a book's page: what it is, why, what's inside, what it answers, who made it, and its sizes; Get takes the size picked", async () => {
   const user = userEvent.setup();
   await render(<Download id="wikipedia_en_all_maxi" />);
   expect(screen.getByText("Why it matters")).toBeOnTheScreen();
   expect(screen.getByText("What's inside")).toBeOnTheScreen();
   expect(screen.getByText("It can answer")).toBeOnTheScreen();
+  expect(screen.getByText("Who made it")).toBeOnTheScreen();
+  expect(screen.getByTestId("who")).toHaveTextContent(/Wikipedia's editors.*Volunteers write Wikipedia/);
   const get = () => within(screen.getByTestId("get"));
   expect(get().getByText("2.7 GB")).toBeOnTheScreen(); // the best 50,000 articles, as text
   await user.press(screen.getByTestId("edition-wikipedia_en_all_nopic"));
@@ -220,7 +222,7 @@ test("a phone that takes the AI the app downloads has it first on the list, with
 
   await render(<Download id={MODEL.id} />);
   expect(screen.getByTestId("title")).toHaveTextContent("AI for this phone");
-  expect(screen.getByText("Google, through Hugging Face")).toBeOnTheScreen();
+  expect(screen.getAllByText("Google, through Hugging Face")).toHaveLength(2); // under the title, and who made it
   await user.press(await screen.findByTestId("get"));
   expect(store.get().items[MODEL.id]).toMatchObject({ status: "queued" });
   expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Waiting for Wi-Fi");

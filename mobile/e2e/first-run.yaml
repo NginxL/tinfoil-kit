@@ -76,6 +76,12 @@ appId: com.tinfoilkit.app
     visible: "Why it matters"
     timeout: 10000
 - takeScreenshot: guide-item
+# At its foot, who made it and why to trust them
+- scrollUntilVisible:
+    element:
+      id: "who"
+    timeout: 20000
+- takeScreenshot: guide-item-who
 - runFlow:
     file: steps/back.yaml
     env:
