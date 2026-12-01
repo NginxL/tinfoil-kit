@@ -159,16 +159,19 @@ function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | n
         ListHeaderComponent={
           <>
             <NoInternet />
-            <Hero
-              art={
-                <PhoneArt>
-                  <MapArt />
-                </PhoneArt>
-              }
-              kicker={steps ? "Step 1 of 2" : undefined}
-              title="Where do you live?"
-              text="Your map has every street near you, with directions. The rest of the world comes in less detail."
-            />
+            {/* Out of the way of what's found as you type */}
+            {typed ? null : (
+              <Hero
+                art={
+                  <PhoneArt>
+                    <MapArt />
+                  </PhoneArt>
+                }
+                kicker={steps ? "Step 1 of 2" : undefined}
+                title="Where do you live?"
+                text="Your map has every street near you, with directions. The rest of the world comes in less detail."
+              />
+            )}
             <SearchField
               testID="guide-search"
               value={typed}

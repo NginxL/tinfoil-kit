@@ -12,13 +12,14 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Route, RouteMode } from "../../modules/kit-files";
 
 import { Button } from "@/components/button";
-import { DownloadBand, Group, Kicker, NoInternet, Prep, Row, useOffline } from "@/components/group";
+import { DownloadBand, Group, Kicker, NoInternet, Prep, Row, SearchField, useOffline } from "@/components/group";
+import { Hero, MapArt, PhoneArt } from "@/components/hero";
 import { Icon } from "@/components/icon";
 import { MenuButton, openMenu, useWide } from "@/components/menu";
 import { Progress } from "@/components/progress";
@@ -98,6 +99,8 @@ function Picker({
   // The place already on the phone, or on its way, isn't downloaded again by a tap on its name
   const pick = (id: string) => {
     if (id !== mine?.place && id !== download?.place) store.getMap(id);
+    setTyped("");
+    Keyboard.dismiss();
     onDone?.();
   };
   const day = mine && mapDay(mine.file);
@@ -110,22 +113,7 @@ function Picker({
   return (
     <>
       {onDone ? null : <MenuButton title={mine ? "Your map" : "Map"} />}
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          ...(mine && { title: "Your map" }),
-          headerSearchBarOptions: {
-            placeholder: "Search places",
-            hideWhenScrolling: false,
-            // Over the map, iOS's bar keeps the title as the search goes on, as the map's search does (directions.tsx)
-            ...(onDone && { hideNavigationBar: false }),
-            tintColor: c.accent,
-            // iOS draws its own field, light or dark with the phone; Android's would be dark on a dark field
-            ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
-            onChangeText: (e) => setTyped(e.nativeEvent.text),
-          },
-        }}
-      />
+      <Stack.Screen options={{ headerShown: true, ...(mine && { title: "Your map" }) }} />
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
@@ -140,6 +128,22 @@ function Picker({
             {download ? null : <DownloadBand />}
             {download ? (
               <Downloading d={download} />
+            ) : !mine ? (
+              // Till there's a map, the card the guide starts with; out of the way of what's found as you type
+              typed ? null : (
+                <Hero
+                  testID="map-ready-card"
+                  art={
+                    <PhoneArt>
+                      <MapArt />
+                    </PhoneArt>
+                  }
+                  kicker="While you have internet"
+                  icon="wifi"
+                  title="Where do you live?"
+                  text="Your map has every street near you, with directions. The rest of the world comes in less detail."
+                />
+              )
             ) : (
               <Prep
                 title="Where do you live?"
@@ -168,6 +172,13 @@ function Picker({
               </Prep>
             )}
             {ways ? <RoadsPrep p={ways} d={roadsDownload} /> : null}
+            <SearchField
+              testID="map-search"
+              value={typed}
+              onChangeText={setTyped}
+              placeholder="Search places"
+              style={styles.places}
+            />
           </>
         }
         renderItem={({ item }) => (
@@ -176,8 +187,10 @@ function Picker({
               <Row
                 key={p.id}
                 testID={`place-${p.id}`}
+                icon="map"
                 title={p.name}
                 detail={p.id === download?.place ? "Downloading" : p.id === mine?.place ? "On your phone" : undefined}
+                go
                 onPress={() => pick(p.id)}
               />
             ))}
@@ -438,6 +451,7 @@ function Me({ course }: { course: boolean }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   list: { paddingTop: space.s, paddingBottom: space.xl },
+  places: { marginHorizontal: space.l, marginBottom: space.l, minHeight: 44 },
   stop: { marginHorizontal: space.l, marginTop: -space.m, marginBottom: space.xl },
   day: { fontSize: 13, textAlign: "center" },
   over: { position: "absolute", left: space.l, right: space.l, alignItems: "flex-start", gap: space.s },

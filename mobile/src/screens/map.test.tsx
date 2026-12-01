@@ -11,7 +11,6 @@ import { MapPlaces, MapScreen } from "./map";
 type Options = {
   title?: string;
   headerShown?: boolean;
-  headerSearchBarOptions?: { onChangeText(e: { nativeEvent: { text: string } }): void };
   headerRight?: () => ReactElement<{ onPress(): void }>;
 };
 let mockOptions: Options = {};
@@ -78,8 +77,9 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   expect(screen.getByText(/^Where do you live\?/)).toBeOnTheScreen();
   expect(screen.getByText("Alabama")).toBeOnTheScreen();
 
-  await act(() => mockOptions.headerSearchBarOptions!.onChangeText({ nativeEvent: { text: "rhode" } }));
+  await user.type(screen.getByTestId("map-search"), "rhode");
   expect(screen.queryByText("Alabama")).toBeNull();
+  expect(screen.queryByTestId("map-ready-card")).toBeNull(); // out of the way of what's found
   await user.press(screen.getByText("Rhode Island"));
   expect(store.get().mapDownload).toMatchObject({ place: "us/rhode-island", status: "queued" });
   expect(screen.getByText("Starting")).toBeOnTheScreen();

@@ -14,20 +14,16 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "place-us/alabama"
 - takeScreenshot: map-places
-# The search over the places, in iOS's search bar (Android's is a button that opens one)
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          text: "Search places"
-          label: "Search the places: made-up words find none"
-      - inputText: "Qwxzy"
-      - assertVisible: "No place by that name"
-      - eraseText: 10
-      - inputText: "Alabama"
-      - assertVisible:
-          id: "place-us/alabama"
+# The search over the places, a field under the card
+- tapOn:
+    id: "map-search"
+    label: "Search the places: made-up words find none"
+- inputText: "Qwxzy"
+- assertVisible: "No place by that name"
+- eraseText: 10
+- inputText: "Alabama"
+- assertVisible:
+    id: "place-us/alabama"
 # After a tap, Maestro waits for the screen to stop changing, and the download changes it until the map is in. The
 # iPhone's test waits 2 s at most. On Android each look at a changing screen takes seconds, and the stand-in's download
 # can be over by the time the tap is: Stop is checked there only while it lasts.
