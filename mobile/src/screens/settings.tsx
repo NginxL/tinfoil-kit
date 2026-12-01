@@ -227,7 +227,7 @@ export function Settings() {
           title="Supporters"
           detail="Everyone who backed Tinfoil Kit early"
           go
-          onPress={() => router.push({ pathname: "/supporters", params: { from: "settings" } })}
+          onPress={() => router.push("/supporters")}
         />
         <Row
           testID="feedback"

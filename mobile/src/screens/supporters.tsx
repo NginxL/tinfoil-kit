@@ -183,11 +183,7 @@ function Standing({ backer, spot }: { backer?: Backer; spot?: Supporter }) {
       title="Become a founding backer"
       text="Your name, an avatar made from your idea and a message of your own, here for good."
     >
-      <Button
-        testID="become-from-supporters"
-        title="See how"
-        onPress={() => router.push({ pathname: "/support", params: { from: "supporters" } })}
-      />
+      <Button testID="become-from-supporters" title="See how" onPress={() => router.push("/support")} />
     </Prep>
   );
 }

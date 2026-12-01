@@ -253,7 +253,7 @@ export function Menu() {
             accessibilityRole="button"
             onPress={() => {
               closeMenu();
-              router.push({ pathname: "/support", params: { from: "menu" } });
+              router.push("/support");
             }}
             style={({ pressed }) => [styles.support, { backgroundColor: pressed ? c.pressed : c.fill }]}
           >

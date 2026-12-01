@@ -122,7 +122,7 @@ test("Support Tinfoil Kit is over Settings and New chat while there's internet, 
   mockReachable = true;
   await rerender(<Menu />);
   await user.press(screen.getByTestId("menu-support"));
-  expect(mockPush).toHaveBeenLastCalledWith({ pathname: "/support", params: { from: "menu" } });
+  expect(mockPush).toHaveBeenLastCalledWith("/support");
   await act(async () => store.tipped());
   expect(screen.queryByTestId("menu-support")).toBeNull();
 });

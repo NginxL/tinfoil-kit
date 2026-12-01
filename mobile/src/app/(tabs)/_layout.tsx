@@ -1,7 +1,11 @@
+import { useNavigation, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 
 import { useColors } from "@/theme";
+
+const NAMES: Record<string, string> = { "": "Ask", map: "Map", reading: "Reading" };
 
 // Ask, the map and Reading, as tabs at the bottom in each phone's own style: Ask first, as the app opens on it ("/").
 // The menu (Frame, in the layout around them) has the rest. Android's bar is Material 3's, every tab named and the
@@ -9,6 +13,14 @@ import { useColors } from "@/theme";
 export default function TabsLayout() {
   const c = useColors();
   const android = Platform.OS === "android";
+  // The tab's name on the back button of a page over the tabs, such as Settings, where iOS would otherwise name the
+  // route group, "(tabs)". A page's own path leaves it as it was.
+  const navigation = useNavigation();
+  const path = usePathname();
+  useEffect(() => {
+    const name = NAMES[path.split("/")[1]];
+    if (name) navigation.setOptions({ title: name });
+  }, [navigation, path]);
   return (
     <NativeTabs
       labelVisibilityMode="labeled"

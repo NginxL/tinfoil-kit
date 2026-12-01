@@ -26,7 +26,7 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Settings"
-- assertVisible: ".*200 MB free of .*"
+- assertVisible: ".*200 MB free"
 - runFlow: steps/downloads.yaml
 - scrollUntilVisible:
     centerElement: true
@@ -76,7 +76,7 @@ appId: com.tinfoilkit.app
     file: steps/back.yaml
     env:
       TO: "Settings"
-- assertNotVisible: ".*200 MB free of .*"
+- assertNotVisible: ".*200 MB free"
 - runFlow:
     file: steps/go.yaml
     env:

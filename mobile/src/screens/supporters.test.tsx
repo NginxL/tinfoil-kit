@@ -33,7 +33,7 @@ test("before anyone backs, each cohort shows its spots, all open, and how to tak
   expect(screen.queryByText("Backers")).toBeNull(); // after the first 1,000, once there are any
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "See how" }));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: "/support", params: { from: "supporters" } });
+  expect(mockPush).toHaveBeenCalledWith("/support");
 
   mockReachable = false;
   await render(<Supporters />);

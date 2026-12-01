@@ -2,8 +2,8 @@
 // (.osm.pbf) that Geofabrik publishes, the file the kit's GraphHopper reads, or several side by side (a state and the
 // states beside it), whose roads join where they meet.
 //
-// roads_build reads them once, after they download, and writes roads.bin: every road and path as a graph, a grid to find
-// the nearest one, and an index of the words in places, points of interest, streets and addresses. The rest answer
+// roads_build reads them once, after they download, and writes roads.bin: every road and path as a graph, a grid to
+// find the nearest one, and an index of the words in places, points of interest, streets and addresses. The rest answer
 // from roads.bin, mapped into memory, in JSON that the app puts into words: roads_route, the fastest way by car, by
 // bike or on foot (A* over directed edges, so that turn restrictions hold) with each turn; roads_search; and
 // roads_nearest.

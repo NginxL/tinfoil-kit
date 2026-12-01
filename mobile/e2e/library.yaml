@@ -40,8 +40,9 @@ appId: com.tinfoilkit.app
 - tapOn:
     id: "get"
     label: "Get a book: it downloads, and shows in Reading"
+# Downloading, or done already: the stand-in's books are small
 - extendedWaitUntil:
-    visible: "Stop downloading"
+    visible: "Stop downloading|Open"
     timeout: 10000
 - runFlow:
     file: steps/back.yaml
