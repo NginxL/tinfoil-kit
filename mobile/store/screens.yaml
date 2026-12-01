@@ -76,7 +76,7 @@ appId: com.tinfoilkit.app
           waitToSettleTimeoutMs: 2000
 
 # The download guide, from Ask's card: where you live, then what to download, each with why. No map from it: the map
-# comes later, from its own screen. The essentials: seven books from Kiwix, about 3 GB.
+# comes later, from its own screen. The essentials: six books from Kiwix, about 2.6 GB.
 - extendedWaitUntil:
     visible:
       id: "open-guide"

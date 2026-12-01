@@ -130,8 +130,6 @@ appId: com.tinfoilkit.app
     element:
       id: "ready-zimgit-knots_en"
     timeout: 20000
-- assertVisible:
-    id: "ready-zimgit-post-disaster_en"
 - scrollUntilVisible:
     element:
       id: "ready-mdwiki_en_all_maxi"

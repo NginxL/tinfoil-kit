@@ -128,11 +128,11 @@ If you can't push to this repo, you're working for an outside contributor: [.git
 
 ## From a cloud session
 
-Cloud sessions can't reach library.kiwix.org, GitHub releases or most download hosts. Use the workflows instead: `kiwix search` (run by hand with search words) runs `./kit search`, and with ZIM names looks inside them: their details, files and a collection's list of documents, with who wrote each; `refresh builder sizes` runs `./kit plan --json`, lists any kit.json source that no longer resolves, and rebuilds `kit/tools/regions.json`; `pin program builds` runs `./kit pins`; `xcode cloud` (run by hand with a build number, or empty for the newest) prints why an Xcode Cloud build failed.
+Cloud sessions can't reach library.kiwix.org, GitHub releases or most download hosts. Use the workflows instead: `kiwix search` (run by hand with search words) runs `./kit search`, and with ZIM names looks inside them: their details, files, a collection's list of documents with who wrote each, and what each PDF says about its rights; `refresh builder sizes` runs `./kit plan --json`, lists any kit.json source that no longer resolves, and rebuilds `kit/tools/regions.json`; `pin program builds` runs `./kit pins`; `xcode cloud` (run by hand with a build number, or empty for the newest) prints why an Xcode Cloud build failed.
 
 ## Adding or replacing a library source
 
-1. Find the exact ZIM name: run the `kiwix search` workflow (cloud) or `./kit search WORDS`.
+1. Find the exact ZIM name: run the `kiwix search` workflow (cloud) or `./kit search WORDS`. Look inside a collection (`kiwix search` with its name): one that holds books copied without their owners' permission stays out, whatever else it has.
 2. Add it to `library` in `kit/kit.json` with a priority and a short note that ends with the rough size.
 3. Give it a title and a one-line "why" in `COPY` in `site/build_sources.py`, and the page it comes from in `SOURCES` unless its name starts with that site's address, and check its group regex. If `THIRD-PARTY.md` doesn't cover its license yet, add it. Add its id to "What goes in" in `site/public/llms.txt`, where AIs find the ids for the setup command.
 4. `python3 site/build_sources.py`, then `tests/check.sh`. After pushing, run `refresh builder sizes` to fill in the real size and confirm it resolves.

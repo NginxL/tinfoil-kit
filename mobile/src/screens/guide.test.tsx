@@ -108,7 +108,7 @@ test("what to download: the essentials with their sizes, then packs whose switch
   expect(screen.getByTestId("title")).toHaveTextContent("What to download");
   expect(screen.getByText("Map of Alabama")).toBeOnTheScreen();
   for (const id of ESSENTIALS) expect(screen.getByTestId(`guide-book-${id}`)).toBeOnTheScreen();
-  expect(screen.getByText(/^3\.2 GB of books, and about [\d.]+ [MG]B for the map of Alabama\.$/)).toBeOnTheScreen();
+  expect(screen.getByText(/^2\.6 GB of books, and about [\d.]+ [MG]B for the map of Alabama\.$/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: /^Download/ })).toHaveTextContent(/GB in all, over Wi-Fi/);
 
   const total = () => String(screen.getByText(/ in all, over Wi-Fi$/).props.children);
@@ -170,7 +170,7 @@ test("the AI a phone downloads comes first and downloads with the rest; an iPhon
     </Guide>,
   );
   expect(await screen.findByTestId("guide-ai-downloadable")).toBeOnTheScreen();
-  expect(screen.getByText(/^3\.2 GB of books, and 2\.6 GB for the AI\.$/)).toBeOnTheScreen();
+  expect(screen.getByText(/^2\.6 GB of books, and 2\.6 GB for the AI\.$/)).toBeOnTheScreen();
   await user.press(screen.getByTestId("guide-ai-downloadable"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/guide/item/[id]", params: { id: "gemma-4-E2B-it" } });
   await user.press(screen.getByTestId("guide-download"));
