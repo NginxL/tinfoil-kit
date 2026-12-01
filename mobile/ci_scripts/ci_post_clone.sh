@@ -45,4 +45,14 @@ else
   echo "export SENTRY_DISABLE_AUTO_UPLOAD=true" >> ios/.xcode.env.local
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $CI_BUILD_NUMBER" ios/TinfoilKit/Info.plist
-cd ios && pod install
+(cd ios && pod install)
+# Xcode Cloud's own step that fetches the Swift packages, MapLibre Native from GitHub's downloads, tries once, and such a
+# download now and then fails for a moment (build 9 got a 618 for MapLibre's). Fetched here first, where it can try
+# again, they're in place when that step looks: in the build's derived data and Swift's own cache.
+for wait in 30 60 120 0; do
+  xcodebuild -resolvePackageDependencies -workspace TinfoilKit.xcworkspace -scheme TinfoilKit \
+    -derivedDataPath "${CI_DERIVED_DATA_PATH:-/Volumes/workspace/DerivedData}" -disableAutomaticPackageResolution && break
+  [ "$wait" = 0 ] && echo "The Swift packages couldn't be fetched: Xcode Cloud's own step tries once more" && break
+  echo "Fetching the Swift packages failed: trying again in $wait seconds"
+  sleep "$wait"
+done

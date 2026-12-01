@@ -2,7 +2,18 @@ import { generateKeyPairSync } from "node:crypto";
 
 import { expect, test } from "@jest/globals";
 
-import { counts, excerpt, forCommit, headline, hide, key, onlyReview, starts } from "./xcode-cloud";
+import {
+  counts,
+  excerpt,
+  forCommit,
+  headline,
+  hide,
+  key,
+  mainBranch,
+  onlyReview,
+  starts,
+  toStart,
+} from "./xcode-cloud";
 
 test("the logs lose anything that looks like a token", () => {
   const log = [
@@ -62,6 +73,22 @@ test("a commit's build is the newest Xcode Cloud made of it", () => {
   const runs = [run(5, "aaa"), run(7, "bbb"), run(6, "bbb")];
   expect(forCommit(runs, "bbb")?.attributes.number).toBe(7);
   expect(forCommit(runs, "ccc")).toBeUndefined();
+});
+
+test("a build started by hand is main's, with the workflow that builds it each night", () => {
+  const flow = (id: string, attributes: object) => ({ id, attributes: { name: id, ...attributes } });
+  const nightly = flow("nightly", { scheduledStartCondition: {} });
+  expect(toStart([flow("tests", {}), nightly]).id).toBe("nightly");
+  expect(toStart([flow("only", {})]).id).toBe("only");
+  expect(() => toStart([flow("a", {}), flow("b", {})])).toThrow("No Xcode Cloud workflow to start among a, b");
+  expect(() => toStart([{ ...nightly, attributes: { ...nightly.attributes, isEnabled: false } }])).toThrow();
+  const ref = (id: string, canonicalName: string, isDeleted = false) => ({
+    id,
+    attributes: { canonicalName, isDeleted },
+  });
+  const refs = [ref("old", "refs/heads/main", true), ref("tag", "refs/tags/main"), ref("main", "refs/heads/main")];
+  expect(mainBranch(refs).id).toBe("main");
+  expect(() => mainBranch(refs.slice(0, 2))).toThrow("no main branch");
 });
 
 test("a build in TestFlight that waits only on Apple's review is read, not waited for", () => {

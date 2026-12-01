@@ -4,9 +4,9 @@ name: xcode cloud
 # settings, each action's result, errors and warnings, and the lines of its logs that say what failed
 # (mobile/store/xcode-cloud.ts). Xcode Cloud builds main each night at midnight in New York, and when started by hand:
 # this reads the newest build after that, waiting for it if it's still going, and a build by its number, or the newest,
-# when run by hand. After a push to main it reads Xcode Cloud's build of that commit, should Xcode Cloud ever build on a
-# push, and otherwise stops at once. The logs, as text with anything like a token hidden, are the run's artifact. It
-# fails when the build did.
+# when run by hand, or with start, a build of main it starts then, as Start Build does in App Store Connect. After a
+# push to main it reads Xcode Cloud's build of that commit, should Xcode Cloud ever build on a push, and otherwise stops
+# at once. The logs, as text with anything like a token hidden, are the run's artifact. It fails when the build did.
 #
 # The one workflow with secrets: an App Store Connect team key, which only its job gets, and which neither a pull
 # request nor anyone who can't push can start (SECRETS in tests/actions_test.py). The job checks out only its script.
@@ -24,10 +24,14 @@ on:
         description: "Xcode Cloud's build number (empty: the newest)"
         type: string
         default: ""
+      start:
+        description: "Start a build of main, and read that"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: xcode-cloud-${{ github.event_name == 'push' && github.sha || format('build-{0}', inputs.build) }}
+  group: xcode-cloud-${{ github.event_name == 'push' && github.sha || inputs.start && 'start' || format('build-{0}', inputs.build) }}
 jobs:
   results:
     runs-on: ubuntu-latest
@@ -50,7 +54,10 @@ jobs:
           APPLE_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APPLE_STORE_CONNECT_PRIVATE_KEY }}
           BUILD: ${{ inputs.build }}
           COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}
-        run: node --no-warnings mobile/store/xcode-cloud.ts "$RUNNER_TEMP/xcode-cloud" --build "$BUILD" --commit "$COMMIT"
+          START: ${{ inputs.start }}
+        run: >-
+          node --no-warnings mobile/store/xcode-cloud.ts "$RUNNER_TEMP/xcode-cloud" --build "$BUILD" --commit "$COMMIT"
+          --start "$START"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

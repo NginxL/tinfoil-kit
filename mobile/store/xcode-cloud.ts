@@ -2,10 +2,11 @@
 // in CI's log rather than downloaded from App Store Connect by hand: the Xcode Cloud workflows' settings, which of a
 // build's actions failed, their errors and warnings, and the lines of their logs that say why. The logs, as text, go in
 // OUT for the run's artifact.
-// usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA]
+// usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA | --start true]
 // --build reports Xcode Cloud's build N, --commit the one Xcode Cloud starts for that commit if it starts one within a
-// few minutes, and neither the newest; a build that's still going is waited for, short of Apple's review for
-// TestFlight's external testers. It exits 1 if the build failed, or is still going after two hours.
+// few minutes, --start true a build of main it starts now, as Start Build does in App Store Connect, and none of them
+// the newest; a build that's still going is waited for, short of Apple's review for TestFlight's external testers. It
+// exits 1 if the build failed, or is still going after two hours.
 // The key comes from APPLE_STORE_CONNECT_KEY_ID, APPLE_STORE_CONNECT_ISSUER_ID and APPLE_STORE_CONNECT_PRIVATE_KEY (the
 // .p8's text). Nothing here prints it, the tokens signed with it or the logs' download links, which anyone could use,
 // and the logs lose anything that looks like a token before they're shown or kept.
@@ -20,6 +21,7 @@ const APP = "com.tinfoilkit.app";
 const MINUTE = 60_000;
 const START = 15; // minutes Xcode Cloud has to start a commit's build
 const FINISH = 120; // and to finish one
+const SHORT = 8000; // bytes of a log that's shown whole
 
 // What gets hidden in the logs: Sentry's auth tokens (Xcode Cloud has one), web tokens, private keys, the secret part of
 // signed links, and the value of anything set as a token, secret, password or key
@@ -176,22 +178,28 @@ function tokens(keyId: string, issuer: string, key: KeyObject) {
   };
 }
 
-type Get = (path: string) => Promise<any>;
+// A GET, tried again while the server is busy or failing; with a body, a POST, tried once, as it starts a build
+type Api = (path: string, body?: object) => Promise<any>;
 
-function client(token: () => string): Get {
-  return async (path) => {
+function client(token: () => string): Api {
+  return async (path, body) => {
     const url = new URL(path, API);
     if (url.origin !== API) throw new Error(`${url.origin} isn't App Store Connect's: the token goes nowhere else`);
+    const most = body ? 1 : 5;
     for (let tries = 1; ; tries++) {
       let res: Response;
       try {
-        res = await fetch(url, { headers: { authorization: `Bearer ${token()}` } });
+        res = await fetch(url, {
+          method: body ? "POST" : "GET",
+          headers: { authorization: `Bearer ${token()}`, ...(body && { "content-type": "application/json" }) },
+          body: body && JSON.stringify(body),
+        });
       } catch (e) {
-        if (tries >= 5) throw e;
+        if (tries >= most) throw e;
         await wait(MINUTE);
         continue;
       }
-      if ((res.status === 429 || res.status >= 500) && tries < 5) {
+      if ((res.status === 429 || res.status >= 500) && tries < most) {
         await wait(MINUTE);
         continue;
       }
@@ -203,7 +211,7 @@ function client(token: () => string): Get {
           .errors.map((e: any) => e.detail ?? e.title)
           .join(" ");
       } catch {}
-      throw new Refused(res.status, `GET ${url.pathname}${url.search} → ${res.status}: ${why}`);
+      throw new Refused(res.status, `${body ? "POST" : "GET"} ${url.pathname}${url.search} → ${res.status}: ${why}`);
     }
   };
 }
@@ -211,7 +219,7 @@ function client(token: () => string): Get {
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 // Every page of a list
-async function all(get: Get, path: string) {
+async function all(get: Api, path: string) {
   const data: any[] = [];
   const included: any[] = [];
   for (let next: string | undefined = path; next;) {
@@ -224,7 +232,7 @@ async function all(get: Get, path: string) {
 }
 
 // The first of these the API takes: the ones before ask for more than it may offer
-async function first(get: Get, ...paths: string[]) {
+async function first(get: Api, ...paths: string[]) {
   for (const [i, path] of paths.entries()) {
     try {
       return await all(get, path);
@@ -238,7 +246,7 @@ async function first(get: Get, ...paths: string[]) {
 const linked = (included: any[], rel: any) =>
   rel?.data && included.find((x) => x.type === rel.data.type && x.id === rel.data.id);
 
-async function product(get: Get) {
+async function product(get: Api) {
   const { data, included } = await first(get, "/v1/ciProducts?include=bundleId&limit=200", "/v1/ciProducts?limit=200");
   const ours =
     data.find((p) => linked(included, p.relationships?.bundleId)?.attributes?.identifier === APP) ??
@@ -250,7 +258,7 @@ async function product(get: Get) {
   return ours;
 }
 
-async function workflows(get: Get, productId: string) {
+async function workflows(get: Api, productId: string) {
   const { data, included } = await first(
     get,
     `/v1/ciProducts/${productId}/workflows?include=xcodeVersion,macOsVersion&limit=200`,
@@ -277,7 +285,7 @@ async function workflows(get: Get, productId: string) {
   return data;
 }
 
-async function runs(get: Get, productId: string, every = false) {
+async function runs(get: Api, productId: string, every = false) {
   const path = `/v1/ciProducts/${productId}/buildRuns`;
   if (every) return newestFirst((await all(get, `${path}?limit=200`)).data);
   try {
@@ -289,7 +297,7 @@ async function runs(get: Get, productId: string, every = false) {
 }
 
 // The build to report: by its number, the one for a commit once Xcode Cloud starts it, or the newest
-async function pick(get: Get, productId: string, build?: string, commit?: string) {
+async function pick(get: Api, productId: string, build?: string, commit?: string) {
   if (build) {
     const run = (await runs(get, productId, true)).find((r) => String(r.attributes.number) === build);
     if (!run) throw new Error(`Xcode Cloud has no build ${build}`);
@@ -303,6 +311,44 @@ async function pick(get: Get, productId: string, build?: string, commit?: string
   return undefined;
 }
 
+// What Start Build in App Store Connect starts: the workflow that builds main each night, or the only one, and main
+// among its repository's branches
+export function toStart(flows: any[]) {
+  const on = flows.filter((w) => w.attributes.isEnabled !== false);
+  const flow = on.find((w) => w.attributes.scheduledStartCondition) ?? (on.length === 1 ? on[0] : undefined);
+  if (!flow)
+    throw new Error(
+      `No Xcode Cloud workflow to start among ${flows.map((w) => w.attributes.name).join(", ") || "none"}`,
+    );
+  return flow;
+}
+
+export function mainBranch(refs: any[]) {
+  const main = refs.find((r) => r.attributes.canonicalName === "refs/heads/main" && !r.attributes.isDeleted);
+  if (!main) throw new Error("Xcode Cloud's repository has no main branch");
+  return main;
+}
+
+// Starts a build of main and returns it
+async function startMain(get: Api, flows: any[]) {
+  const flow = toStart(flows);
+  const repo = (await get(`/v1/ciWorkflows/${flow.id}/repository`)).data;
+  const main = mainBranch((await all(get, `/v1/scmRepositories/${repo.id}/gitReferences?limit=200`)).data);
+  const { data: run } = await get("/v1/ciBuildRuns", {
+    data: {
+      type: "ciBuildRuns",
+      relationships: {
+        workflow: { data: { type: "ciWorkflows", id: flow.id } },
+        sourceBranchOrTag: { data: { type: "scmGitReferences", id: main.id } },
+      },
+    },
+  });
+  console.log(
+    `Started Xcode Cloud build ${run.attributes.number} of main, with the workflow "${flow.attributes.name}"`,
+  );
+  return run;
+}
+
 // Whether all a build still going waits on is TestFlight's external testing, which waits on Apple's review of the
 // build: that can take a day, and has no logs to read
 export function onlyReview(actions: any[]): boolean {
@@ -313,7 +359,7 @@ export function onlyReview(actions: any[]): boolean {
 }
 
 // The build once it has ended, or once all it waits on is Apple's review. After FINISH minutes, as it stands, and stuck.
-async function finished(get: Get, run: any): Promise<{ run: any; stuck: boolean }> {
+async function finished(get: Api, run: any): Promise<{ run: any; stuck: boolean }> {
   const start = Date.now();
   let said = 0;
   for (;;) {
@@ -381,7 +427,7 @@ async function logs(url: string, dir: string): Promise<string[]> {
   return kept.sort((a, b) => statSync(b).size - statSync(a).size);
 }
 
-async function report(get: Get, run: any, out: string) {
+async function report(get: Api, run: any, out: string) {
   const a = run.attributes;
   const summary: string[] = [`### ${headline(run)}`, ""];
   console.log(headline(run));
@@ -419,8 +465,16 @@ async function report(get: Get, run: any, out: string) {
     if (texts.length)
       console.log(`  its logs: ${texts.map((t) => `${relative(dir, t)} (${size(statSync(t).size)})`).join(", ")}`);
     console.log("::endgroup::");
+    // A short log is shown whole, such as the one where Xcode Cloud fetches the Swift packages, which says what it
+    // fetched, from where, and with what command
+    const short = (path: string) => statSync(path).size <= SHORT;
+    for (const path of texts.filter(short)) {
+      console.log(`::group::${x.name}: ${relative(out, path)}`);
+      for (const l of readFileSync(path, "utf8").trimEnd().split(/\r?\n/)) console.log(`  ${clip(l)}`);
+      console.log("::endgroup::");
+    }
     if (failed && texts.length) {
-      for (const path of texts) {
+      for (const path of texts.filter((t) => !short(t))) {
         const lines = excerpt(readFileSync(path, "utf8"));
         if (!lines.length) continue;
         console.log(`::group::${x.name}: what failed, in ${relative(out, path)}`);
@@ -428,9 +482,11 @@ async function report(get: Get, run: any, out: string) {
         console.log("::endgroup::");
       }
       const main = texts[0];
-      console.log(`::group::${x.name}: the last 30 lines of ${relative(out, main)}`);
-      for (const l of readFileSync(main, "utf8").trimEnd().split(/\r?\n/).slice(-30)) console.log(`  ${clip(l)}`);
-      console.log("::endgroup::");
+      if (!short(main)) {
+        console.log(`::group::${x.name}: the last 30 lines of ${relative(out, main)}`);
+        for (const l of readFileSync(main, "utf8").trimEnd().split(/\r?\n/).slice(-30)) console.log(`  ${clip(l)}`);
+        console.log("::endgroup::");
+      }
     }
     kept.actions.push({
       name: x.name,
@@ -475,10 +531,10 @@ export function key(text: string): KeyObject {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { build: { type: "string" }, commit: { type: "string" } },
+    options: { build: { type: "string" }, commit: { type: "string" }, start: { type: "string" } },
   });
   const [out] = positionals;
-  if (!out) throw new Error("usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA]");
+  if (!out) throw new Error("usage: node mobile/store/xcode-cloud.ts OUT [--build N | --commit SHA | --start true]");
   const keyId = process.env.APPLE_STORE_CONNECT_KEY_ID;
   const issuer = process.env.APPLE_STORE_CONNECT_ISSUER_ID;
   const pem = process.env.APPLE_STORE_CONNECT_PRIVATE_KEY;
@@ -497,7 +553,10 @@ async function main() {
     );
     return;
   }
-  let run = await pick(get, ours.id, values.build || undefined, values.commit || undefined);
+  let run =
+    values.start === "true"
+      ? await startMain(get, flows)
+      : await pick(get, ours.id, values.build || undefined, values.commit || undefined);
   if (!run) {
     console.log(
       `Xcode Cloud started no build of ${values.commit} in ${START} minutes: see when its workflows start, above`,

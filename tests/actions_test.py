@@ -25,7 +25,7 @@ WRITES = {
 # The only jobs that get secrets, and which. A workflow that has them runs only on SECRET_EVENTS, which only people who
 # can push to the repo can start: never a pull request or an outsider's event.
 SECRETS = {
-    ("xcode-cloud.yml", "results"): {  # reads Xcode Cloud's results from App Store Connect, with a team key
+    ("xcode-cloud.yml", "results"): {  # reads and starts Xcode Cloud's builds in App Store Connect, with a team key
         "APPLE_STORE_CONNECT_ISSUER_ID",
         "APPLE_STORE_CONNECT_KEY_ID",
         "APPLE_STORE_CONNECT_PRIVATE_KEY",

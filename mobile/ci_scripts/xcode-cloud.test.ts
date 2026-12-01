@@ -57,3 +57,30 @@ test("Sentry's symbols step finds the Node that Xcode Cloud installs", () => {
   rmSync(dir, { recursive: true });
   expect(script).toMatch(/^\/bin\/sh "`\/nvm\/bin\/node --print .*sentry-xcode-debug-files\.sh/);
 });
+
+// Xcode Cloud's own step tries the Swift packages' download once, so the script fetches them first: again after a
+// failure, a little later each time, and when every try fails it goes on, leaving that step its own try
+test("the script fetches the Swift packages with retries", () => {
+  const loop = /^for wait in .*\n(?: {2}.*\n)*done$/m.exec(read("ci_scripts/ci_post_clone.sh"))?.[0] ?? "";
+  expect(loop).toContain("xcodebuild -resolvePackageDependencies");
+  const run = (fails: number) => {
+    const dir = mkdtempSync(join(tmpdir(), "xcode-cloud-"));
+    const calls = join(dir, "calls");
+    const fakes =
+      `n=0\nxcodebuild() { n=$((n + 1)); echo "try $*" >> ${calls}; [ "$n" -gt ${fails} ]; }\n` +
+      `sleep() { echo "wait $1" >> ${calls}; }\n`;
+    execFileSync("bash", ["-euo", "pipefail", "-c", `${fakes}${loop}\necho "went on" >> ${calls}`]);
+    const said = readFileSync(calls, "utf8").trim().split("\n");
+    rmSync(dir, { recursive: true });
+    return said;
+  };
+  const twice = run(2);
+  expect(twice.filter((l) => l.startsWith("wait"))).toEqual(["wait 30", "wait 60"]);
+  expect(twice.filter((l) => l.startsWith("try"))).toHaveLength(3);
+  expect(twice[0]).toContain(
+    "-workspace TinfoilKit.xcworkspace -scheme TinfoilKit -derivedDataPath /Volumes/workspace/DerivedData -disableAutomaticPackageResolution",
+  );
+  const never = run(99);
+  expect(never.filter((l) => l.startsWith("try"))).toHaveLength(4);
+  expect(never.at(-1)).toBe("went on");
+});
