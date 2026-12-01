@@ -95,12 +95,14 @@ appId: com.tinfoilkit.app
     label: "Show the intro: the books stay"
 - tapOn: "Show it"
 - runFlow: steps/intro.yaml
-# Then Ask, with the books still on the phone: the guide opens only from its card
+# Then Ask, with the books still on the phone: the box, not the guide's card, and the guide opens only from that card.
+# Over the box, the question, or why the phone can't answer: an emulator tried afresh can't run the AI
 - extendedWaitUntil:
-    visible: "What do you need to know?"
+    visible:
+      id: "ask-question"
     timeout: 30000
 - assertNotVisible:
-    id: "guide-skip-map|guide-download"
+    id: "ready-card|guide-skip-map|guide-download"
 - runFlow:
     file: steps/go.yaml
     env:

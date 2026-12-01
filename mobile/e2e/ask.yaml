@@ -110,12 +110,14 @@ appId: com.tinfoilkit.app
     commands:
       - tapOn:
           point: "2%, 40%"
+# The answer, up the chat from its sources and Report. Not the question: it's the bar's title too, so it's on screen
+# wherever the chat is
 - scrollUntilVisible:
+    centerElement: true
     element:
-      text: "How do I make water safe to drink?"
+      text: "A pretend answer from the testing menu.*"
     direction: UP
     timeout: 60000
-- assertVisible: "A pretend answer from the testing menu.*"
 # New chat: another question from the start, and a passage it read opens its page in the book
 - tapOn:
     text: "New chat"
