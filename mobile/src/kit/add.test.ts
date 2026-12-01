@@ -147,7 +147,7 @@ test("a file that isn't one of the app's books, or came through damaged, stays o
   expect(other).toEqual({ refused: "not-ours" });
   expect(describe(other)).toEqual([
     "That book isn't one of Tinfoil Kit's",
-    "Tinfoil Kit takes the books listed in Settings.",
+    "Tinfoil Kit adds only the books in Downloads.",
   ]);
   for (const [code, refused] of [
     ["ERR_NOT_A_BOOK", "not-a-book"],

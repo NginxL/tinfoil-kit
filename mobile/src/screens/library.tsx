@@ -32,7 +32,7 @@ function send(title: string, file: string) {
 function remove(id: string, title: string, it: Item) {
   Alert.alert(
     `Remove ${title}?`,
-    `It comes off this phone, freeing ${size(it.total)}. You can get it again in Settings.`,
+    `It comes off this phone, freeing ${size(it.total)}. You can get it again in Downloads.`,
     [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => removeBook(id) },

@@ -78,7 +78,7 @@ test("the backer's form sends what they wrote with the receipt, then goes back",
   store.setBacker({ ...BACKER, store: "apple" });
   const user = userEvent.setup();
   await render(<YourSpot />);
-  expect(screen.getByText("Thank you!")).toBeOnTheScreen();
+  expect(screen.getByText("Thank you")).toBeOnTheScreen();
   expect(screen.getByText(/goes into the app and its public code for good/)).toBeOnTheScreen();
   await user.type(screen.getByTestId("card-name"), "Maya R.");
   await user.type(screen.getByTestId("card-idea"), "A lighthouse in a storm");

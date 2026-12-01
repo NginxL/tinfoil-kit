@@ -147,10 +147,7 @@ function Picker({
             ) : (
               <Prep
                 title="Where do you live?"
-                text={
-                  "Its map has every street, path and building, and the rest of the world in less detail. " +
-                  "It works without the internet once it's on your phone."
-                }
+                text="Your map has every street near you, with directions. The rest of the world comes in less detail."
               >
                 {mine && newer(mine.file, newest) ? (
                   <>

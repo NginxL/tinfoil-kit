@@ -63,7 +63,7 @@ test("touch and hold a book to send it to another phone or take it off this one,
   press("Remove from this phone");
   expect(alert.mock.calls.at(-1)!.slice(0, 2)).toEqual([
     `Remove ${a.title}?`,
-    "It comes off this phone, freeing 500 MB. You can get it again in Settings.",
+    "It comes off this phone, freeing 500 MB. You can get it again in Downloads.",
   ]);
   press("Cancel");
   expect(mockRemove).not.toHaveBeenCalled();

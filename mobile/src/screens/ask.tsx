@@ -466,7 +466,7 @@ function Start({
           <Mark size={64} />
           <Text style={[styles.startTitle, { color: c.ink }]}>{why?.title ?? "What do you need to know?"}</Text>
           <Text style={[styles.startText, { color: c.mute }]}>
-            {why?.text ?? "Ask in your own words. The answers come from your books, on this phone, with no internet."}
+            {why?.text ?? "Ask in your own words. Answers come from your books, on this phone, with no internet."}
           </Text>
           {model && ai!.state !== "ready" ? <Getting id={MODEL.id} it={model} centered /> : null}
           {ai?.state === "downloadable" ? (

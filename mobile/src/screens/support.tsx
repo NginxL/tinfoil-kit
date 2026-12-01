@@ -81,10 +81,10 @@ function manage(id: string) {
 type Said = Given | "failed" | "backed" | "yearly";
 
 const SAY: Record<Said, [string, string] | undefined> = {
-  done: ["Thank you!", "Your tip keeps Tinfoil Kit free for everyone."],
-  yearly: ["Thank you!", "Every year, your tip keeps Tinfoil Kit free for everyone."],
-  pending: ["Thank you!", "It goes through once it's approved."],
-  backed: ["Thank you!", "You're a founding backer of Tinfoil Kit."],
+  done: ["Thank you", "Your tip keeps Tinfoil Kit free for everyone."],
+  yearly: ["Thank you", "Every year, your tip keeps Tinfoil Kit free for everyone."],
+  pending: ["Thank you", "It goes through once it's approved."],
+  backed: ["Thank you", "You're a founding backer of Tinfoil Kit."],
   failed: ["Tinfoil Kit is free", "That didn't go through. Try again in a moment."],
   cancelled: undefined,
 };
@@ -313,7 +313,7 @@ export function Support() {
           <Row
             testID="yearly-tip"
             title={`You give ${shownYearly?.[amountOf(given.id)] ?? "a tip"} a year`}
-            detail={given.renews ? "Thank you! Pick another amount to change it." : "It won't renew."}
+            detail={given.renews ? "Thank you. Pick another amount to change it." : "It won't renew."}
           />
         ) : null}
         {ready && each === "yearly" && given ? (

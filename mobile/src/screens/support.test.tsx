@@ -45,7 +45,7 @@ test("two tips and the founding backer's tier, each with the store's price, and 
   expect(screen.getByText(/never sees your payment details\. None of it unlocks anything/)).toBeOnTheScreen();
 
   await user.press(screen.getByTestId("tip-2"));
-  expect(await screen.findByText("Thank you!")).toBeOnTheScreen();
+  expect(await screen.findByText("Thank you")).toBeOnTheScreen();
   expect(screen.getByText("Your tip keeps Tinfoil Kit free for everyone.")).toBeOnTheScreen();
   expect(store.get().tipped).toBe(true);
 });

@@ -89,7 +89,7 @@ appId: com.tinfoilkit.app
     id: "tip-1"
     label: "A tip goes through: thanks, and the globe tips its hat"
 - extendedWaitUntil:
-    visible: "Thank you!"
+    visible: "Thank you"
     timeout: 10000
 - takeScreenshot: support-thanks
 # Another amount: the biggest, which can be given again at once
@@ -222,7 +222,7 @@ appId: com.tinfoilkit.app
     visible:
       id: "your-spot-card"
     timeout: 10000
-- assertVisible: "Thank you!"
+- assertVisible: "Thank you"
 - tapOn:
     id: "card-name"
 - inputText: "Maya R."

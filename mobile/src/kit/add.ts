@@ -87,9 +87,9 @@ export function describe(o: Outcome): [string, string] | undefined {
   if ("have" in o)
     return [`${title(o.have)} is on this phone already`, "The copy here is as new as that one, or newer."];
   if (o.refused === "not-a-book")
-    return ["That file isn't a book", "Tinfoil Kit takes its books as ZIM files, like the ones another phone sends."];
+    return ["That file isn't a book", "Tinfoil Kit adds the books another phone sends, and the ones in Downloads."];
   if (o.refused === "not-ours")
-    return ["That book isn't one of Tinfoil Kit's", "Tinfoil Kit takes the books listed in Settings."];
+    return ["That book isn't one of Tinfoil Kit's", "Tinfoil Kit adds only the books in Downloads."];
   if (o.refused === "damaged")
     return ["That book came through damaged", "It was cut short or changed on the way. Ask for it again."];
   if (o.refused === "space")

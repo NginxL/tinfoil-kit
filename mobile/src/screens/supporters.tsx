@@ -248,7 +248,7 @@ export function YourSpot() {
         art={<Mark size={120} tipped={!backer.sent} />}
         kicker="Founding backer"
         icon="people"
-        title="Thank you!"
+        title="Thank you"
         text={
           backer.sent
             ? "Change what goes on your spot. Each part is optional."
