@@ -47,7 +47,8 @@ const useShown = () =>
 
 // At the top left of each part of the app, as chat apps have it: the menu's button, where the menu isn't a column
 // already, with the part's title beside it. iOS's bar would put the title in the middle, so there the title is an item
-// of its own, with no glass behind it; Android's top app bar has it at the left already.
+// of its own, with no glass behind it, and an empty view takes the middle's place; Android's top app bar has it at the
+// left already. A long title stops short of the buttons at the right: given less room, iOS folds them into a menu.
 export function MenuButton({ title }: { title: string }) {
   const wide = useWide();
   const c = useColors();
@@ -63,7 +64,7 @@ export function MenuButton({ title }: { title: string }) {
     );
   return (
     <>
-      <Stack.Screen options={{ title, headerTitle: () => null }} />
+      <Stack.Screen options={{ title, headerTitle: () => <View /> }} />
       <Stack.Toolbar placement="left">
         {wide ? null : <Stack.Toolbar.Button icon={icons.menu.ios} accessibilityLabel="Menu" onPress={openMenu} />}
         <Stack.Toolbar.View hidesSharedBackground>
@@ -71,7 +72,7 @@ export function MenuButton({ title }: { title: string }) {
             testID="title"
             accessibilityRole="header"
             numberOfLines={1}
-            style={[styles.title, { color: c.ink, maxWidth: width - 200 }]}
+            style={[styles.title, { color: c.ink, maxWidth: (wide ? width - COLUMN : width) - 240 }]}
           >
             {title}
           </Text>

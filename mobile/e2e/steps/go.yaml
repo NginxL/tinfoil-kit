@@ -4,7 +4,7 @@
 # an iPad on its side. From a page over the tabs, like Settings or a book, or one further in a tab, it goes back
 # first. A tap as the map draws can go unnoticed, so it all goes once more if need be, and the books' gauges move until
 # they're done, so Maestro waits 2 s at most after each tap for a still screen. A tab's id is only on iOS: Android's
-# is found by its name.
+# is found by its name, and so is an iPad's.
 appId: com.tinfoilkit.app
 ---
 - retry:
@@ -25,9 +25,23 @@ appId: com.tinfoilkit.app
                       id: "BackButton"
                       optional: true
                       waitToSettleTimeoutMs: 2000
-            - tapOn:
-                id: "tab-${TO}"
-                waitToSettleTimeoutMs: 2000
+            - runFlow:
+                when:
+                  visible:
+                    id: "tab-${TO}"
+                commands:
+                  - tapOn:
+                      id: "tab-${TO}"
+                      waitToSettleTimeoutMs: 2000
+            # An iPad's tabs, at the top, have their names and not their ids
+            - runFlow:
+                when:
+                  notVisible:
+                    id: "tab-${TO}"
+                commands:
+                  - tapOn:
+                      text: "(?i)${TO}"
+                      waitToSettleTimeoutMs: 2000
       - runFlow:
           when:
             true: ${TO == "map" || TO == "reading"}
