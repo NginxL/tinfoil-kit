@@ -441,7 +441,7 @@ export function ReadyCard() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { paddingTop: space.s, paddingBottom: space.xl },
-  lede: { fontSize: 15, lineHeight: 20, marginHorizontal: space.l * 2, marginBottom: space.l },
+  lede: { fontSize: 15, lineHeight: 20, marginHorizontal: space.l, marginBottom: space.l },
   headerText: { fontSize: 17, paddingHorizontal: space.xs },
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.l, paddingTop: space.m },
   download: { marginBottom: space.s },

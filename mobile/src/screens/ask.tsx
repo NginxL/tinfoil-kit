@@ -18,7 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Group, NoInternet, openLink, Prep, useOnline } from "@/components/group";
@@ -26,7 +26,7 @@ import { Icon, type icons } from "@/components/icon";
 import { MenuButton } from "@/components/menu";
 import { HeaderButtons } from "@/components/tab-stack";
 import { aiDownload, aiStream, useAI, type AI } from "@/kit/ai";
-import { parts, prompt, spoken, type Part } from "@/kit/answer";
+import { parts, prompt, spoken, urgent, written, type Part } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
 import { catalog, MODEL } from "@/kit/catalog";
 import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Turn } from "@/kit/chats";
@@ -53,6 +53,13 @@ const SHOWN = /^(html?|png|jpe?g|gif|webp|svg|txt)$/;
 const shown = (file?: string) => !file || SHOWN.test(file);
 
 // Situations to start from, offered for the books whose ids match: each asks a question those books answer
+// A short follow-up ("and for a child?") is read with the question before it
+const withBefore = (question: string, before?: string) =>
+  before && keywords(question).length < 3 ? `${before} ${question}` : question;
+
+// Room under the bar at the top for the question brought up there: the bar's glass blurs what's just under it too
+const GAP = space.s;
+
 const SITUATIONS: { label: string; question: string; icon: keyof typeof icons; books: RegExp }[] = [
   {
     label: "Make water safe",
@@ -170,9 +177,13 @@ export function Ask() {
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const page = useRef<ComponentRef<typeof View>>(null);
   const [top, setTop] = useState(0); // where the page starts on the screen
-  const [box, setBox] = useState({ height: 0, under: 0 }); // the chat's height on screen, and how much is under the header
+  const [box, setBox] = useState({ height: 0, y: 0 }); // the chat's height and where it starts on the screen
+  // How much of the chat the bar at the top covers on iOS, where the chat runs under it. From the bar's height as it is
+  // now: the phone gives it after the chat is first laid out, and until then it's a guess that can fall short.
+  const under = Platform.OS === "ios" ? Math.max(0, Math.max(headerHeight, insets.top + 44) - box.y) : 0;
   const rise = useRef(true); // to bring the last question to the top once it's laid out
   const writing = useRef<{ stop(): void }>(undefined);
   const ai = useAI();
@@ -229,10 +240,8 @@ export function Ask() {
       let passages: Passage[] = [];
       try {
         const library = libraryPath();
-        // A short follow-up ("and for a child?") searches with the question before it
-        const words = keywords(q).length < 3 && earlier.length ? `${earlier.at(-1)!.question} ${q}` : q;
         passages = search(
-          words,
+          withBefore(q, earlier.at(-1)?.question),
           books.map(([book, it]) => ({
             id: book,
             title: byId.get(book)!.title,
@@ -303,11 +312,7 @@ export function Ask() {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[column, styles.page]}
-        onLayout={() =>
-          scroll.current?.measureInWindow((x, y, w, height) =>
-            setBox({ height, under: Platform.OS === "ios" ? Math.max(0, headerHeight - y) : 0 }),
-          )
-        }
+        onLayout={() => scroll.current?.measureInWindow((x, y, w, height) => setBox({ height, y }))}
       >
         <NoInternet />
         {chat ? (
@@ -320,11 +325,12 @@ export function Ask() {
                 key={i}
                 turn={t}
                 onOpen={open}
-                minHeight={last ? box.height - box.under : undefined}
+                urgent={urgent(withBefore(t.question, chat.turns[i - 1]?.question))}
+                minHeight={last ? box.height - under - GAP : undefined}
                 onY={(y) => {
                   if (!last || !rise.current || !box.height) return;
                   rise.current = false;
-                  scroll.current?.scrollTo({ y: y - box.under, animated: chat.turns.length > 1 });
+                  scroll.current?.scrollTo({ y: y - under - GAP, animated: chat.turns.length > 1 });
                 }}
               />
             );
@@ -604,11 +610,13 @@ function Composer({
 function TurnView({
   turn,
   onOpen,
+  urgent,
   minHeight,
   onY,
 }: {
   turn: Turn;
   onOpen(p: Passage): void;
+  urgent: boolean; // about someone hurt, sick or in danger now: only then the warning signs and the call button
   minHeight?: number;
   onY(y: number): void; // where it starts in the chat
 }) {
@@ -617,13 +625,13 @@ function TurnView({
   const [reading, setReading] = useState(false);
   const [reported, setReported] = useState(false);
   const aloud = useRef(false); // this answer is being read, so it stops if the answer goes
-  const answer = parts(turn.answer);
+  const answer = parts(turn.answer, urgent);
   useEffect(() => () => void (aloud.current && stopSpeaking()), []);
   function readAloud() {
     if (reading) return stopSpeaking();
     setReading(true);
     aloud.current = true;
-    void speak(spoken(turn.answer)).finally(() => {
+    void speak(spoken(turn.answer, urgent)).finally(() => {
       aloud.current = false;
       setReading(false);
     });
@@ -684,7 +692,7 @@ function TurnView({
             <Action
               icon="share"
               label="Share"
-              onPress={() => Share.share({ message: `${turn.question}\n\n${turn.answer}` })}
+              onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}` })}
             />
           </View>
           <View style={styles.footnote}>
@@ -1145,7 +1153,7 @@ const styles = StyleSheet.create({
   general: { marginBottom: space.s },
   generalLabel: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginBottom: 2 },
   cite: { fontSize: 13, fontWeight: "700" },
-  chipRow: { marginHorizontal: -space.l },
+  chipRow: { flexGrow: 0, marginHorizontal: -space.l }, // not as tall as the answer's room
   chips: { gap: space.s, paddingVertical: space.xs, paddingHorizontal: space.l },
   chip: {
     flexDirection: "row",

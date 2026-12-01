@@ -377,6 +377,17 @@ test("someone hurt: the warning signs first, the nearest hospital with the way t
   );
 });
 
+test("an everyday question gets no warning signs or call button, whatever the AI writes", async () => {
+  await withBook();
+  await render(<Ask />);
+  writes("Get help now if: someone gets sick after drinking it.\n1. Boil it for 1 minute [1].");
+  await ask("How do I make water safe to drink?");
+  expect(await screen.findByText(/Boil it for 1 minute/)).toBeOnTheScreen();
+  expect(screen.queryByText("Get help now if")).toBeNull();
+  expect(screen.queryByText(/gets sick/i)).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Call \d+ if you can$/ })).toBeNull();
+});
+
 test.each([
   ["off", "Turn on Apple Intelligence"],
   ["none", "This iPhone can't run the AI"],

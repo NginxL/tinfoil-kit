@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { parts, plain, prompt, spoken } from "./answer";
+import { parts, plain, prompt, spoken, urgent, written } from "./answer";
 
 const water = { book: "b", bookTitle: "Survival guide", title: "Water purification", page: "/W", text: "Boil it." };
 
@@ -72,5 +72,78 @@ test("read aloud, each part says what it is, without the numbers that cite the b
     ),
   ).toBe(
     "Get help now if they can't breathe; it's spreading.\nStep 1. Cool it with water.\nNot from your books: stay calm.",
+  );
+});
+
+// Get help shows for these, with its call button
+const URGENT = [
+  "My son cut his hand and it won't stop bleeding",
+  "How do I stop bleeding?",
+  "Someone is unconscious and not breathing",
+  "How do I do CPR?",
+  "My daughter is choking",
+  "I burned my hand on the stove",
+  "How do I treat a burn?",
+  "My dad has chest pain",
+  "What are the signs of a stroke?",
+  "He's having a seizure",
+  "My toddler swallowed a button battery",
+  "My kid ate some wild berries",
+  "I think it's a broken leg",
+  "How do I treat hypothermia?",
+  "Someone is having an allergic reaction",
+  "I got bitten by a snake",
+  "Is this heat stroke?",
+  "My baby has a fever of 104",
+  "She's been vomiting all day and feels dizzy",
+  "There's a fire in my kitchen",
+  "I smell gas in my house",
+  "My friend took too many pills",
+  "He fell and hit his head",
+  "My water broke",
+  "Could it be carbon monoxide poisoning?",
+  "He's diabetic and acting strange",
+  "My wound looks infected",
+];
+// and not for these
+const EVERYDAY = [
+  "How do I make water safe to drink?",
+  "How long should I boil water?",
+  "How do I store water for a week?",
+  "How do I purify water with bleach?",
+  "How do I keep food cold without power?",
+  "How long does food last in the freezer when the power is out?",
+  "How do I cook without electricity?",
+  "How do I start a fire in the wood stove?",
+  "Can I burn wood indoors?",
+  "How long does a candle burn?",
+  "How do I charge my phone without power?",
+  "How do I run a generator safely?",
+  "How do I turn off the gas to my house?",
+  "How do I fix a broken window?",
+  "How do I fix a leaking pipe?",
+  "How do I cut firewood?",
+  "How do I tie a bowline knot?",
+  "How do I find north without a compass?",
+  "How do I use a ham radio?",
+  "How do I make a shelter from a tarp?",
+  "What should go in a first aid kit?",
+  "How do I keep warm without heat?",
+  "How do I grow potatoes?",
+  "What's the capital of the United States?",
+];
+
+test("Get help is for someone hurt, sick or in danger now, never for water, food, power or repairs", () => {
+  expect(URGENT.filter((q) => !urgent(q))).toEqual([]);
+  expect(EVERYDAY.filter(urgent)).toEqual([]);
+});
+
+test("an answer to a question that isn't urgent has no warning signs, whatever the AI wrote", () => {
+  const answer =
+    "Get help now if: someone drinks it and gets sick;\n- diarrhea lasts days\n1. Boil it for 1 minute [1].";
+  expect(parts(answer, false)).toEqual([{ kind: "step", n: 1, text: "Boil it for 1 minute [1]." }]);
+  expect(spoken(answer, false)).toBe("Step 1. Boil it for 1 minute.");
+  expect(written(parts(answer))).toBe(
+    "Get help now if: someone drinks it and gets sick; diarrhea lasts days.\n1. Boil it for 1 minute [1].",
   );
 });
