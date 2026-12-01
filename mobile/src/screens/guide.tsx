@@ -7,19 +7,22 @@ import { FlatList, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, Vi
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, Prep, Row } from "@/components/group";
+import { Group, NoInternet, Prep, Row, SearchField } from "@/components/group";
+import { Hero, MapArt, PhoneArt } from "@/components/hero";
 import { aiDownload, useAI, type AI } from "@/kit/ai";
 import { book, MODEL } from "@/kit/catalog";
 import { size } from "@/kit/format";
 import {
   bytesToGet,
   ESSENTIALS,
+  MAP,
   mapBytes,
   owed,
   packPart,
   PACKS,
   planned,
   SPARE,
+  switchOne,
   switchPack,
   tick,
   ticked,
@@ -34,7 +37,8 @@ import { store, useKit, type Item } from "@/kit/store";
 import { GetReady } from "@/screens/welcome";
 import { column, space, useColors } from "@/theme";
 
-type Planning = { plan: Plan; change(f: (p: Plan) => Plan): void };
+// The guide's choices, and whether it has two steps: it starts at where you live unless the phone has its map
+type Planning = { plan: Plan; change(f: (p: Plan) => Plan): void; steps: boolean };
 
 const Planned = createContext<Planning | undefined>(undefined);
 
@@ -42,9 +46,10 @@ const Planned = createContext<Planning | undefined>(undefined);
 export function PlanProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<Plan>(() => {
     const { map, mapDownload } = store.get();
-    return { place: map?.place ?? mapDownload?.place, packs: [], left: [], picked: {} };
+    return { place: map?.place ?? mapDownload?.place, off: [], packs: [], left: [], picked: {} };
   });
-  const value = useMemo(() => ({ plan, change: (f: (p: Plan) => Plan) => setPlan(f) }), [plan]);
+  const [steps] = useState(plan.place === undefined);
+  const value = useMemo(() => ({ plan, change: (f: (p: Plan) => Plan) => setPlan(f), steps }), [plan, steps]);
   return <Planned.Provider value={value}>{children}</Planned.Provider>;
 }
 
@@ -130,8 +135,8 @@ export function GuideChangePlace() {
 }
 
 function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | null): void }) {
-  const c = useColors();
   const close = useClose();
+  const { steps } = usePlan()!;
   const [typed, setTyped] = useState("");
   const groups = useMemo(() => {
     const by = new Map<string, Place[]>();
@@ -140,18 +145,8 @@ function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | n
   }, [typed]);
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: "Where do you live?",
-          headerSearchBarOptions: {
-            placeholder: "Search places",
-            hideWhenScrolling: false,
-            tintColor: c.accent,
-            ...(Platform.OS === "android" && { textColor: c.ink, hintTextColor: c.mute, headerIconColor: c.mute }),
-            onChangeText: (e) => setTyped(e.nativeEvent.text),
-          },
-        }}
-      />
+      {/* The card says where you are */}
+      <Stack.Screen options={{ title: "" }} />
       {first ? <HeaderText side="left" title="Not now" testID="guide-not-now" onPress={close} /> : null}
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
@@ -164,24 +159,46 @@ function GuidePlaces({ first, onPick }: { first?: boolean; onPick(id: string | n
         ListHeaderComponent={
           <>
             <NoInternet />
-            <Text style={[styles.lede, { color: c.mute }]}>
-              The map of where you live has every street, with directions and places to find, and the rest of the world
-              in less detail.
-            </Text>
-            <Group>
-              <Row
-                testID="guide-skip-map"
-                title="Skip the map for now"
-                detail="Get it on the map whenever you like"
-                onPress={() => onPick(null)}
-              />
-            </Group>
+            <Hero
+              art={
+                <PhoneArt>
+                  <MapArt />
+                </PhoneArt>
+              }
+              kicker={steps ? "Step 1 of 2" : undefined}
+              title="Where do you live?"
+              text="Your map has every street near you, with directions. The rest of the world comes in less detail."
+            />
+            <SearchField
+              testID="guide-search"
+              value={typed}
+              onChangeText={setTyped}
+              placeholder="Search places"
+              style={styles.search}
+            />
+            {typed ? null : (
+              <Group>
+                <Row
+                  testID="guide-skip-map"
+                  title="Skip the map for now"
+                  detail="Get it on the map whenever you like"
+                  onPress={() => onPick(null)}
+                />
+              </Group>
+            )}
           </>
         }
         renderItem={({ item }) => (
           <Group label={item.name}>
             {item.list.map((p) => (
-              <Row key={p.id} testID={`guide-place-${p.id}`} title={p.name} onPress={() => onPick(p.id)} />
+              <Row
+                key={p.id}
+                testID={`guide-place-${p.id}`}
+                icon="map"
+                title={p.name}
+                go
+                onPress={() => onPick(p.id)}
+              />
             ))}
           </Group>
         )}
@@ -206,7 +223,7 @@ const device = Platform.OS === "ios" ? (Platform.isPad ? "iPad" : "iPhone") : "p
 
 // The phone's AI, at the top of the essentials: the one the app downloads comes with them, and an iPhone's own needs
 // turning on
-function AIRow({ ai }: { ai?: AI }) {
+function AIRow({ ai, right }: { ai?: AI; right?: ReactNode }) {
   if (!ai || ai.state === "ready") return null;
   if (ai.downloads || ai.state === "downloadable")
     return (
@@ -219,7 +236,8 @@ function AIRow({ ai }: { ai?: AI }) {
             ? `Gemma, Google's open AI, writes Ask's answers on the phone. ${size(MODEL.bytes)}.`
             : "Downloading. Ask answers once it's in."
         }
-        go
+        right={right}
+        go={!right}
         onPress={() => router.push({ pathname: "/guide/item/[id]", params: { id: MODEL.id } })}
       />
     );
@@ -245,26 +263,44 @@ function AIRow({ ai }: { ai?: AI }) {
 export function GuidePlan({ first }: { first?: boolean }) {
   const c = useColors();
   const close = useClose();
-  const { plan, change } = usePlan()!;
+  const { plan, change, steps } = usePlan()!;
   const { items, map, cellular } = useKit();
   const ai = useAI();
   const room = useRoom(items);
+  const wanted = (id: string) => !plan.off.includes(id);
   const p = plan.place ? place(plan.place) : undefined;
   const mapHere = !!p && map?.place === p.id;
-  const mapSize = p && !mapHere ? mapBytes(p) : 0;
-  const booksSize = bytesToGet(ESSENTIALS, items, plan.picked);
-  const aiSize = ai?.state === "downloadable" ? MODEL.bytes : 0;
+  const mapSize = p && !mapHere && wanted(MAP) ? mapBytes(p) : 0;
+  const booksSize = bytesToGet(ESSENTIALS.filter(wanted), items, plan.picked);
+  const aiSize = ai?.state === "downloadable" && wanted(MODEL.id) ? MODEL.bytes : 0;
   const packs = PACKS.map((pack) => ({ pack, on: plan.packs.includes(pack.id), ...packPart(pack, plan, items) }));
   const total = mapSize + booksSize + aiSize + packs.reduce((sum, x) => sum + (x.on ? x.bytes : 0), 0);
-  const parts = [
-    booksSize && `${size(booksSize)} of books`,
-    mapSize && `about ${size(mapSize)} for the map of ${p!.name}`,
-    aiSize && `${size(aiSize)} for the AI`,
-  ].filter(Boolean);
+  // The phone in the card's picture, with the first of what's to come
+  const art = [
+    ...(mapSize ? [{ title: `Map of ${p!.name}`, bytes: mapSize }] : []),
+    ...ESSENTIALS.filter((id) => wanted(id) && !items[id]).map((id) => ({
+      title: book(id)!.title,
+      bytes: bytesToGet([id], {}, plan.picked),
+    })),
+  ]
+    .slice(0, 3)
+    .map((r) => ({ title: r.title, label: size(r.bytes), value: 0, moving: false }));
+
+  // An essential's switch: on till it's switched off, and on for good once the phone has it or is getting it
+  const toggle = (id: string, title: string, has: boolean) => (
+    <Switch
+      testID={`guide-switch-${id}`}
+      accessibilityLabel={title}
+      value={has || wanted(id)}
+      disabled={has}
+      onValueChange={(v) => change((x) => switchOne(x, id, v))}
+      trackColor={{ true: c.accent }}
+    />
+  );
 
   const download = () => {
-    if (p && !mapHere) store.getMap(p.id);
-    if (ai?.state === "downloadable") aiDownload();
+    if (mapSize) store.getMap(p!.id);
+    if (aiSize) aiDownload();
     void getSpeechModel();
     store.queueAll(planned(plan), plan.picked);
     close();
@@ -272,14 +308,17 @@ export function GuidePlan({ first }: { first?: boolean }) {
 
   return (
     <View style={styles.fill}>
-      <Stack.Screen options={{ title: "What to download" }} />
+      <Stack.Screen options={{ title: "" }} />
       {/* At the left as the guide's first screen; past where you live, at the right, across from Back */}
       <HeaderText side={first ? "left" : "right"} title="Not now" testID="guide-not-now" onPress={close} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
         <NoInternet />
-        <Text style={[styles.lede, { color: c.mute }]}>
-          All of it works without the internet once it&apos;s on your phone. Get it now, while you have internet.
-        </Text>
+        <Hero
+          art={<PhoneArt rows={art} />}
+          kicker={steps ? "Step 2 of 2" : undefined}
+          title="What to download"
+          text="Everything here works offline once it's on your phone."
+        />
         {total > room ? (
           <Prep
             testID="guide-no-room"
@@ -287,15 +326,8 @@ export function GuidePlan({ first }: { first?: boolean }) {
             text={`This needs ${size(total)}, and the phone has ${size(room)} to spare. Free some space, or leave something out.`}
           />
         ) : null}
-        <Group
-          label="Everyone gets these"
-          footer={
-            parts.length
-              ? `${parts.slice(0, -1).join(", ")}${parts.length > 1 ? ", and " : ""}${parts.at(-1)}.`
-              : undefined
-          }
-        >
-          <AIRow ai={ai} />
+        <Group label="Essentials">
+          <AIRow ai={ai} right={ai?.state === "downloadable" ? toggle(MODEL.id, MODEL.title, false) : undefined} />
           <Row
             testID="guide-map"
             icon="map"
@@ -304,10 +336,11 @@ export function GuidePlan({ first }: { first?: boolean }) {
               mapHere
                 ? "On this phone"
                 : p
-                  ? `Every street, with directions and places to find. About ${size(mapSize)}.`
+                  ? `Every street, with directions. About ${size(mapBytes(p))}.`
                   : "Choose where you live, for its map"
             }
-            go
+            right={p ? toggle(MAP, `Map of ${p.name}`, mapHere) : undefined}
+            go={!p}
             onPress={() => router.push("/guide/place")}
           />
           {ESSENTIALS.map((id) => {
@@ -319,14 +352,14 @@ export function GuidePlan({ first }: { first?: boolean }) {
                 icon={topic(topicsOf(id)[0]).icon}
                 title={b.title}
                 detail={line(items[id], b.why, bytesToGet([id], {}, plan.picked))}
-                go
+                right={toggle(id, b.title, !!items[id])}
                 onPress={() => router.push({ pathname: "/guide/item/[id]", params: { id } })}
               />
             );
           })}
         </Group>
         <Group
-          label="Add more if there's room"
+          label="Add if there's room"
           footer={room < Infinity ? `${size(room)} to spare on this phone.` : undefined}
         >
           {packs.map(({ pack, on, books, bytes }) => {
@@ -366,7 +399,7 @@ export function GuidePlan({ first }: { first?: boolean }) {
           <Button
             testID="guide-download"
             title={total ? "Download" : "Done"}
-            subtitle={total ? `${size(total)} in all${cellular ? "" : ", over Wi-Fi"}` : undefined}
+            subtitle={total ? `${size(total)}${cellular ? "" : ", over Wi-Fi"}` : undefined}
             onPress={download}
             style={styles.download}
           />
@@ -434,6 +467,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   page: { paddingTop: space.s, paddingBottom: space.xl },
   lede: { fontSize: 15, lineHeight: 20, marginHorizontal: space.l, marginBottom: space.l },
+  search: { marginHorizontal: space.l, marginBottom: space.l, minHeight: 44 },
   headerText: { fontSize: 17, paddingHorizontal: space.xs },
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.l, paddingTop: space.m },
   download: { marginBottom: space.s },

@@ -432,7 +432,7 @@ export const INFO: Record<string, Info> = {
   },
 };
 
-// Everyone gets these, in this order, with the map of where they live
+// The essentials, in this order, with the map of where they live: the guide has each switched on to start
 export const ESSENTIALS = [
   "mdwiki_en_all_maxi",
   "zimgit-medicine_en",
@@ -580,10 +580,11 @@ export function listOf(o: { topic?: TopicId; words?: string; sort: Sort; ids?: s
   return ids;
 }
 
-// What the guide downloads once it's done: the essentials, the books of each pack switched on but those left out, in
-// the sizes picked, and the map of the place picked
+// What the guide downloads once it's done: the essentials but those switched off, the books of each pack switched on
+// but those left out, in the sizes picked, and the map of the place picked
 export type Plan = {
   place?: string | null; // a place's id; null for no map for now, undefined till one's picked
+  off: string[]; // essentials switched off: books, the map (MAP) or the AI a phone downloads (MODEL.id)
   packs: string[]; // switched on
   left: string[]; // left out of a pack that's on
   picked: Record<string, string>; // a book's size picked on its page, by its Kiwix name
@@ -593,7 +594,12 @@ export const SPARE = 5e8; // room the downloads leave free on the phone, as they
 
 export function planned(p: Plan): string[] {
   const on = PACKS.filter((x) => p.packs.includes(x.id)).flatMap((x) => x.books.filter((id) => !p.left.includes(id)));
-  return [...new Set([...ESSENTIALS, ...on])].filter((id) => book(id));
+  return [...new Set([...ESSENTIALS.filter((id) => !p.off.includes(id)), ...on])].filter((id) => book(id));
+}
+
+// One of the essentials, the map or the AI, switched on or off
+export function switchOne(p: Plan, id: string, on: boolean): Plan {
+  return { ...p, off: on ? p.off.filter((x) => x !== id) : [...new Set([...p.off, id])] };
 }
 
 // The bytes still to download of these books: none for one the phone has or is getting

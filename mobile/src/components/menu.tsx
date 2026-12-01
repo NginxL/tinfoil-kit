@@ -12,14 +12,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { Drawer } from "react-native-drawer-layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useOffline } from "@/components/group";
+import { SearchField, useOffline } from "@/components/group";
 import { Icon, icons } from "@/components/icon";
 import { HeaderButtons } from "@/components/tab-stack";
 import { chats, openChat, useChats, useOpenChat, type Chat } from "@/kit/chats";
@@ -197,19 +196,13 @@ export function Menu() {
   const support = !offline && !tipped && !backer;
   return (
     <View style={[styles.fill, { paddingTop: insets.top + space.s }]}>
-      <View style={[styles.search, { backgroundColor: c.fill }]}>
-        <Icon name="search" color={c.mute} size={16} />
-        <TextInput
-          testID="menu-search"
-          value={typed}
-          onChangeText={setTyped}
-          placeholder="Search chats"
-          placeholderTextColor={c.mute}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          style={[styles.searchText, { color: c.ink }]}
-        />
-      </View>
+      <SearchField
+        testID="menu-search"
+        value={typed}
+        onChangeText={setTyped}
+        placeholder="Search chats"
+        style={styles.search}
+      />
       <Item
         testID="menu-downloads"
         icon="download"
@@ -347,17 +340,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "600", paddingHorizontal: space.xs },
   fill: { flex: 1 },
   dim: { backgroundColor: "rgba(0, 0, 0, 0.16)" },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s,
-    marginHorizontal: space.m,
-    marginBottom: space.s,
-    paddingHorizontal: space.m,
-    minHeight: 40,
-    borderRadius: radius.field,
-  },
-  searchText: { flex: 1, fontSize: 17, paddingVertical: space.s },
+  search: { marginHorizontal: space.m, marginBottom: space.s },
   item: {
     flexDirection: "row",
     alignItems: "center",

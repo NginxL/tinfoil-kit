@@ -86,7 +86,7 @@ const rows = () => screen.getAllByTestId(/^book-/).map((e) => String(e.props.tes
 test("the full list: the essentials and the map first, then each pack, by topic, by the words typed", async () => {
   const user = userEvent.setup();
   await render(<Downloads />);
-  expect(screen.getByText("Everyone gets these")).toBeOnTheScreen();
+  expect(screen.getByText("Essentials")).toBeOnTheScreen();
   expect(rows().slice(0, ESSENTIALS.length + 1)).toEqual([MAP, ...ESSENTIALS]);
   expect(screen.getByText("Fixing things and power")).toBeOnTheScreen();
 
@@ -94,7 +94,7 @@ test("the full list: the essentials and the map first, then each pack, by topic,
   expect(screen.getByText("The power's out.")).toBeOnTheScreen();
   expect(rows()).toContain("energypedia_en_all_nopic");
   expect(rows()).not.toContain("mdwiki_en_all_maxi");
-  expect(screen.queryByText("Everyone gets these")).toBeNull(); // none of the essentials is about power
+  expect(screen.queryByText("Essentials")).toBeNull(); // none of the essentials is about power
   await user.press(screen.getByTestId("topic-power")); // again: all
   expect(rows()).toContain("mdwiki_en_all_maxi");
 

@@ -9,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type StyleProp,
   type ViewStyle,
@@ -343,6 +344,39 @@ export function Segments<T extends string>({
   );
 }
 
+// A field that narrows the list under it as you type, rounded as each phone's own are
+export function SearchField({
+  value,
+  onChangeText,
+  placeholder,
+  testID,
+  style,
+}: {
+  value: string;
+  onChangeText(text: string): void;
+  placeholder: string;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.search, { backgroundColor: c.fill }, style]}>
+      <Icon name="search" color={c.mute} size={16} />
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={c.mute}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        autoCorrect={false}
+        style={[styles.searchText, { color: c.ink }]}
+      />
+    </View>
+  );
+}
+
 export function Pill({ text }: { text: string }) {
   const c = useColors();
   return (
@@ -353,6 +387,16 @@ export function Pill({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s,
+    paddingHorizontal: space.m,
+    minHeight: 40,
+    borderRadius: radius.button,
+    borderCurve: "continuous",
+  },
+  searchText: { flex: 1, fontSize: 17, paddingVertical: space.s },
   group: { marginHorizontal: space.l, marginBottom: space.xl },
   label: Platform.select({
     android: { fontSize: 14, fontWeight: "500", letterSpacing: 0.1, marginHorizontal: space.l, marginBottom: space.s },

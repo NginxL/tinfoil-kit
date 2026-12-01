@@ -6,7 +6,7 @@ appId: com.tinfoilkit.app
     file: steps/open.yaml
     label: "Downloads: every book by the need it meets, each with why and its size"
 - runFlow: steps/downloads.yaml
-- assertVisible: "Everyone gets these"
+- assertVisible: "Essentials"
 - assertVisible:
     id: "book-mdwiki_en_all_maxi"
 - takeScreenshot: downloads

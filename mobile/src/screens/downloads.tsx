@@ -231,7 +231,7 @@ export function Downloads() {
   const sections: { label?: string; ids: string[]; map?: boolean; ai?: boolean }[] =
     sort === "recommended"
       ? [
-          { label: "Everyone gets these", ids: ids.filter((id) => ESSENTIALS.includes(id)), map, ai: withAI },
+          { label: "Essentials", ids: ids.filter((id) => ESSENTIALS.includes(id)), map, ai: withAI },
           ...PACKS.map((p) => ({ label: p.title, ids: ids.filter((id) => p.books.includes(id)) })),
           { label: "More", ids: ids.filter((id) => !ESSENTIALS.includes(id) && !packOf(id)) },
         ]

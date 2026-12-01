@@ -89,15 +89,16 @@ test("the guide opens on where you live; a place picked goes on to what to downl
       <GuideStart />
     </Guide>,
   );
-  expect(screen.getByTestId("title")).toHaveTextContent("Where do you live?");
-  await user.type(screen.getByTestId("search"), "alab");
+  expect(screen.getByText("Where do you live?")).toBeOnTheScreen();
+  expect(screen.getByText("Step 1 of 2")).toBeOnTheScreen();
+  await user.type(screen.getByTestId("guide-search"), "alab");
   expect(screen.getByText("Alabama")).toBeOnTheScreen();
   expect(screen.queryByText("Italy")).toBeNull();
   await user.press(screen.getByText("Alabama"));
   expect(mockPush).toHaveBeenCalledWith("/guide/plan");
 });
 
-test("what to download: the essentials with their sizes, then packs whose switches add to the total", async () => {
+test("what to download: the essentials switched on, with their sizes, then packs whose switches add to the total", async () => {
   const user = userEvent.setup();
   await act(async () => store.getMap("us/alabama"));
   await render(
@@ -105,21 +106,30 @@ test("what to download: the essentials with their sizes, then packs whose switch
       <GuidePlan first />
     </Guide>,
   );
-  expect(screen.getByTestId("title")).toHaveTextContent("What to download");
-  expect(screen.getByText("Map of Alabama")).toBeOnTheScreen();
-  for (const id of ESSENTIALS) expect(screen.getByTestId(`guide-book-${id}`)).toBeOnTheScreen();
-  expect(screen.getByText(/^3\.2 GB of books, and about [\d.]+ [MG]B for the map of Alabama\.$/)).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: /^Download/ })).toHaveTextContent(/GB in all, over Wi-Fi/);
+  expect(screen.getByText("What to download")).toBeOnTheScreen();
+  expect(screen.queryByText("Step 2 of 2")).toBeNull(); // one step, with the map on its way already
+  expect(screen.getAllByText("Map of Alabama").length).toBeGreaterThan(0); // its row, and the card's picture
+  for (const id of ESSENTIALS) {
+    expect(screen.getByTestId(`guide-book-${id}`)).toBeOnTheScreen();
+    expect(screen.getByTestId(`guide-switch-${id}`).props.value).toBe(true);
+  }
+  expect(screen.getByRole("button", { name: /^Download/ })).toHaveTextContent(/GB, over Wi-Fi/);
 
-  const total = () => String(screen.getByText(/ in all, over Wi-Fi$/).props.children);
+  const total = () => String(screen.getByText(/, over Wi-Fi$/).props.children);
   const before = total();
   await flip("guide-pack-switch-food", true);
   expect(total()).not.toBe(before); // 5.2 GB more
+  const withFood = total();
+  await flip("guide-switch-mdwiki_en_all_maxi", false);
+  expect(total()).not.toBe(withFood);
 
-  // Download: the map, the essentials and the pack's books, each in its size, and the guide closes
+  // Download: the map, the essentials but the one switched off, and the pack's books, each in its size, and the
+  // guide closes
   await user.press(screen.getByTestId("guide-download"));
   const food = PACKS.find((p) => p.id === "food")!.books;
-  expect(Object.keys(store.get().items).sort()).toEqual([...ESSENTIALS, ...food].sort());
+  expect(Object.keys(store.get().items).sort()).toEqual(
+    [...ESSENTIALS.filter((id) => id !== "mdwiki_en_all_maxi"), ...food].sort(),
+  );
   expect(store.get().mapDownload?.place).toBe("us/alabama");
   expect(mockClose).toHaveBeenCalled();
 });
@@ -170,7 +180,10 @@ test("the AI a phone downloads comes first and downloads with the rest; an iPhon
     </Guide>,
   );
   expect(await screen.findByTestId("guide-ai-downloadable")).toBeOnTheScreen();
-  expect(screen.getByText(/^3\.2 GB of books, and 2\.6 GB for the AI\.$/)).toBeOnTheScreen();
+  expect(
+    screen.getByText(/^Gemma, Google's open AI, writes Ask's answers on the phone\. 2\.6 GB\.$/),
+  ).toBeOnTheScreen();
+  expect(screen.getByTestId("guide-switch-gemma-4-E2B-it").props.value).toBe(true);
   await user.press(screen.getByTestId("guide-ai-downloadable"));
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/guide/item/[id]", params: { id: "gemma-4-E2B-it" } });
   await user.press(screen.getByTestId("guide-download"));
@@ -195,7 +208,7 @@ test("the AI a phone downloads comes first and downloads with the rest; an iPhon
     </Guide>,
   );
   expect(await screen.findByText("This iPhone can't run the AI")).toBeOnTheScreen();
-  expect(screen.queryByText(/for the AI/)).toBeNull();
+  expect(screen.queryByTestId("guide-switch-gemma-4-E2B-it")).toBeNull();
 });
 
 test("a pack's books: each a switch, the first switched on taking that book alone, and its page adds or leaves it out", async () => {

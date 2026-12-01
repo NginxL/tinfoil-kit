@@ -99,6 +99,11 @@ appId: com.tinfoilkit.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: guide-plan
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "guide-book-mdwiki_en_all_maxi"
+    timeout: 20000
 - tapOn:
     id: "guide-book-mdwiki_en_all_maxi"
 - extendedWaitUntil:

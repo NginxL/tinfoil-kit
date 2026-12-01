@@ -12,6 +12,7 @@ import {
   PACKS,
   packPart,
   planned,
+  switchOne,
   switchPack,
   tick,
   ticked,
@@ -86,8 +87,12 @@ test("a map's size, before its download works it out", () => {
 
 test("the plan: the essentials, then each pack that's on, less what's left out, and only what the phone lacks", () => {
   const food = PACKS.find((p) => p.id === "food")!;
-  const none = { packs: [], left: [], picked: {} };
+  const none = { off: [], packs: [], left: [], picked: {} };
   expect(planned(none)).toEqual(ESSENTIALS);
+  // an essential switched off stays out till it's switched on again
+  const noKnots = switchOne(none, "zimgit-knots_en", false);
+  expect(planned(noKnots)).toEqual(ESSENTIALS.filter((id) => id !== "zimgit-knots_en"));
+  expect(switchOne(noKnots, "zimgit-knots_en", true)).toEqual(none);
   const on = switchPack(none, food, true);
   expect(planned(on)).toEqual([...ESSENTIALS, ...food.books]);
   // the first book unticked comes out; ticked again, it's back

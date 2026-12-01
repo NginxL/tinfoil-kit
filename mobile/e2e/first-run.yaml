@@ -65,10 +65,14 @@ appId: com.tinfoilkit.app
       id: "guide-download"
     timeout: 10000
 - assertVisible: "What to download"
-- assertVisible: "Everyone gets these"
-- assertVisible:
-    id: "guide-book-mdwiki_en_all_maxi"
+- assertVisible: "Essentials"
 - takeScreenshot: guide-plan
+# Each essential is a switch, on to start, under the card at the top
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "guide-book-zimgit-water_en"
+    timeout: 20000
 - tapOn:
     id: "guide-book-zimgit-water_en"
     label: "Each download has a page: what it is, why it matters, what's inside and what it answers"
