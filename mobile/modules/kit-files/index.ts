@@ -58,6 +58,7 @@ const native = requireOptionalNativeModule<{
   followNote?(title: string, text: string): void; // Android only
   stopFollowing?(): void | Promise<void>;
   print?(html: string, name: string): Promise<void>; // missing from builds before printing
+  copy?(text: string): void | Promise<void>; // missing from builds before copying
   dictationState?(): Promise<string>; // missing from builds before talking to type
   dictationDownload?(): Promise<void>;
   micAccess?(): Promise<boolean>;
@@ -638,6 +639,13 @@ export const canPrint = () => !!native?.print;
 export function printHTML(html: string, name: string): Promise<void> {
   if (!native?.print) return Promise.reject(new Error("This phone can't print"));
   return native.print(html, name);
+}
+
+// Plain text on the phone's clipboard, as an answer's Copy puts it there
+export const canCopy = () => !!native?.copy;
+
+export function copyText(text: string) {
+  void native?.copy?.(text);
 }
 
 // Asks for the phone's language: resolves once it's on the phone on an iPhone, and at once on Android, which downloads

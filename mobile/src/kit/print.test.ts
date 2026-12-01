@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 
 import type { Found, Route } from "../../modules/kit-files";
 import type { Turn } from "./chats";
-import { answerPage, directionsPage } from "./print";
+import { answerPage, chatPage, directionsPage } from "./print";
 
 const when = new Date(2026, 11, 1);
 
@@ -29,6 +29,22 @@ test("an answer on paper: the question, its warning signs only when it's urgent,
   expect(html).toContain("AI can make mistakes. It isn&#39;t medical advice.");
   expect(html).toMatch(/Printed from Tinfoil Kit on .*2026/);
   expect(answerPage(turn, false, when)).not.toContain("Get help now");
+});
+
+test("a whole chat on paper: its title, then each question with its answer and sources, and one line about mistakes", () => {
+  const next: Turn = {
+    question: "And if it blisters?",
+    passages: [],
+    answer: "Leave the blisters alone.",
+    state: "done",
+  };
+  const html = chatPage({ id: "c", title: "Burned hand", updated: 0, turns: [turn, next] }, (i) => i === 0, when);
+  expect(html).toContain("<h1>Burned hand</h1>");
+  expect(html).toContain("<h2>My son &#60;burned&#62; his hand on the stove</h2>");
+  expect(html).toContain("<b>Get help now if:</b>");
+  expect(html).toContain("<h3>From your books</h3>");
+  expect(html).toContain("<h2>And if it blisters?</h2><p>Leave the blisters alone.</p>");
+  expect(html.match(/AI can make mistakes/g)).toHaveLength(1);
 });
 
 test("directions on paper: how and how long, each turn with how far, and the map they came from", () => {

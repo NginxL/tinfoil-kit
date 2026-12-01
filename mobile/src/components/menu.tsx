@@ -110,7 +110,8 @@ function go(to: Part, path: string) {
   else if (path !== to) router.dismissAll();
 }
 
-function remove(chat: Chat, open?: string) {
+// A chat off the phone, once the person says so: from the menu, touching and holding it, or from More in the chat
+export function deleteChat(chat: Chat, open?: string) {
   Alert.alert(`Delete "${chat.title}"?`, "It comes off this phone.", [
     { text: "Cancel", style: "cancel" },
     {
@@ -231,7 +232,7 @@ export function Menu() {
                   openChat(chat.id);
                   to("/");
                 }}
-                onLongPress={() => remove(chat, open)}
+                onLongPress={() => deleteChat(chat, open)}
               />
             ))}
           </View>

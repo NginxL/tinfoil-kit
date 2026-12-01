@@ -23,17 +23,17 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Button } from "@/components/button";
 import { Group, NoInternet, openLink, Prep, useOnline } from "@/components/group";
 import { Icon, type icons } from "@/components/icon";
-import { MenuButton } from "@/components/menu";
-import { HeaderButtons } from "@/components/tab-stack";
+import { deleteChat, MenuButton } from "@/components/menu";
+import { HeaderButtons, type MenuItem } from "@/components/tab-stack";
 import { aiDownload, aiStream, useAI, type AI } from "@/kit/ai";
 import { CAREFUL, parts, prompt, spoken, urgent, written, type Part } from "@/kit/answer";
 import { openBook, preview } from "@/kit/books";
 import { catalog, MODEL } from "@/kit/catalog";
-import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Turn } from "@/kit/chats";
+import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Chat, type Turn } from "@/kit/chats";
 import { libraryPath } from "@/kit/downloads";
 import { size } from "@/kit/format";
 import { place as placeOf } from "@/kit/places";
-import { answerPage } from "@/kit/print";
+import { answerPage, chatPage } from "@/kit/print";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
@@ -42,7 +42,16 @@ import { store, useKit } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
 import { column, radius, space, useColors, useStill } from "@/theme";
-import { canPrint, printHTML, roadsNearest, speak, stopSpeaking, type Found } from "../../modules/kit-files";
+import {
+  canCopy,
+  canPrint,
+  copyText,
+  printHTML,
+  roadsNearest,
+  speak,
+  stopSpeaking,
+  type Found,
+} from "../../modules/kit-files";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
 
@@ -57,6 +66,15 @@ const shown = (file?: string) => !file || SHOWN.test(file);
 // A short follow-up ("and for a child?") is read with the question before it
 const withBefore = (question: string, before?: string) =>
   before && keywords(question).length < 3 ? `${before} ${question}` : question;
+
+// Whether a chat's question is about someone hurt, sick or in danger now, read with the one before it
+const urgentAt = (chat: Chat, i: number) => urgent(withBefore(chat.turns[i].question, chat.turns[i - 1]?.question));
+
+// A chat as words to share: each question with its answer, and the line about mistakes once at the end
+const chatText = (chat: Chat) =>
+  [...chat.turns.map((t, i) => `${t.question}\n\n${written(parts(t.answer, urgentAt(chat, i)))}`), CAREFUL].join(
+    "\n\n",
+  );
 
 // Room under the bar at the top for the question brought up there: the bar's glass blurs what's just under it too
 const GAP = space.s;
@@ -308,14 +326,34 @@ export function Ask() {
     );
   }
 
+  // More: how Tinfoil Kit works, and in a chat, sharing, printing or deleting it
+  const more: MenuItem[][] = [[{ icon: "help", label: "How Tinfoil Kit works", onPress: () => router.push("/intro") }]];
+  if (chat)
+    more.push(
+      [
+        { icon: "share", label: "Share chat", onPress: () => void Share.share({ message: chatText(chat) }) },
+        ...(canPrint()
+          ? [
+              {
+                icon: "print",
+                label: "Print chat",
+                onPress: () =>
+                  void printHTML(
+                    chatPage(chat, (i) => urgentAt(chat, i)),
+                    chat.title,
+                  ),
+              } as const,
+            ]
+          : []),
+      ],
+      [{ icon: "trash", label: "Delete chat", destructive: true, onPress: () => deleteChat(chat, chat.id) }],
+    );
   const header = (
     <>
       <MenuButton title={chat?.title ?? "Ask"} />
       <HeaderButtons
-        buttons={[
-          { icon: "help", label: "How Tinfoil Kit works", testID: "ask-help", onPress: () => router.push("/intro") },
-          { icon: "compose", label: "New chat", testID: "ask-new", onPress: newChat },
-        ]}
+        buttons={[{ icon: "compose", label: "New chat", testID: "ask-new", onPress: newChat }]}
+        menu={more}
       />
     </>
   );
@@ -342,7 +380,7 @@ export function Ask() {
                 key={i}
                 turn={t}
                 onOpen={open}
-                urgent={urgent(withBefore(t.question, chat.turns[i - 1]?.question))}
+                urgent={urgentAt(chat, i)}
                 minHeight={last ? box.height - under - GAP : undefined}
                 onY={(y) => {
                   if (!last || !rise.current || !box.height) return;
@@ -487,10 +525,13 @@ function Notice({ onUnderstood }: { onUnderstood(): void }) {
   );
 }
 
-// The box at the bottom: the question, and the button that sends it, or stops the answer being written. With the box
-// empty, the microphone takes its place, where the phone turns speech into text (speech.ts): what's said shows as it's
-// heard, and goes in the box to send. While the phone is online, a band above it says the internet comes first; Ask
-// still answers.
+// Beside each other, the box's buttons reach further only up and down
+const side = { top: space.xs, bottom: space.xs };
+
+// The box at the bottom, a pill over the page: the question, the microphone, where the phone turns speech into text
+// (speech.ts), so what's said shows as it's heard and goes in the box to send, and the round button that sends it, or
+// stops the answer being written. While the phone is online, a band above it says the internet comes first; Ask still
+// answers.
 function Composer({
   field,
   value,
@@ -528,10 +569,10 @@ function Composer({
       hide.remove();
     };
   }, []);
-  const can = writing || value.trim().length > 0;
   const listening = talk.state === "listening";
+  const can = writing || (value.trim().length > 0 && !listening); // what's being said goes in the box once it stops
   const waiting = talk.state === "asking" || talk.state === "downloading";
-  const mic = !off && talk.state !== "checking" && talk.state !== "unsupported" && (listening || waiting || !can);
+  const mic = talk.state !== "checking" && talk.state !== "unsupported";
   // Refused the microphone, the next tap asks again, or says where to turn it on (permissions.ts)
   function onMic() {
     if (talk.state === "needs-model")
@@ -583,16 +624,16 @@ function Composer({
             multiline
             style={[styles.input, { color: c.ink }]}
           />
-          {off ? null : mic ? (
+          {off || !mic ? null : (
             <Pressable
               testID="ask-talk"
               accessibilityRole="button"
               accessibilityLabel={listening ? "Stop listening" : "Say your question"}
               accessibilityState={{ busy: waiting }}
               disabled={waiting}
-              hitSlop={space.s}
+              hitSlop={side}
               onPress={listening ? talk.stop : onMic}
-              style={[styles.send, { backgroundColor: listening ? c.accent : c.fill }]}
+              style={[styles.send, { backgroundColor: listening ? c.accent : undefined }]}
             >
               {waiting ? (
                 <ActivityIndicator size="small" color={c.mute} />
@@ -600,17 +641,18 @@ function Composer({
                 <Icon
                   name={listening ? "stop" : "mic"}
                   color={listening ? c.onAccent : c.ink}
-                  size={listening ? 14 : 18}
+                  size={listening ? 14 : 20}
                 />
               )}
             </Pressable>
-          ) : (
+          )}
+          {off ? null : (
             <Pressable
               testID={writing ? "ask-stop" : "ask-send"}
               accessibilityRole="button"
               accessibilityLabel={writing ? "Stop" : "Send"}
               disabled={!can}
-              hitSlop={space.s}
+              hitSlop={side}
               onPress={writing ? onStop : onSend}
               style={[styles.send, { backgroundColor: can ? c.accent : c.fill }]}
             >
@@ -645,9 +687,16 @@ function TurnView({
   const c = useColors();
   const [reading, setReading] = useState(false);
   const [reported, setReported] = useState(false);
+  const [copied, setCopied] = useState(false);
   const aloud = useRef(false); // this answer is being read, so it stops if the answer goes
   const answer = parts(turn.answer, urgent);
   useEffect(() => () => void (aloud.current && stopSpeaking()), []);
+  // Copied says so for a moment, then it's Copy again
+  useEffect(() => {
+    if (!copied) return;
+    const later = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(later);
+  }, [copied]);
   function readAloud() {
     if (reading) return stopSpeaking();
     setReading(true);
@@ -718,16 +767,24 @@ function TurnView({
         </View>
       ) : null}
       {finished && turn.answer ? (
+        // Icons only, as chat apps have them, each named for VoiceOver and TalkBack
         <View style={styles.actions}>
+          {canCopy() ? (
+            <Action
+              icon={copied ? "check" : "copy"}
+              label={copied ? "Copied" : "Copy"}
+              testID="ask-copy"
+              onPress={() => {
+                copyText(`${written(answer)}\n\n${CAREFUL}`);
+                setCopied(true);
+              }}
+            />
+          ) : null}
           <Action
             icon={reading ? "stop" : "speaker"}
             label={reading ? "Stop reading" : "Read aloud"}
+            on={reading}
             onPress={readAloud}
-          />
-          <Action
-            icon="share"
-            label="Share"
-            onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}\n\n${CAREFUL}` })}
           />
           {canPrint() ? (
             <Action
@@ -738,9 +795,15 @@ function TurnView({
             />
           ) : null}
           <Action
-            icon="flag"
+            icon="share"
+            label="Share"
+            onPress={() => Share.share({ message: `${turn.question}\n\n${written(answer)}\n\n${CAREFUL}` })}
+          />
+          <Action
+            icon={reported ? "reported" : "report"}
             label={reported ? "Reported" : "Report"}
             testID="ask-report"
+            on={reported}
             onPress={
               reported
                 ? undefined
@@ -875,11 +938,13 @@ function reportAnswer(t: Turn) {
 function Action({
   icon,
   label,
+  on,
   onPress,
   testID,
 }: {
   icon: keyof typeof icons;
   label: string;
+  on?: boolean; // in orange, while it's reading aloud or once it's reported
   onPress?: () => void; // none once it's done, such as a report sent
   testID?: string;
 }) {
@@ -893,10 +958,9 @@ function Action({
       disabled={!onPress}
       onPress={onPress}
       hitSlop={space.xs}
-      style={({ pressed }) => [styles.action, { opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [styles.action, { backgroundColor: on ? c.tint : pressed ? c.pressed : undefined }]}
     >
-      <Icon name={icon} color={c.mute} size={15} />
-      <Text style={[styles.actionText, { color: c.mute }]}>{label}</Text>
+      <Icon name={icon} color={on ? c.accent : c.mute} size={18} />
     </Pressable>
   );
 }
@@ -1106,15 +1170,18 @@ const styles = StyleSheet.create({
   box: {
     flexDirection: "row",
     alignItems: "flex-end",
-    borderRadius: 22,
+    gap: space.xs,
+    borderRadius: 26,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    paddingLeft: space.l,
+    paddingLeft: space.l + space.xs,
     paddingRight: 6,
     paddingVertical: 6,
+    // Afloat over the page, as the newest chat apps have it
+    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08)",
   },
-  input: { flex: 1, fontSize: 17, maxHeight: 120, paddingTop: 7, paddingBottom: 7, marginRight: space.s },
-  send: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  input: { flex: 1, fontSize: 17, maxHeight: 120, paddingTop: 9, paddingBottom: 9, marginRight: space.xs },
+  send: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   turn: { paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.s },
   asked: {
     alignSelf: "flex-end",
@@ -1160,9 +1227,8 @@ const styles = StyleSheet.create({
   general: { marginBottom: space.s },
   generalLabel: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginBottom: 2 },
   cite: { fontSize: 13, fontWeight: "700" },
-  actions: { flexDirection: "row", gap: space.l, marginTop: space.s },
-  action: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: space.xs },
-  actionText: { fontSize: 14 },
+  actions: { flexDirection: "row", gap: space.s, marginTop: space.s, marginLeft: -space.s },
+  action: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   place: {
     flexDirection: "row",
     alignItems: "center",

@@ -42,6 +42,7 @@ const mockStream =
 let mockHere: [number, number] | undefined; // where the map last found the person
 const mockSpeak = jest.fn<(text: string) => Promise<boolean>>(async () => true);
 const mockPrint = jest.fn(async (_html: string, _name: string) => {});
+const mockCopy = jest.fn((_text: string) => {});
 const mockNearest = jest.fn<(file: string, kind: string, near: [number, number], limit: number) => Promise<Found[]>>();
 const mockFeedback = jest.fn<(message: string, o?: { tags?: Record<string, string> }) => void>();
 
@@ -66,6 +67,10 @@ jest.mock("expo-router", () => {
   Toolbar.Button = (props: { accessibilityLabel: string; onPress(): void }) =>
     createElement(Pressable, { accessibilityRole: "button", ...props });
   Toolbar.View = ({ children }: { children: ReactNode }) => children;
+  // More's choices, as if it were open
+  Toolbar.Menu = ({ children }: { children: ReactNode }) => children;
+  Toolbar.MenuAction = ({ children, onPress }: { children: string; onPress(): void }) =>
+    createElement(Pressable, { accessibilityRole: "button", accessibilityLabel: children, onPress });
   return {
     router: {
       push: (to: unknown) => mockPush(to),
@@ -96,6 +101,8 @@ jest.mock("../../modules/kit-files", () => ({
   dictationState: async () => "none", // no talking to type, unless the testing menu pretends it
   canPrint: () => true,
   printHTML: (html: string, name: string) => mockPrint(html, name),
+  canCopy: () => true,
+  copyText: (text: string) => mockCopy(text),
 }));
 jest.mock("@/kit/roads", () => ({
   ...jest.requireActual<object>("@/kit/roads"),
@@ -193,7 +200,7 @@ test("with no AI to answer, there's no notice: Ask says why", async () => {
   expect(screen.queryByTestId("ask-notice")).toBeNull();
 });
 
-test("the ? at the top shows the first run's slides again, and Menu the menu, with the chats before", async () => {
+test("More at the top shows the first run's slides again, and Menu the menu, with the chats before", async () => {
   const user = userEvent.setup();
   await render(
     <>
@@ -255,6 +262,14 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(html).toContain(`[1] Water purification, ${b.title}`);
   expect(html).toContain("AI can make mistakes. It isn&#39;t medical advice.");
 
+  // Copy puts the answer, with the line about mistakes, on the phone's clipboard, and says so for a moment
+  await user.press(screen.getByRole("button", { name: "Copy" }));
+  expect(mockCopy).toHaveBeenCalledWith(
+    "1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.\n\n" +
+      "AI can make mistakes. It isn't medical advice.",
+  );
+  expect(screen.getByRole("button", { name: "Copied" })).toBeOnTheScreen();
+
   // A follow-up carries the chat so far, and searches with the question before it
   writes("Boil it for 3 minutes above 2,000 metres [1].");
   await ask("And at altitude?");
@@ -262,6 +277,19 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(mockStream.mock.calls[1][1]).toContain("Earlier in this chat:\nUser: How do I purify water?\nYou: 1. Bring");
   expect(chats.all()).toHaveLength(1);
   expect(chats.all()[0].turns).toHaveLength(2);
+
+  // More, at the top, shares or prints the whole chat
+  await user.press(screen.getByRole("button", { name: "Share chat" }));
+  expect(share).toHaveBeenLastCalledWith({
+    message:
+      "How do I purify water?\n\n1. Bring water to a rolling boil for 1 minute [1].\n2. Let it cool, covered.\n\n" +
+      "And at altitude?\n\nBoil it for 3 minutes above 2,000 metres [1].\n\nAI can make mistakes. It isn't medical advice.",
+  });
+  await user.press(screen.getByRole("button", { name: "Print chat" }));
+  const [whole, named] = mockPrint.mock.calls.at(-1)!;
+  expect(named).toBe("How do I purify water?");
+  expect(whole).toContain("<h2>How do I purify water?</h2>");
+  expect(whole).toContain("<h2>And at altitude?</h2>");
 
   // Online, the internet first, above the box; under it, once, that AI can make mistakes; under each answer, Report
   expect(screen.getByTestId("ask-online")).toHaveTextContent(
@@ -284,6 +312,16 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   await user.press(screen.getByRole("button", { name: "New chat" }));
   expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
   expect(chats.all()).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Delete chat" })).toBeNull(); // nothing to delete yet
+
+  // Delete chat, from More in the chat, asks first
+  await act(async () => openChat(chats.all()[0].id));
+  await user.press(screen.getByRole("button", { name: "Delete chat" }));
+  const [asked, , choices] = alert.mock.calls.at(-1)!;
+  expect(asked).toBe('Delete "How do I purify water?"?');
+  await act(async () => choices!.find((b) => b.text === "Delete")!.onPress!());
+  expect(chats.all()).toHaveLength(0);
+  expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
 });
 
 test("Stop ends the answer where it is, and when the AI won't answer the passages show instead", async () => {

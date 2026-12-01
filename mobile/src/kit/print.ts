@@ -2,7 +2,7 @@
 // HTML written here, every word of it escaped. A book's page prints as it's shown, from the book view itself.
 import type { Found, Route } from "../../modules/kit-files";
 import { CAREFUL, parts } from "./answer";
-import type { Turn } from "./chats";
+import type { Chat, Turn } from "./chats";
 import { distance, foundName, instruction, minutes } from "./roads";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -13,7 +13,8 @@ function page(title: string, body: string, when: Date): string {
   return (
     `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title><style>` +
     "body{font:16px/1.45 -apple-system,system-ui,Roboto,sans-serif;color:#000;margin:0}" +
-    "h1{font-size:24px;line-height:1.25;margin:0 0 16px}h2{font-size:17px;margin:24px 0 8px}p{margin:0 0 10px}" +
+    "h1{font-size:24px;line-height:1.25;margin:0 0 16px}h2{font-size:17px;margin:24px 0 8px}" +
+    "h3{font-size:15px;margin:16px 0 6px}p{margin:0 0 10px}" +
     ".warning{border:2px solid #000;border-radius:8px;padding:10px 12px;margin:0 0 16px}" +
     ".small,footer{font-size:13px;color:#333}footer{margin-top:28px}" +
     `</style></head><body><h1>${escape(title)}</h1>${body}` +
@@ -23,6 +24,17 @@ function page(title: string, body: string, when: Date): string {
 
 // An answer as Ask shows it: the warning signs when the question was urgent, the steps, and the passages it read
 export function answerPage(turn: Turn, urgent: boolean, when = new Date()): string {
+  return page(turn.question, `${answered(turn, urgent, "h2")}<p class="small">${escape(CAREFUL)}</p>`, when);
+}
+
+// A whole chat: each question, with its answer under it, as answerPage has it
+export function chatPage(chat: Chat, urgent: (turn: number) => boolean, when = new Date()): string {
+  const turns = chat.turns.map((t, i) => `<h2>${escape(t.question)}</h2>${answered(t, urgent(i), "h3")}`).join("");
+  return page(chat.title, `${turns}<p class="small">${escape(CAREFUL)}</p>`, when);
+}
+
+// An answer's steps and warning, then its sources under a heading of the given level
+function answered(turn: Turn, urgent: boolean, heading: "h2" | "h3"): string {
   const answer = parts(turn.answer, urgent)
     .map((p) =>
       p.kind === "warning"
@@ -35,10 +47,10 @@ export function answerPage(turn: Turn, urgent: boolean, when = new Date()): stri
     )
     .join("");
   const sources = turn.passages.length
-    ? "<h2>From your books</h2>" +
+    ? `<${heading}>From your books</${heading}>` +
       turn.passages.map((s, i) => `<p class="small">[${i + 1}] ${escape(s.title)}, ${escape(s.bookTitle)}</p>`).join("")
     : "";
-  return page(turn.question, `${answer}${sources}<p class="small">${escape(CAREFUL)}</p>`, when);
+  return answer + sources;
 }
 
 // Directions as the way's card lists them: where they start, how and how long, each turn, and the map they came from

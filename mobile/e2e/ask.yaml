@@ -62,8 +62,7 @@ appId: com.tinfoilkit.app
 - tapOn:
     text: "New chat"
 - extendedWaitUntil:
-    visible:
-      id: "ask-talk"
+    notVisible: "Pretend words from the testing menu, .*"
     timeout: 10000
 - runFlow:
     file: steps/ask.yaml
@@ -96,6 +95,19 @@ appId: com.tinfoilkit.app
     visible: "Report this answer\\?"
     timeout: 10000
 - takeScreenshot: ask-report
+- tapOn: "Cancel"
+# More, at the top of a chat: how Tinfoil Kit works, sharing or printing the chat, and deleting it, which asks first
+- tapOn:
+    text: "More"
+    label: "More, at the top of a chat: how it works, share, print, or delete, which asks first"
+- extendedWaitUntil:
+    visible: "Delete chat"
+    timeout: 10000
+- takeScreenshot: ask-more
+- tapOn: "Delete chat"
+- extendedWaitUntil:
+    visible: "Delete \".*\"\\?"
+    timeout: 10000
 - tapOn: "Cancel"
 # Another app in the middle of it, then back: the chat is still there
 - pressKey: Home

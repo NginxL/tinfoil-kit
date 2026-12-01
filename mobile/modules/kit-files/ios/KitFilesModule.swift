@@ -107,6 +107,11 @@ public class KitFilesModule: Module {
       MainActor.assumeIsolated { Printer.show(html: html, name: name) }
     }.runOnQueue(.main)
 
+    // An answer, copied: plain text on the phone's clipboard
+    AsyncFunction("copy") { (text: String) in
+      MainActor.assumeIsolated { UIPasteboard.general.string = text }
+    }.runOnQueue(.main)
+
     // What books' pages stored (BookView keeps it), gone, for Wipe all data
     AsyncFunction("forgetPages") { (promise: Promise) in
       WKWebsiteDataStore.default().removeData(

@@ -1,6 +1,8 @@
 package expo.modules.kitfiles
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -125,6 +127,12 @@ class KitFilesModule : Module() {
     AsyncFunction("print") { html: String, name: String ->
       appContext.currentActivity?.let { Printer.show(it, html, name) }
     }.runOnQueue(Queues.MAIN)
+
+    // An answer, copied: plain text on the phone's clipboard, which Android 13 and later say they have
+    Function("copy") { text: String ->
+      val context = appContext.reactContext ?: return@Function
+      context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Tinfoil Kit", text))
+    }
 
     // What books' pages stored (BookView keeps it), gone, for Wipe all data
     AsyncFunction("forgetPages") { promise: Promise ->
