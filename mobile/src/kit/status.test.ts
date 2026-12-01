@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { keepPace, MAP, mapLine, percent, ROADS, roadsLine, statusLine, timeLeft } from "./status";
+import { keepBatch, keepPace, MAP, mapLine, overall, percent, ROADS, roadsLine, statusLine, timeLeft } from "./status";
 import type { State } from "./store";
 
 test("a book waits for Wi-Fi unless mobile data is allowed", () => {
@@ -86,4 +86,24 @@ test("time left: from a running average of the speed, once a download has gone o
   expect(timeLeft("a", 30e6, 1e9, 60_000)).toBeUndefined();
   keepPace({ welcomed: true, cellular: false, items: {} }, 61_000);
   expect(timeLeft("a", 30e6, 1e9, 61_000)).toBeUndefined();
+});
+
+test("the downloads under way, as one: each one in still counts, till they all are", () => {
+  const state = (a: number, b: number): State => ({
+    welcomed: true,
+    cellular: false,
+    items: {
+      a: { status: a < 100 ? "downloading" : "ready", received: a, total: 100 },
+      b: { status: b < 200 ? "downloading" : "ready", received: b, total: 200 },
+      old: { status: "ready", received: 50, total: 50 }, // in before these started: not one of them
+    },
+  });
+  expect(overall()).toBeUndefined();
+  keepBatch(state(50, 0));
+  expect(overall()).toMatchObject({ count: 2, done: 0, received: 50, total: 300 });
+  keepBatch(state(100, 20));
+  expect(overall()).toMatchObject({ count: 2, done: 1, received: 120, total: 300 });
+  expect(overall()!.parts.map((p) => p.title)).toEqual(["a", "b"]);
+  keepBatch(state(100, 200));
+  expect(overall()).toBeUndefined();
 });

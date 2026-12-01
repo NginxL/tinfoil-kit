@@ -156,7 +156,7 @@ async function ask(question: string) {
   await user.press(screen.getByTestId("ask-send"));
 }
 
-test("the app opens on Ask, which offers the download guide first, and says when the books are coming", async () => {
+test("the app opens on Ask, which offers the download guide first, then shows how the downloads are going", async () => {
   const user = userEvent.setup();
   await render(<Ask />);
   expect(screen.queryByText("What do you need to know?")).toBeNull(); // nothing to ask from yet: the card in its place
@@ -168,9 +168,11 @@ test("the app opens on Ask, which offers the download guide first, and says when
 
   await act(async () => store.queue(starter[0].id));
   expect(screen.queryByTestId("ready-card")).toBeNull();
-  expect(screen.getByText("Your books are on their way")).toBeOnTheScreen();
-  await user.press(screen.getByRole("button", { name: "See your books" }));
-  expect(mockNavigate).toHaveBeenCalledWith("/reading");
+  expect(screen.getByText("Getting your phone ready")).toBeOnTheScreen();
+  expect(screen.getByText("You can ask once your books are in.")).toBeOnTheScreen();
+  mockNavigate.mockClear();
+  await user.press(screen.getByRole("button", { name: "See downloads" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/downloads");
 });
 
 test("before the first question, a notice: for when there's no other help, and it can be wrong; Ask waits for it", async () => {
@@ -492,8 +494,9 @@ test("a phone with no AI built in that can run Gemma gets it when the person ask
   expect(screen.getByText(/It downloads once, 2\.6 GB, over Wi-Fi unless you allow mobile data/)).toBeOnTheScreen();
   await user.press(screen.getByTestId("ask-get-ai"));
   expect(store.get().items[MODEL.id]?.status).toBe("queued"); // as a book downloads
-  expect(await screen.findByTestId("ask-why-downloading")).toBeOnTheScreen();
-  expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Waiting for Wi-Fi");
+  expect(await screen.findByTestId("ask-getting")).toHaveTextContent(/You can ask once the AI is in\./);
+  expect(screen.getByText("2.6 GB · waiting for Wi-Fi")).toBeOnTheScreen();
+  expect(screen.queryByTestId("ask-why-downloading")).toBeNull(); // on the card, with the rest
 
   await act(async () => store.update(MODEL.id, { status: "failed", error: "The download stopped" }));
   expect(screen.getByTestId(`getting-${MODEL.id}`)).toHaveTextContent("Stopped: The download stopped.");

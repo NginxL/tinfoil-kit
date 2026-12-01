@@ -19,10 +19,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Icon, type icons } from "@/components/icon";
+import { Hero, HeroButton, PhoneArt } from "@/components/hero";
 import { Progress } from "@/components/progress";
 import { useOpened } from "@/components/splash";
 import { store } from "@/kit/store";
-import { column, COLUMN, mono, page, radius, space, useColors, useLoop, usePaper, useStill } from "@/theme";
+import { column, COLUMN, mono, page, space, usePaper, useStill } from "@/theme";
 
 // The first run: three slides everyone swipes through. What you'd want to know when the internet goes down; getting it
 // while you have internet, in orange; and all of it working once it's down, in ink. The picture above them turns from
@@ -457,44 +458,19 @@ function Dots({ shown }: { shown: number }) {
 // The guide's card, once the guide's put off: the slide before it, in small, on its orange. While it shows, the
 // essentials come in one after another, again and again
 export function GetReady({ onChoose, onAll }: { onChoose(): void; onAll(): void }) {
-  const c = useColors();
   const still = useStill();
   return (
-    <View testID="ready-card" style={[styles.card, { backgroundColor: c.accent }]}>
-      <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Coming still={still} />
-      </View>
-      <View style={styles.cardWords}>
-        <View style={styles.kick}>
-          <Icon name="wifi" color={c.onAccent} size={14} />
-          <Text style={[styles.kickText, { color: c.onAccent }]}>While you have internet</Text>
-        </View>
-        <Text accessibilityRole="header" style={[styles.cardTitle, { color: c.onAccent }]}>
-          Get your phone ready
-        </Text>
-        <Text style={[styles.cardText, { color: c.onAccent }]}>
-          Choose where you live and what to download. The essentials and your map take 4 to 10 GB.
-        </Text>
-        <View style={styles.cardButtons}>
-          <Pressable
-            testID="open-guide"
-            accessibilityRole="button"
-            onPress={onChoose}
-            style={({ pressed }) => [styles.onOrange, { backgroundColor: c.onAccent, opacity: pressed ? 0.85 : 1 }]}
-          >
-            <Text style={[styles.onOrangeText, { color: c.accent }]}>Choose what to download</Text>
-          </Pressable>
-          <Pressable
-            testID="see-all"
-            accessibilityRole="button"
-            onPress={onAll}
-            style={({ pressed }) => [styles.quiet, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Text style={[styles.quietText, { color: c.onAccent }]}>See all downloads</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
+    <Hero
+      testID="ready-card"
+      art={<Coming still={still} />}
+      kicker="While you have internet"
+      icon="wifi"
+      title="Get your phone ready"
+      text="Choose where you live and what to download. The essentials and your map take 4 to 10 GB."
+    >
+      <HeroButton testID="open-guide" title="Choose what to download" onPress={onChoose} />
+      <HeroButton testID="see-all" title="See all downloads" quiet onPress={onAll} />
+    </Hero>
   );
 }
 
@@ -513,36 +489,9 @@ function useSteps(still: boolean) {
   return still ? 4 : Math.min(step, 3 * GETTING.length);
 }
 
-// The slide's phone, smaller, getting the essentials under the Wi-Fi, in the phone's own colors
+// The slide's phone, smaller, getting the essentials under the Wi-Fi
 function Coming({ still }: { still: boolean }) {
-  const c = useColors();
-  const step = useSteps(still);
-  const t = useLoop(1600, still);
-  return (
-    <>
-      <Animated.View
-        style={[styles.cardWaves, { opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.35, 1] }) }]}
-      >
-        <Icon name="wifi" color={c.onAccent} size={34} />
-      </Animated.View>
-      <View style={[styles.cardPhone, { borderColor: c.onAccent, backgroundColor: c.background }]}>
-        <View style={[styles.cardSpeaker, { backgroundColor: c.mute }]} />
-        {downloadsAt(step).map((d) => (
-          <View key={d.title} style={[styles.cardRow, { backgroundColor: c.cell }]}>
-            <View style={styles.gettingTop}>
-              <Text numberOfLines={1} style={[styles.cardRowTitle, { color: c.ink }]}>
-                {d.title}
-              </Text>
-              <Text numberOfLines={1} style={[styles.cardRowLabel, { color: d.label === "Ready" ? c.accent : c.mute }]}>
-                {d.label}
-              </Text>
-            </View>
-            <Progress value={d.value} moving={d.moving} />
-          </View>
-        ))}
-      </View>
-    </>
-  );
+  return <PhoneArt rows={downloadsAt(useSteps(still))} />;
 }
 
 const styles = StyleSheet.create({
@@ -595,34 +544,4 @@ const styles = StyleSheet.create({
   },
   source: { fontFamily: mono, fontSize: 12, letterSpacing: 0.3 },
   said: { fontSize: 18, lineHeight: 24, fontWeight: "600", marginTop: space.s },
-  card: {
-    marginHorizontal: space.l,
-    marginBottom: space.xl,
-    borderRadius: radius.group,
-    borderCurve: "continuous",
-    overflow: "hidden",
-  },
-  art: { height: 176, overflow: "hidden", alignItems: "center", paddingTop: 30 },
-  cardWords: { paddingHorizontal: space.l + 4, paddingTop: space.l, paddingBottom: space.l },
-  cardTitle: { fontSize: 28, lineHeight: 32, fontWeight: "800", letterSpacing: -0.4, marginTop: space.s },
-  cardText: { fontSize: 15, lineHeight: 21, marginTop: space.s },
-  cardButtons: { marginTop: space.l + 4, gap: space.xs },
-  onOrange: { borderRadius: radius.button, paddingVertical: 14, alignItems: "center" },
-  onOrangeText: { fontSize: 17, fontWeight: "600" },
-  quiet: { paddingVertical: 12, alignItems: "center" },
-  quietText: { fontSize: 17, fontWeight: "600" },
-  cardWaves: { position: "absolute", top: 40, left: "50%", marginLeft: 130 },
-  cardPhone: {
-    width: 232,
-    height: 220,
-    borderWidth: 3,
-    borderRadius: 28,
-    paddingTop: 10,
-    paddingHorizontal: 10,
-    gap: 6,
-  },
-  cardSpeaker: { alignSelf: "center", width: 44, height: 5, borderRadius: 3, marginBottom: 4 },
-  cardRow: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 7, borderRadius: 6 },
-  cardRowTitle: { flexShrink: 1, fontSize: 12, fontWeight: "700" },
-  cardRowLabel: { flexShrink: 0, fontFamily: mono, fontSize: 9 },
 });

@@ -11,13 +11,17 @@ import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
 import { startRoads } from "@/kit/roads";
 import { report, startSentry } from "@/kit/sentry";
-import { keepPace } from "@/kit/status";
+import { keepBatch, keepPace } from "@/kit/status";
 import { store, useKit, useLoaded } from "@/kit/store";
 import { startTips } from "@/kit/tips";
 import { useColors } from "@/theme";
 
 SplashScreen.preventAutoHideAsync();
-store.subscribe(() => keepPace(store.get())); // before the screens' own, so they show the time left it works out
+// Before the screens' own, so they show the time left and how far along all the downloads are, as worked out here
+store.subscribe(() => {
+  keepPace(store.get());
+  keepBatch(store.get());
+});
 store.load().then(() => {
   startSentry(); // first, to hear of anything that goes wrong in the others, which still start
   for (const start of [startDownloads, startMaps, startRoads, startAdding, startTips])

@@ -1,5 +1,8 @@
+import { book, MODEL } from "@/kit/catalog";
 import { duration, size } from "@/kit/format";
-import type { Item, MapDownload, RoadsDownload, State } from "@/kit/store";
+import { mapBytes, roadsBytes, sizeOf } from "@/kit/guide";
+import { place } from "@/kit/places";
+import { useKit, type Item, type MapDownload, type RoadsDownload, type State } from "@/kit/store";
 
 // One line for a book's state on this phone, with the time left once it's known (timeLeft).
 export function statusLine(item: Item, onWifi: boolean, cellular: boolean, left?: string, offline?: boolean): string {
@@ -90,4 +93,79 @@ export function timeLeft(key: string, received: number, total: number, at = Date
   const p = paces.get(key);
   if (!p || p.rate <= 0 || at - p.since < 4000 || total <= received) return undefined;
   return `${duration(total - received, p.rate)} left`;
+}
+
+// The downloads under way as one, from when the first starts till the last is in: each kept with its title and size,
+// so one that's in still counts toward how far along they all are. The map's road data is a part of its own.
+type Part = { title: string; received: number; total: number; done: boolean };
+const batch = new Map<string, Part>();
+
+export function keepBatch(state: State) {
+  const going = new Map<string, Part>();
+  for (const [id, it] of Object.entries(state.items)) {
+    if (it.status === "ready" || it.status === "failed") continue;
+    const ai = id === MODEL.id;
+    const total = it.total || (ai ? MODEL.bytes : sizeOf(id, it.edition));
+    going.set(id, { title: ai ? MODEL.title : (book(id)?.title ?? id), received: it.received, total, done: false });
+  }
+  const m = state.mapDownload;
+  const mp = m && place(m.place);
+  if (m && mp && m.status !== "failed")
+    going.set(MAP, {
+      title: `Map of ${mp.name}`,
+      received: m.received,
+      total: m.total || mapBytes(mp) - roadsBytes(mp),
+      done: false,
+    });
+  const r = state.roadsDownload;
+  const rp = r && place(r.place);
+  if (r && rp && r.status !== "failed")
+    going.set(ROADS, {
+      title: `Directions in ${rp.name}`,
+      received: r.received,
+      total: r.total || roadsBytes(rp),
+      done: false,
+    });
+  if (!going.size) return batch.clear();
+  for (const [key, part] of batch) if (!going.has(key)) batch.set(key, { ...part, received: part.total, done: true }); // in, or stopped
+  for (const [key, part] of going) batch.set(key, part);
+}
+
+export type Overall = {
+  count: number;
+  done: number;
+  received: number;
+  total: number;
+  left?: string; // "about 10 min", once the speed is known
+  parts: (Part & { key: string })[];
+};
+
+// How far along the downloads under way are, all together: undefined when none are
+export function overall(at = Date.now()): Overall | undefined {
+  if (!batch.size) return undefined;
+  const parts = [...batch].map(([key, p]) => ({ key, ...p }));
+  const received = parts.reduce((sum, p) => sum + p.received, 0);
+  const total = Math.max(
+    received,
+    parts.reduce((sum, p) => sum + p.total, 0),
+  );
+  const rate = parts.reduce((sum, p) => {
+    const pace = paces.get(p.key);
+    return sum + (!p.done && pace && at - pace.since >= 4000 ? pace.rate : 0);
+  }, 0);
+  return {
+    count: parts.length,
+    done: parts.filter((p) => p.done).length,
+    received,
+    total,
+    left: rate > 0 && total > received ? duration(total - received, rate) : undefined,
+    parts,
+  };
+}
+
+// The same, for a screen, from the state it shows: kept up to date here too, so it never lags the screen
+export function useOverall(): Overall | undefined {
+  "use no memo";
+  keepBatch(useKit());
+  return overall();
 }

@@ -21,7 +21,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, openLink, Prep, useOnline } from "@/components/group";
+import { Group, NoInternet, openLink, useOffline, useOnline, useOnWifi } from "@/components/group";
+import { Hero, HeroBar, HeroButton, HeroNumbers, HeroText, PhoneArt } from "@/components/hero";
 import { Icon, type icons } from "@/components/icon";
 import { deleteChat, MenuButton } from "@/components/menu";
 import { HeaderButtons, type MenuItem } from "@/components/tab-stack";
@@ -31,13 +32,14 @@ import { openBook, preview } from "@/kit/books";
 import { catalog, MODEL } from "@/kit/catalog";
 import { chats, newId, openChat, titleOf, useChats, useOpenChat, type Chat, type Turn } from "@/kit/chats";
 import { libraryPath } from "@/kit/downloads";
-import { size } from "@/kit/format";
+import { size, sizes } from "@/kit/format";
 import { place as placeOf } from "@/kit/places";
 import { answerPage, chatPage } from "@/kit/print";
 import { foundLine, foundName, getTrip, here, roadsFile, setTrip } from "@/kit/roads";
 import { keywords, search, type Passage } from "@/kit/search";
 import { report, sendFeedback } from "@/kit/sentry";
 import { joined, useDictation } from "@/kit/speech";
+import { useOverall, type Overall } from "@/kit/status";
 import { store, useKit } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
@@ -225,7 +227,6 @@ export function Ask() {
   });
   const mine = Object.entries(items).filter(([id]) => byId.has(id));
   const books = mine.filter(([, it]) => it.status === "ready" && it.file);
-  const coming = mine.some(([, it]) => it.status !== "ready" && it.status !== "failed");
   const matched = SITUATIONS.filter((t) => books.some(([id]) => t.books.test(id)));
   const ideas = matched.slice(0, matched.length > 1 ? matched.length - (matched.length % 2) : 1); // two to a row
 
@@ -391,7 +392,7 @@ export function Ask() {
             );
           })
         ) : (
-          <Start ai={ai} ideas={ideas} books={books.length} coming={coming} onAsk={(q) => send(q)} />
+          <Start ai={ai} ideas={ideas} books={books.length} onAsk={(q) => send(q)} />
         )}
       </ScrollView>
       <Composer
@@ -435,23 +436,34 @@ function Start({
   ai,
   ideas,
   books,
-  coming,
   onAsk,
 }: {
   ai?: AI;
   ideas: typeof SITUATIONS;
   books: number;
-  coming: boolean;
   onAsk(question: string): void;
 }) {
   const c = useColors();
-  // Where the AI can't answer, the reason takes the place of the question, so nothing promises what it can't do
+  const going = useOverall();
+  // Where the AI can't answer, the reason takes the place of the question, so nothing promises what it can't do. While
+  // downloads go, their card takes the question's place, and the reason stays under it unless it's the AI the app
+  // downloads, which the card shows with the rest.
   const why = ai && whyNot(ai);
   const model = ai?.downloads ? ai.model : undefined; // the AI's download, once asked for
+  const own = !!model && ai!.state === "downloading";
+  const start = going ? !!why && !own : books > 0 || !!why;
+  const asking = own
+    ? "You can ask once the AI is in."
+    : why
+      ? undefined
+      : books > 0
+        ? "You can ask now. Answers come from the books already on your phone."
+        : "You can ask once your books are in.";
   return (
     <View>
+      {going ? <GettingReady going={going} asking={asking} /> : null}
       {/* With no books and none coming there's nothing to ask from yet: the guide's card takes the question's place */}
-      {books > 0 || coming || why ? (
+      {start ? (
         <View style={styles.start} testID={why ? `ask-why-${ai!.state}` : undefined}>
           <Mark size={64} />
           <Text style={[styles.startTitle, { color: c.ink }]}>{why?.title ?? "What do you need to know?"}</Text>
@@ -471,18 +483,8 @@ function Start({
           ) : null}
         </View>
       ) : null}
-      {books > 0 ? null : coming ? (
-        <Prep
-          testID="books-coming"
-          title="Your books are on their way"
-          text="Answers come from them once they're in. Reading, in the menu, shows how they're going."
-        >
-          <Button testID="see-books" title="See your books" onPress={() => router.navigate("/reading")} />
-        </Prep>
-      ) : (
-        <ReadyCard />
-      )}
-      {ideas.length > 0 && ai?.state === "ready" ? (
+      {books > 0 || going ? null : <ReadyCard />}
+      {ideas.length > 0 && ai?.state === "ready" && !going ? (
         <View style={styles.ideas}>
           {ideas.map((t, i) => (
             <Pressable
@@ -500,6 +502,44 @@ function Start({
         </View>
       ) : null}
     </View>
+  );
+}
+
+// While downloads go: how far along they all are, on the guide's card, with them coming in on its phone, the last one in
+// above the one coming in now
+function GettingReady({ going, asking }: { going: Overall; asking?: string }) {
+  const offline = useOffline();
+  const onWifi = useOnWifi();
+  const { cellular } = useKit();
+  const pct = (received: number, total: number) => (total ? Math.floor((100 * received) / total) : 0);
+  const now = going.parts.findIndex((p) => !p.done);
+  const from = Math.max(0, (now < 0 ? going.parts.length : now) - 1);
+  const rows = going.parts.slice(from, from + 3).map((p) => ({
+    title: p.title,
+    value: p.done ? 100 : pct(p.received, p.total),
+    label: p.done ? "Ready" : p.received ? `${pct(p.received, p.total)}%` : "Waiting",
+    moving: !p.done && p.received > 0,
+  }));
+  const all = pct(going.received, going.total);
+  const so = going.received ? sizes(going.received, going.total) : size(going.total);
+  const how = offline
+    ? "goes on when the internet's back"
+    : !onWifi && !cellular
+      ? "waiting for Wi-Fi"
+      : going.left && `${going.left} left`;
+  return (
+    <Hero
+      testID="ask-getting"
+      art={<PhoneArt rows={rows} />}
+      kicker="While you have internet"
+      icon="wifi"
+      title="Getting your phone ready"
+    >
+      <HeroBar parts={[going.received / Math.max(1, going.total)]} label={`${all}% downloaded`} />
+      <HeroNumbers left={`${all}%`} right={[so, how].filter(Boolean).join(" · ")} />
+      {asking ? <HeroText>{asking}</HeroText> : null}
+      <HeroButton testID="see-downloads" title="See downloads" quiet onPress={() => router.navigate("/downloads")} />
+    </Hero>
   );
 }
 
