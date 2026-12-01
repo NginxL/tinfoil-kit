@@ -18,7 +18,10 @@ mkdir -p "$NVM_DIR"
 nvm install
 node=$(nvm which current)
 set -eu -o pipefail
-[ -x "$node" ] || { echo "nvm didn't install the Node in .nvmrc" >&2; exit 1; }
+[ -x "$node" ] || {
+  echo "nvm didn't install the Node in .nvmrc" >&2
+  exit 1
+}
 PATH="$(dirname "$node"):$PATH"
 
 cd mobile

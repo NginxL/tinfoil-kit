@@ -86,7 +86,7 @@ class Downloads(private val context: () -> Context?) {
             stops != stopsAtStart -> Failure("ERR_STOPPED", "Stopped")
             KitTLS.shownIn(e) != null -> Failure("ERR_PIN", KitTLS.WRONG)
             else -> Failure("ERR_OFFLINE", e.message ?: "The connection dropped")
-          }
+          },
         )
       } catch (e: Exception) {
         promise.reject(Failure("ERR_DOWNLOAD", e.message ?: e.toString()))
@@ -120,10 +120,17 @@ class Downloads(private val context: () -> Context?) {
       if (range != null) conn.setRequestProperty("Range", "bytes=${range.first}-${range.second}")
       val status = conn.responseCode
       if (range != null) {
-        if (status != 206) throw Failure(if (status == 200) "ERR_NO_RANGE" else "ERR_HTTP_$status", "The server said $status")
+        if (status !=
+          206
+        ) {
+          throw Failure(if (status == 200) "ERR_NO_RANGE" else "ERR_HTTP_$status", "The server said $status")
+        }
         // bytes from-to/size: from where asked, to where asked or the file's end before it
-        val n = (conn.getHeaderField("Content-Range") ?: "").removePrefix("bytes ").split('-', '/').mapNotNull { it.toLongOrNull() }
-        val whole = n.size == 3 && n[0] == range.first && (n[1] == range.second || (n[1] < range.second && n[1] == n[2] - 1))
+        val n = (conn.getHeaderField("Content-Range") ?: "").removePrefix("bytes ").split('-', '/').mapNotNull {
+          it.toLongOrNull()
+        }
+        val whole =
+          n.size == 3 && n[0] == range.first && (n[1] == range.second || (n[1] < range.second && n[1] == n[2] - 1))
         if (!whole) throw Failure("ERR_NO_RANGE", "The server sent other bytes than those asked for")
       } else if (status != 200) {
         throw Failure("ERR_HTTP_$status", "The server said $status")

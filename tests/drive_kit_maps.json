@@ -65,10 +65,7 @@
       "id": "Tiny",
       "type": "hf",
       "repo": "test/Tiny-GGUF",
-      "files": [
-        "*-Q4_K_M.gguf",
-        "mtp-*.gguf"
-      ],
+      "files": ["*-Q4_K_M.gguf", "mtp-*.gguf"],
       "priority": 1,
       "note": "tiny test model, with a speculative decoding draft beside it as kits that had Gemma 4's do: the AI must not load it"
     },
@@ -76,26 +73,20 @@
       "id": "Two",
       "type": "hf",
       "repo": "test/Two-GGUF",
-      "files": [
-        "*-Q4_K_M.gguf"
-      ],
+      "files": ["*-Q4_K_M.gguf"],
       "priority": 2
     },
     {
       "id": "Ambiguous",
       "type": "hf",
       "repo": "test/Tiny-GGUF",
-      "files": [
-        "Tiny-*.gguf"
-      ]
+      "files": ["Tiny-*.gguf"]
     },
     {
       "id": "Missing",
       "type": "hf",
       "repo": "test/Nope-GGUF",
-      "files": [
-        "*.gguf"
-      ]
+      "files": ["*.gguf"]
     }
   ],
   "library": [
@@ -135,19 +126,11 @@
       "zoom": 10,
       "label": "New York, NY"
     },
-    "detail_bbox": [
-      -80.6,
-      38.8,
-      -66.8,
-      47.6
-    ],
+    "detail_bbox": [-80.6, 38.8, -66.8, 47.6],
     "detail_maxzoom": 15,
     "world_maxzoom": 7,
     "routing_osm_pbf": "http://127.0.0.1:19000/geofabrik/us-northeast-latest.osm.pbf",
-    "routing_profiles": [
-      "car",
-      "foot"
-    ],
+    "routing_profiles": ["car", "foot"],
     "geocoder_country": "us",
     "units": "imperial",
     "tiles_port": 18090,

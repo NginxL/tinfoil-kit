@@ -135,7 +135,9 @@ class Voice(private val context: () -> Context?) {
 // as long as they're on the way: a foreground service, which Android shows as a notification with the next turn, that
 // opens the app, and End. It starts while the app is on screen, as Android requires, with the map's location
 // permission; on Android 13 and later its notification shows once notifications are allowed, and it follows either way.
-class Following : Service(), LocationListener {
+class Following :
+  Service(),
+  LocationListener {
   companion object {
     private const val CHANNEL = "directions"
     private const val NOTE = 7
@@ -243,7 +245,11 @@ class Following : Service(), LocationListener {
 
   override fun onLocationChanged(l: Location) {
     val now = SystemClock.elapsedRealtime()
-    if (l.provider == LocationManager.GPS_PROVIDER) gpsAt = now else if (gpsAt > 0 && now - gpsAt < 10_000) return
+    if (l.provider == LocationManager.GPS_PROVIDER) {
+      gpsAt = now
+    } else if (gpsAt > 0 && now - gpsAt < 10_000) {
+      return
+    }
     fixes?.invoke(
       mapOf(
         "lon" to l.longitude,

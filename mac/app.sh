@@ -18,14 +18,21 @@ VOLUMES="${KIT_VOLUMES:-/Volumes}"
 SUPPORT="$HOME/Library/Application Support/TinfoilKit"
 LAST="$SUPPORT/last-kit"
 
-drive_of() { local d="${1#"$VOLUMES"/}"; [ "$d" != "$1" ] && echo "${d%%/*}"; }
-where() { local d; d="$(drive_of "$1")"; if [ -n "$d" ]; then echo "the drive $d"; else echo "this Mac"; fi; }
+drive_of() {
+  local d="${1#"$VOLUMES"/}"
+  [ "$d" != "$1" ] && echo "${d%%/*}"
+}
+where() {
+  local d
+  d="$(drive_of "$1")"
+  if [ -n "$d" ]; then echo "the drive $d"; else echo "this Mac"; fi
+}
 # The code in the kit folder $1: its app folder, or the folder itself in a kit from before the app folder.
 code_of() { if [ -f "$1/app/SETUP.command" ]; then echo "$1/app"; else echo "$1"; fi; }
 
 find_kits() {
   local last k seen="|" st d c
-  last="$(cat "$LAST" 2>/dev/null)"
+  last="$(cat "$LAST" 2> /dev/null)"
   for k in "$last" "$HOME/TinfoilKit" "$VOLUMES"/*/TinfoilKit; do
     [ -n "$k" ] || continue
     case "$seen" in *"|$k|"*) continue ;; esac
@@ -60,17 +67,28 @@ case "${1:-}" in
       rm -rf "$SUPPORT/Setup" && mkdir -p "$kit" && cp -pR "$RES/kit" "$kit/app" || exit 1
       xattr -dr com.apple.quarantine "$kit" 2> /dev/null
     fi
-    terminal "$(code_of "$kit")/SETUP.command" ;;
+    terminal "$(code_of "$kit")/SETUP.command"
+    ;;
   update) terminal "$(code_of "$2")/SETUP.command" ;;
   remove) terminal "$(code_of "$2")/UNINSTALL.command" ;;
   remember) mkdir -p "$SUPPORT" && printf '%s\n' "$2" > "$LAST" ;;
   move)
     dest="${KIT_APPLICATIONS:-/Applications}"
-    [ -w "$dest" ] || { dest="$HOME/Applications"; mkdir -p "$dest" || exit 1; }
+    [ -w "$dest" ] || {
+      dest="$HOME/Applications"
+      mkdir -p "$dest" || exit 1
+    }
     dest="$dest/Tinfoil Kit.app"
     rm -rf "$dest.partial"
     # (the person said yes to opening this app: its copy needn't be asked about again)
-    ditto --noqtn "$2" "$dest.partial" && rm -rf "$dest" && mv "$dest.partial" "$dest" || { rm -rf "$dest.partial"; exit 1; }
-    echo "$dest" ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+    ditto --noqtn "$2" "$dest.partial" && rm -rf "$dest" && mv "$dest.partial" "$dest" || {
+      rm -rf "$dest.partial"
+      exit 1
+    }
+    echo "$dest"
+    ;;
+  *)
+    sed -n '2,14p' "$0"
+    exit 2
+    ;;
 esac

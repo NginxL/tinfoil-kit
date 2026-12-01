@@ -32,10 +32,7 @@
       "id": "Tiny",
       "type": "hf",
       "repo": "test/Tiny-GGUF",
-      "files": [
-        "*-Q4_K_M.gguf",
-        "mtp-*.gguf"
-      ],
+      "files": ["*-Q4_K_M.gguf", "mtp-*.gguf"],
       "priority": 1,
       "note": "tiny test model, with a speculative decoding draft beside it as kits that had Gemma 4's do: the AI must not load it"
     },
@@ -43,26 +40,20 @@
       "id": "Two",
       "type": "hf",
       "repo": "test/Two-GGUF",
-      "files": [
-        "*-Q4_K_M.gguf"
-      ],
+      "files": ["*-Q4_K_M.gguf"],
       "priority": 2
     },
     {
       "id": "Ambiguous",
       "type": "hf",
       "repo": "test/Tiny-GGUF",
-      "files": [
-        "Tiny-*.gguf"
-      ]
+      "files": ["Tiny-*.gguf"]
     },
     {
       "id": "Missing",
       "type": "hf",
       "repo": "test/Nope-GGUF",
-      "files": [
-        "*.gguf"
-      ]
+      "files": ["*.gguf"]
     }
   ],
   "library": [

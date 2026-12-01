@@ -1,5 +1,5 @@
-# Editor settings for Tinfoil Kit (https://editorconfig.org). tests/check.sh checks the whitespace rules; gofmt,
-# Prettier and ruff format each language (AGENTS.md, "Verify").
+# Editor settings for Tinfoil Kit (https://editorconfig.org). tests/check.sh checks the whitespace rules and runs each
+# language's formatter; shfmt and ktlint take their settings from here (AGENTS.md, "Verify").
 root = true
 
 [*]
@@ -15,6 +15,21 @@ indent_style = tab
 
 [*.py]
 indent_size = 4
+
+# ktlint's settings for the Kotlin
+[*.{kt,kts}]
+max_line_length = 120
+ktlint_code_style = intellij_idea
+# These two move a comment at the end of a line onto a line of its own, below, where it reads as the next line's
+ktlint_standard_spacing-between-declarations-with-annotations = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+# Expo's AsyncFunction needs a lambda's { -> } to tell no arguments from one
+ktlint_standard_function-literal = disabled
+
+# shfmt's settings for the shell scripts
+[{**.sh,**.command,kit/kit,tests/fakes/*}]
+switch_case_indent = true
+space_redirects = true
 
 # cmd misreads anything but CRLF and plain ASCII
 [*.{bat,cmd}]

@@ -305,6 +305,7 @@ static int64_t zz(uint64_t v) { return (int64_t)(v >> 1) ^ -(int64_t)(v & 1); }
 
 // ------------------------------------------------------------------------------------------------ what's read
 
+// clang-format off
 enum {
   K_ACCESS, K_CITY, K_HOUSENUMBER, K_ADDRPLACE, K_POSTCODE, K_STREET, K_AEROWAY, K_AMENITY, K_BARRIER, K_BICYCLE,
   K_BUILDING, K_CYCLEWAY, K_DESTINATION, K_DESTREF, K_EMERGENCY, K_EXCEPT, K_FOOT, K_HEALTHCARE, K_HIGHWAY,
@@ -348,10 +349,12 @@ enum {
 
 static const char *const PLACES[] = {"",       "city",    "town",    "village",       "hamlet",   "suburb",
                                      "borough", "quarter", "neighbourhood", "locality", "island"};
+// clang-format on
 #define NPLACE (sizeof PLACES / sizeof *PLACES)
 
-// The kinds of place the kit page's Nearest finds, and two more the app asks for, by the tags they're found by, with the
-// words that find them in a search as well as their tags' own. roads.bin keeps a kind as its place here: new ones go last.
+// The kinds of place the kit page's Nearest finds, and two more the app asks for, by the tags they're found by, with
+// the words that find them in a search as well as their tags' own. roads.bin keeps a kind as its place here: new ones
+// go last.
 static const struct {
   const char *kind, *tags, *words;
 } KIT[] = {
@@ -376,10 +379,12 @@ static const struct {
 #define MAGIC "TKROADS"
 #define VERSION 1
 
+// clang-format off
 enum {
   S_STR, S_LABEL, S_VERT, S_VFLAG, S_ADJ0, S_ADJ, S_EDGE, S_GEOM, S_RESTR, S_EXIT, S_GRID0, S_GRID, S_DOC, S_LINE,
   S_HOUSE, S_TOK, S_POST, NSECT
 };
+// clang-format on
 
 typedef struct {
   char magic[8];
@@ -403,10 +408,12 @@ typedef struct {
   uint16_t flags;
 } edge;
 
+// clang-format off
 enum {
   CAR_FWD = 1, CAR_BWD = 2, BIKE_FWD = 4, BIKE_BWD = 8, FOOT_FWD = 16, FOOT_BWD = 32, ROUND = 64, CAR_SNAP = 128,
   BIKE_SNAP = 256, FOOT_SNAP = 512, BIKE_PUSH = 1024, BIKE_LANE = 2048
 };
+// clang-format on
 enum { CAR, BIKE, FOOT };
 #define FWD(m) (CAR_FWD << 2 * (m))
 #define BWD(m) (CAR_BWD << 2 * (m))
@@ -450,6 +457,7 @@ typedef struct {
 typedef void (*wordfn)(void *ctx, const char *w, size_t n, int extra);
 
 // Latin letters with accents, U+00C0 to U+017F, as people type them without; "" splits words (× and ÷)
+// clang-format off
 static const char *const FOLD[192] = {
     "a", "a", "a",  "a",  "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i",  "i",
     "d", "n", "o",  "o",  "o", "o", "o",  "",  "o", "u", "u", "u", "u", "y", "th", "ss",
@@ -464,8 +472,10 @@ static const char *const FOLD[192] = {
     "s", "s", "t",  "t",  "t", "t", "t",  "t", "u", "u", "u", "u", "u", "u", "u",  "u",
     "u", "u", "u",  "u",  "w", "w", "y",  "y", "y", "z", "z", "z", "z", "z", "z",  "s",
 };
+// clang-format on
 
 // Words of addresses written two ways, with the one form both are searched by, in strcmp's order
+// clang-format off
 static const struct {
   const char *full, *abbr;
 } SHORT[] = {
@@ -479,6 +489,7 @@ static const struct {
     {"tenth", "10th"},   {"terrace", "ter"},    {"third", "3rd"},     {"trail", "trl"},     {"turnpike", "tpke"},
     {"west", "w"},
 };
+// clang-format on
 #define NSHORT (sizeof SHORT / sizeof *SHORT)
 
 static void emit(const char *w, size_t n, wordfn fn, void *ctx) {
@@ -503,7 +514,10 @@ static void emit(const char *w, size_t n, wordfn fn, void *ctx) {
 static void endword(const char *w, size_t n, char *prev, size_t *pn, int seps, wordfn fn, void *ctx) {
   emit(w, n, fn, ctx);
   int digits = 1, letters = 1;
-  for (size_t i = 0; i < n; i++) { digits &= w[i] >= '0' && w[i] <= '9'; letters &= w[i] >= 'a' && w[i] <= 'z'; }
+  for (size_t i = 0; i < n; i++) {
+    digits &= w[i] >= '0' && w[i] <= '9';
+    letters &= w[i] >= 'a' && w[i] <= 'z';
+  }
   if (digits && *pn && seps == 1 && n < 20) {
     char j[24];
     memcpy(j, prev, *pn);
@@ -528,8 +542,9 @@ static void words(const char *s, wordfn fn, void *ctx) {
         if ((p[i] & 0xC0) != 0x80) len = 0;
       if (len) {
         c = len == 2 ? (c & 0x1F) << 6 | (p[1] & 0x3F)
-            : len == 3 ? (c & 0x0F) << 12 | (uint32_t)(p[1] & 0x3F) << 6 | (p[2] & 0x3F)
-                       : (c & 0x07) << 18 | (uint32_t)(p[1] & 0x3F) << 12 | (uint32_t)(p[2] & 0x3F) << 6 | (p[3] & 0x3F);
+            : len == 3
+                ? (c & 0x0F) << 12 | (uint32_t)(p[1] & 0x3F) << 6 | (p[2] & 0x3F)
+                : (c & 0x07) << 18 | (uint32_t)(p[1] & 0x3F) << 12 | (uint32_t)(p[2] & 0x3F) << 6 | (p[3] & 0x3F);
       } else {
         c = 0xFFFD;
         len = 1;
@@ -554,7 +569,10 @@ static void words(const char *s, wordfn fn, void *ctx) {
       const char *f = FOLD[c - 0xC0];
       size_t fl = strlen(f);
       if (fl) {
-        if (n + fl < sizeof w) { memcpy(w + n, f, fl); n += fl; }
+        if (n + fl < sizeof w) {
+          memcpy(w + n, f, fl);
+          n += fl;
+        }
         continue;
       }
     } else if (!(c < 0xC0 || (c >= 0x2000 && c <= 0x206F) || (c >= 0x2190 && c <= 0x2BFF) ||  // punctuation, symbols
@@ -578,7 +596,10 @@ static void words(const char *s, wordfn fn, void *ctx) {
         u[2] = (uint8_t)(0x80 | (c & 0x3F));
       } else
         memcpy(u, at, 4);
-      if (n + ul < sizeof w) { memcpy(w + n, u, ul); n += ul; }
+      if (n + ul < sizeof w) {
+        memcpy(w + n, u, ul);
+        n += ul;
+      }
       continue;
     }
     if (n) endword(w, n, prev, &pn, seps, fn, ctx), seps = 0;
@@ -1013,10 +1034,17 @@ static int kind(build *b, size_t i) {
   int t, u, k = 0;
   for (p = data; (t = pnext(&p, &f, &v, &g)) > 0;) {
     if (t != 2 || f != 2) continue;
-    for (q = g; (u = pnext(&q, &h, &w, &e)) > 0;) k |= h == 1 || h == 2 ? B_NODES : h == 3 ? B_WAYS : h == 4 ? B_RELS : 0;
-    if (u < 0) { fail(b, "damaged"); return -1; }
+    for (q = g; (u = pnext(&q, &h, &w, &e)) > 0;)
+      k |= h == 1 || h == 2 ? B_NODES : h == 3 ? B_WAYS : h == 4 ? B_RELS : 0;
+    if (u < 0) {
+      fail(b, "damaged");
+      return -1;
+    }
   }
-  if (t < 0) { fail(b, "damaged"); return -1; }
+  if (t < 0) {
+    fail(b, "damaged");
+    return -1;
+  }
   return x->kind = k ? k : B_EMPTY;
 }
 
@@ -1100,10 +1128,10 @@ static int road(build *b, rway *w) {
   int c = classof(t[K_HIGHWAY]);
   if (!c) return 0;
   int car = CLASSES[c].car > 0;
-  str ca = t[K_MOTORCAR].n ? t[K_MOTORCAR]
+  str ca = t[K_MOTORCAR].n        ? t[K_MOTORCAR]
            : t[K_MOTOR_VEHICLE].n ? t[K_MOTOR_VEHICLE]
-           : t[K_VEHICLE].n ? t[K_VEHICLE]
-                            : t[K_ACCESS];
+           : t[K_VEHICLE].n       ? t[K_VEHICLE]
+                                  : t[K_ACCESS];
   if (blocked(ca) || (c == SERVICE && is(t[K_SERVICE], "emergency_access"))) car = 0;
   int foot = CLASSES[c].foot;
   if (t[K_FOOT].n)
@@ -1111,7 +1139,8 @@ static int road(build *b, rway *w) {
   else if (blocked(t[K_ACCESS]))
     foot = 0;
   // bikes everywhere but motorways, pushed where only walking is allowed
-  int bike = c != MOTORWAY && c != MOTORWAY_LINK, push = c == PEDESTRIAN || c == FOOTWAY || c == STEPS || c == BRIDLEWAY;
+  int bike = c != MOTORWAY && c != MOTORWAY_LINK,
+      push = c == PEDESTRIAN || c == FOOTWAY || c == STEPS || c == BRIDLEWAY;
   str bi = t[K_BICYCLE];
   if (bi.n) {
     if (blocked(bi) || is(bi, "use_sidepath"))
@@ -1159,8 +1188,8 @@ static int road(build *b, rway *w) {
   w->speed = car ? (uint8_t)speed : 0;
   w->cls = (uint8_t)c;
   w->flags = (uint16_t)((car && fwd ? CAR_FWD : 0) | (car && bwd ? CAR_BWD : 0) | (bike && bfwd ? BIKE_FWD : 0) |
-                        (bike && bbwd ? BIKE_BWD : 0) | (foot && ffwd ? FOOT_FWD : 0) |
-                        (foot && fbwd ? FOOT_BWD : 0) | (round ? ROUND : 0) | (bike && push ? BIKE_PUSH : 0) |
+                        (bike && bbwd ? BIKE_BWD : 0) | (foot && ffwd ? FOOT_FWD : 0) | (foot && fbwd ? FOOT_BWD : 0) |
+                        (round ? ROUND : 0) | (bike && push ? BIKE_PUSH : 0) |
                         (bike && !push && (is(bi, "designated") || c == CYCLEWAY) ? BIKE_LANE : 0));
   uint32_t l[4] = {padds(&b->str, t[K_NAME]), padds(&b->str, t[K_REF]), padds(&b->str, t[K_DESTINATION]),
                    padds(&b->str, t[K_DESTREF])};
@@ -1220,7 +1249,10 @@ static int feature(build *b, feat *f) {
     if (n) {
       f->kind = D_POI;
       f->kit = (uint8_t)kit;
-      if ((f->cat = padd(&b->str, cat, (size_t)n)) == NONE) { fail(b, "memory"); return -1; }
+      if ((f->cat = padd(&b->str, cat, (size_t)n)) == NONE) {
+        fail(b, "memory");
+        return -1;
+      }
     }
   }
   str street = t[K_STREET].n ? t[K_STREET] : t[K_ADDRPLACE];
@@ -1254,8 +1286,7 @@ static int restriction(build *b, pb roles, pb ids, pb types) {
   int nf = 0, nv = 0, nt = 0;
   while (ids.p < ids.e) {
     uint64_t d, role, type;
-    if (!pvar(&ids, &d) || !pvar(&roles, &role) || !pvar(&types, &type) || role >= b->strs.n)
-      return fail(b, "damaged");
+    if (!pvar(&ids, &d) || !pvar(&roles, &role) || !pvar(&types, &type) || role >= b->strs.n) return fail(b, "damaged");
     id += (uint64_t)zz(d);
     str rs = VA(b->strs, str)[role];
     if (is(rs, "from")) {
@@ -1309,8 +1340,7 @@ static int relation(build *b, uint32_t field, pb e) {
   uint64_t id = 0;
   while (ids.p < ids.e) {
     uint64_t d, role, type;
-    if (!pvar(&ids, &d) || !pvar(&roles, &role) || !pvar(&types, &type) || role >= b->strs.n)
-      return fail(b, "damaged");
+    if (!pvar(&ids, &d) || !pvar(&roles, &role) || !pvar(&types, &type) || role >= b->strs.n) return fail(b, "damaged");
     id += (uint64_t)zz(d);
     str rs = VA(b->strs, str)[role];
     if (type != 1 || !(is(rs, "outer") || !rs.n)) continue;
@@ -1445,8 +1475,9 @@ static int node(build *b, uint64_t id, int64_t lat, int64_t lon) {
   str *t = b->tags.v, bar = t[K_BARRIER];
   if (bar.n) {
     str a = t[K_MOTORCAR].n ? t[K_MOTORCAR] : t[K_MOTOR_VEHICLE].n ? t[K_MOTOR_VEHICLE] : t[K_ACCESS];
-    int stops = isany(bar, "bollard block jersey_barrier kissing_gate stile turnstile full-height_turnstile "
-                           "cycle_barrier motorcycle_barrier bus_trap sump_buster log chain")
+    int stops = isany(bar,
+                      "bollard block jersey_barrier kissing_gate stile turnstile full-height_turnstile "
+                      "cycle_barrier motorcycle_barrier bus_trap sump_buster log chain")
                     ? !allowed(a)
                     : isany(bar, "gate lift_gate swing_gate") && blocked(a);
     if (stops) b->nflags[i] |= V_BARRIER;
@@ -1616,7 +1647,10 @@ static int need(build *b) {
   vinit(&b->coords, 8, b->big);
   if (!vgrow(&b->coords, u + 1) || !(b->nflags = calloc(u + 1, 1))) return fail(b, "memory");
   int32_t *c = (int32_t *)b->coords.p;
-  for (size_t i = 0; i < u; i++) { c[2 * i] = INT32_MIN; c[2 * i + 1] = 0; }  // not found yet
+  for (size_t i = 0; i < u; i++) {  // not found yet
+    c[2 * i] = INT32_MIN;
+    c[2 * i + 1] = 0;
+  }
   b->coords.n = u;
   return 1;
 }
@@ -1837,15 +1871,22 @@ static int buildgraph(build *b, graph *g) {
       }
       if (q == prev) continue;
       if (start == NONE) {
-        if (x.vid[q] != NONE) { start = x.vid[q]; g0 = (uint32_t)x.pts.n; len = 0; prev = q; }
+        if (x.vid[q] != NONE) {
+          start = x.vid[q];
+          g0 = (uint32_t)x.pts.n;
+          len = 0;
+          prev = q;
+        }
         continue;
       }
       len += seglen(co[2 * prev], co[2 * prev + 1], co[2 * q], co[2 * q + 1]);
       prev = q;
       if (x.vid[q] == NONE) {
         uint32_t *p = vpush(&x.pts);
-        if (!p) ok = fail(b, "memory");
-        else *p = (uint32_t)q;
+        if (!p)
+          ok = fail(b, "memory");
+        else
+          *p = (uint32_t)q;
         continue;
       }
       ok = edgeto(&x, start, x.vid[q], g0, (uint32_t)x.pts.n - g0, len, (uint32_t)w);
@@ -1905,9 +1946,15 @@ static int buildgraph(build *b, graph *g) {
     uint32_t *a0 = (uint32_t *)g->adj0.p, *adj = (uint32_t *)g->adj.p;
     const edge *E = (const edge *)g->edges.p;
     memset(a0, 0, (nv + 2) * sizeof *a0);
-    for (uint32_t e = 0; e < ne; e++) { a0[E[e].u + 2]++; a0[E[e].v + 2]++; }
+    for (uint32_t e = 0; e < ne; e++) {
+      a0[E[e].u + 2]++;
+      a0[E[e].v + 2]++;
+    }
     for (size_t v = 0; v < nv; v++) a0[v + 2] += a0[v + 1];
-    for (uint32_t e = 0; e < ne; e++) { adj[a0[E[e].u + 1]++] = e << 1; adj[a0[E[e].v + 1]++] = e << 1 | 1; }
+    for (uint32_t e = 0; e < ne; e++) {
+      adj[a0[E[e].u + 1]++] = e << 1;
+      adj[a0[E[e].v + 1]++] = e << 1 | 1;
+    }
     g->adj0.n = nv + 1;
     g->adj.n = 2 * (size_t)ne;
   }
@@ -1926,8 +1973,14 @@ static int buildgraph(build *b, graph *g) {
     for (uint32_t j = a0[v]; j < a0[v + 1]; j++) {
       uint32_t e = adj[j] >> 1;
       int64_t id = ws[way[e]].id;
-      if (id == rr->from) { from = e; nf++; }
-      if (id == rr->to) { to = e; nt++; }
+      if (id == rr->from) {
+        from = e;
+        nf++;
+      }
+      if (id == rr->to) {
+        to = e;
+        nt++;
+      }
     }
     if (nf != 1 || nt != 1) continue;  // a way that goes on past the node: which side is meant isn't known
     restr *p = vpush(&g->restr);
@@ -1944,8 +1997,10 @@ static int buildgraph(build *b, graph *g) {
     const rexit *r = &VA(b->exits, rexit)[i];
     if (x.vid[r->node] == NONE) continue;
     exitref *p = vpush(&g->exits);
-    if (!p) ok = fail(b, "memory");
-    else *p = (exitref){x.vid[r->node], r->ref};
+    if (!p)
+      ok = fail(b, "memory");
+    else
+      *p = (exitref){x.vid[r->node], r->ref};
   }
   free(way);
   free(x.vid);
@@ -2000,7 +2055,10 @@ static int scc(build *b, graph *g, int m, uint32_t *size) {
             uint32_t k = sp;
             do k--;
             while (stack[k] != v);
-            for (uint32_t i = k; i < sp; i++) { on[stack[i]] = 0; size[stack[i]] = sp - k; }
+            for (uint32_t i = k; i < sp; i++) {
+              on[stack[i]] = 0;
+              size[stack[i]] = sp - k;
+            }
             sp = k;
           }
           if (--cp && low[v] < low[cv[cp - 1]]) low[cv[cp - 1]] = low[v];
@@ -2028,7 +2086,10 @@ static int islands(build *b, graph *g) {
   }
   for (int m = CAR; m <= FOOT; m++) {
     if (m == FOOT) {  // walkers go either way, so connected is enough
-      for (uint32_t v = 0; v < nv; v++) { p[v] = v; size[v] = 0; }
+      for (uint32_t v = 0; v < nv; v++) {
+        p[v] = v;
+        size[v] = 0;
+      }
       for (uint32_t e = 0; e < ne; e++)
         if (E[e].flags & (FOOT_FWD | FOOT_BWD)) p[root(p, E[e].u)] = root(p, E[e].v);
       for (uint32_t v = 0; v < nv; v++) size[root(p, v)]++;
@@ -2055,7 +2116,9 @@ static int islands(build *b, graph *g) {
 static void edgept(const edge *E, const int32_t *vert, const int32_t *geom, uint32_t e, uint32_t i, int32_t *la,
                    int32_t *lo) {
   uint32_t n = E[e + 1].geom - E[e].geom;
-  const int32_t *c = !i ? vert + 2 * (size_t)E[e].u : i > n ? vert + 2 * (size_t)E[e].v : geom + 2 * ((size_t)E[e].geom + i - 1);
+  const int32_t *c = !i      ? vert + 2 * (size_t)E[e].u
+                     : i > n ? vert + 2 * (size_t)E[e].v
+                             : geom + 2 * ((size_t)E[e].geom + i - 1);
   *la = c[0];
   *lo = c[1];
 }
@@ -2198,7 +2261,8 @@ static int maketowns(build *b, towns *t) {
   if (!key || !(t->first = calloc((size_t)t->w * t->h + 1, sizeof *t->first))) return free(key), fail(b, "memory");
   town *l = (town *)t->list.p;
   for (size_t i = 0; i < t->list.n; i++) {
-    uint32_t cell = (uint32_t)(((int64_t)l[i].lat - minla) / TCELL) * t->w + (uint32_t)(((int64_t)l[i].lon - minlo) / TCELL);
+    uint32_t cell =
+        (uint32_t)(((int64_t)l[i].lat - minla) / TCELL) * t->w + (uint32_t)(((int64_t)l[i].lon - minlo) / TCELL);
     key[2 * i] = cell;
     key[2 * i + 1] = (uint32_t)i;
     t->first[cell + 1]++;
@@ -2228,7 +2292,10 @@ static uint32_t townof(const towns *t, int32_t lat, int32_t lon) {
       for (uint32_t i = t->first[c]; i < t->first[c + 1]; i++) {
         const town *p = &VA(t->list, town)[i];
         double s = seglen(lat, lon, p->lat, p->lon) / reach[p->rank];
-        if (s < best) { best = s; name = p->name; }
+        if (s < best) {
+          best = s;
+          name = p->name;
+        }
       }
     }
   return name;
@@ -2364,8 +2431,8 @@ static int buildsearch(build *b, search *s) {
         ok = fail(b, "memory");
         break;
       }
-      *d = (sdoc){f->lat, f->lon, f->name, f->cat, f->house, f->street, f->city, f->postcode, f->pop,
-                  (uint8_t)kind, f->rank, f->kit, 0};
+      *d = (sdoc){f->lat,      f->lon, f->name,       f->cat,  f->house, f->street, f->city,
+                  f->postcode, f->pop, (uint8_t)kind, f->rank, f->kit,   0};
       if (!d->city && kind == D_POI) d->city = townof(&t, f->lat, f->lon);
     }
   // streets: each name once in each town, where its first way is
@@ -2387,8 +2454,10 @@ static int buildsearch(build *b, search *s) {
     if (tadd(&st, key) == NONE) ok = fail(b, "memory");
     if (!ok || st.items.n == was) continue;
     sdoc *d = vpush(&s->docs);
-    if (!d) ok = fail(b, "memory");
-    else *d = (sdoc){co[2 * x], co[2 * x + 1], title, 0, 0, 0, key[1], 0, 0, D_STREET, 0, 0, 0};
+    if (!d)
+      ok = fail(b, "memory");
+    else
+      *d = (sdoc){co[2 * x], co[2 * x + 1], title, 0, 0, 0, key[1], 0, 0, D_STREET, 0, 0, 0};
   }
   if (st.slot) tfree(&st);
   // addresses: lines, a street in a town, each with its houses
@@ -2402,8 +2471,10 @@ static int buildsearch(build *b, search *s) {
     uint32_t key[3] = {f->street, f->city ? f->city : townof(&t, f->lat, f->lon), f->postcode};
     uint32_t line = tadd(&lt, key);
     hrec *h = line == NONE ? NULL : vpush(&hr);
-    if (!h) ok = fail(b, "memory");
-    else *h = (hrec){line, f->house, f->lat, f->lon};
+    if (!h)
+      ok = fail(b, "memory");
+    else
+      *h = (hrec){line, f->house, f->lat, f->lon};
   }
   uint32_t nl = ok ? (uint32_t)lt.items.n : 0;
   if (ok && (!vgrow(&s->lines, nl + 1) || !vgrow(&s->houses, hr.n + 1))) ok = fail(b, "memory");
@@ -2457,8 +2528,8 @@ static int buildsearch(build *b, search *s) {
   }
   uint32_t nt = (uint32_t)x.offs.n, *rank = NULL;
   named *byname = NULL;
-  if (ok && (!(rank = malloc((nt + 1) * 4)) || !(byname = malloc((nt + 1) * sizeof *byname)) ||
-             !vgrow(&s->toks, nt + 1)))
+  if (ok &&
+      (!(rank = malloc((nt + 1) * 4)) || !(byname = malloc((nt + 1) * sizeof *byname)) || !vgrow(&s->toks, nt + 1)))
     ok = fail(b, "memory");
   if (ok) {
     for (uint32_t i = 0; i < nt; i++) byname[i] = (named){x.tp.bytes.p + VA(x.offs, uint32_t)[i], i};
@@ -2609,8 +2680,8 @@ const char *roads_build(const char *pbf, const char *dir, int (*progress)(void *
   ok = ok && pass(&b, 0, nend, 1 << 1 | 1 << 2, nodes);
   if (ok) centres(&b);
   ok = ok && tick(&b, 0.82) && buildgraph(&b, &g) && (g.ne || fail(&b, "damaged")) && tick(&b, 0.86) &&
-       islands(&b, &g) && tick(&b, 0.88) &&
-       buildgrid(&b, &g) && tick(&b, 0.9) && buildsearch(&b, &s) && tick(&b, 0.97) && save(&b, &g, &s, dir);
+       islands(&b, &g) && tick(&b, 0.88) && buildgrid(&b, &g) && tick(&b, 0.9) && buildsearch(&b, &s) &&
+       tick(&b, 0.97) && save(&b, &g, &s, dir);
   if (ok) tick(&b, 1);
   gfree(&g);
   sfree(&s);
@@ -2668,8 +2739,7 @@ roads *roads_open(const char *file) {
   memcpy(&r->h, m, sizeof r->h);
   head *h = &r->h;
   int ok = !memcmp(h->magic, MAGIC, sizeof MAGIC) && h->version == VERSION;
-  for (int i = 0; ok && i < NSECT; i++)
-    ok = h->off[i] % 8 == 0 && h->off[i] <= size && h->len[i] <= size - h->off[i];
+  for (int i = 0; ok && i < NSECT; i++) ok = h->off[i] % 8 == 0 && h->off[i] <= size && h->len[i] <= size - h->off[i];
   // each section as long as its count says
   const uint64_t *L = h->len;
   ok = ok && L[S_STR] >= 1 && L[S_LABEL] % sizeof(label) == 0 && L[S_VERT] == (uint64_t)h->nv * 8 &&
@@ -2751,7 +2821,10 @@ static double mps(const edge *e, int m) {
 
 // What it costs a route: its time, more on roads a mode avoids
 static double cost(const edge *e, int m) {
-  double avoid = m == CAR ? 1 : m == FOOT ? CLASSES[clsof(e)].walkers / 10.0 : e->flags & BIKE_LANE ? 0.8 : CLASSES[clsof(e)].bikes / 10.0;
+  double avoid = m == CAR               ? 1
+                 : m == FOOT            ? CLASSES[clsof(e)].walkers / 10.0
+                 : e->flags & BIKE_LANE ? 0.8
+                                        : CLASSES[clsof(e)].bikes / 10.0;
   return e->len / mps(e, m) * avoid;
 }
 
@@ -2762,9 +2835,9 @@ static void pt(const roads *r, uint32_t e, uint32_t i, int32_t *la, int32_t *lo)
 }
 
 typedef struct {
-  uint32_t e, k;      // the edge, and its segment from point k to k + 1
-  double t, at, d;    // how far along the segment and along the edge, 0 to 1; metres from the point asked for
-  int32_t lat, lon;   // where on the edge
+  uint32_t e, k;     // the edge, and its segment from point k to k + 1
+  double t, at, d;   // how far along the segment and along the edge, 0 to 1; metres from the point asked for
+  int32_t lat, lon;  // where on the edge
 } snapped;
 
 // The nearest road a mode can go along, up to 20 km away
@@ -2937,10 +3010,10 @@ static int along(const roads *r, vec *v, uint32_t e, int d, const snapped *a, co
 }
 
 enum { T_DEPART, T_TURN, T_CONTINUE, T_FORK, T_RAMP, T_EXIT, T_MERGE, T_ROUNDABOUT, T_ARRIVE };
-static const char *const TYPES[] = {"depart", "turn",  "continue",   "fork", "ramp",
+static const char *const TYPES[] = {"depart", "turn",  "continue",   "fork",  "ramp",
                                     "exit",   "merge", "roundabout", "arrive"};
-static const char *const MODS[] = {"", "straight", "slight right", "right", "sharp right", "uturn", "sharp left",
-                                   "left", "slight left"};
+static const char *const MODS[] = {"",      "straight",   "slight right", "right",      "sharp right",
+                                   "uturn", "sharp left", "left",         "slight left"};
 
 static int modof(double a) {
   double x = fabs(a);
@@ -2961,7 +3034,9 @@ typedef struct {
   uint32_t at;  // its last point
 } piece;
 
-static int islink(int c) { return c == MOTORWAY_LINK || c == TRUNK_LINK || c == PRIMARY_LINK || c == SECONDARY_LINK || c == TERTIARY_LINK; }
+static int islink(int c) {
+  return c == MOTORWAY_LINK || c == TRUNK_LINK || c == PRIMARY_LINK || c == SECONDARY_LINK || c == TERTIARY_LINK;
+}
 
 // Whether two pieces of road are the same road to someone following directions: the same name or number
 static int samename(const roads *r, uint32_t a, uint32_t b) {
@@ -3003,7 +3078,9 @@ static char *error(const char *what) {
 // The turns along the way, from each piece of road to the next
 static int directions(const roads *r, const piece *ps, size_t np, int m, vec *steps) {
   const edge *E = r->edges;
-  step cur = {T_DEPART, 0, 0, (int)lround(heads(r, ps[0].e, ps[0].d, 1)), E[ps[0].e].label, 0, 0, (uint8_t)clsof(&E[ps[0].e]), 0, 0};
+  step cur = {
+      T_DEPART, 0, 0, (int)lround(heads(r, ps[0].e, ps[0].d, 1)), E[ps[0].e].label, 0, 0, (uint8_t)clsof(&E[ps[0].e]),
+      0,        0};
   int round = 0;
   for (size_t i = 0; i < np; i++) {
     cur.dist += ps[i].len;
@@ -3023,7 +3100,10 @@ static int directions(const roads *r, const piece *ps, size_t np, int m, vec *st
       others++;
       if (!(E[e2].flags & ROUND)) exits_here++;
       double oa = turnof(in, heads(r, e2, (int)d2, 1));
-      if (!other_ang_set || fabs(oa - ang) < fabs(other_ang - ang)) { other_ang = oa; other_ang_set = 1; }
+      if (!other_ang_set || fabs(oa - ang) < fabs(other_ang - ang)) {
+        other_ang = oa;
+        other_ang_set = 1;
+      }
     }
     if (m != FOOT) {
       if (rb && !ra) {  // into a roundabout: the step says which exit to take
@@ -3102,7 +3182,9 @@ char *roads_route(roads *r, double lat1, double lon1, double lat2, double lon2, 
   int ok = g && par;
   // seconds of cost a metre takes at least, for the estimate
   double least = m == CAR ? 1 / r->h.carmax : m == BIKE ? 0.8 / 5.0 : 0.9 / 1.4, ky = M_PER_DEG * 1e-7;
-#define EST(v) (least * hypot(((double)r->vert[2 * (size_t)(v) + 1] - s2.lon) * r->kx, ((double)r->vert[2 * (size_t)(v)] - s2.lat) * ky))
+#define EST(v) \
+  (least *     \
+   hypot(((double)r->vert[2 * (size_t)(v) + 1] - s2.lon) * r->kx, ((double)r->vert[2 * (size_t)(v)] - s2.lat) * ky))
   double best = INFINITY;
   uint32_t last = NONE;
   int ends = -1;  // 0, 1: onto the last edge forwards or backwards; 2, 3: along the one edge, forwards or backwards
@@ -3148,11 +3230,19 @@ char *roads_route(roads *r, double lat1, double lon1, double lat2, double lon2, 
     int back = e == s2.e && ways;
     if (v == te->u && te->flags & FWD(m) && !back && turn(r, s, s2.e * 2, v, m)) {
       double c = it.g + s2.at * cost(te, m);
-      if (c < best) { best = c; last = s; ends = 0; }
+      if (c < best) {
+        best = c;
+        last = s;
+        ends = 0;
+      }
     }
     if (v == te->v && te->flags & BWD(m) && !back && turn(r, s, s2.e * 2 + 1, v, m)) {
       double c = it.g + (1 - s2.at) * cost(te, m);
-      if (c < best) { best = c; last = s; ends = 1; }
+      if (c < best) {
+        best = c;
+        last = s;
+        ends = 1;
+      }
     }
     for (uint32_t i = r->adj0[v]; ok && i < r->adj0[v + 1]; i++) {
       uint32_t a = r->adj[i], e2 = a >> 1, s2x = a;
@@ -3214,7 +3304,10 @@ char *roads_route(roads *r, double lat1, double lon1, double lat2, double lon2, 
   {
     jbuf j = {0};
     double dist = 0, time = 0;
-    for (size_t i = 0; i < np; i++) { dist += ps[i].len; time += ps[i].time; }
+    for (size_t i = 0; i < np; i++) {
+      dist += ps[i].len;
+      time += ps[i].time;
+    }
     jlit(&j, "{\"mode\":");
     jstr(&j, m == CAR ? "car" : m == BIKE ? "bike" : "foot");
     jlit(&j, ",\"dist\":"), jnum(&j, dist, 1);
@@ -3254,7 +3347,11 @@ char *roads_route(roads *r, double lat1, double lon1, double lat2, double lon2, 
     }
     jlit(&j, steps.n ? ",{" : "{");
     jkey(&j, "type"), jstr(&j, "arrive"), jlit(&j, ",");
-    jkey(&j, "mod"), jstr(&j, side > 20 && side < 160 ? "right" : side < -20 && side > -160 ? "left" : ""), jlit(&j, ",");
+    jkey(&j, "mod"),
+        jstr(&j, side > 20 && side < 160     ? "right"
+                 : side < -20 && side > -160 ? "left"
+                                             : ""),
+        jlit(&j, ",");
     jlabel(&j, r, E[ps[np - 1].e].label);
     jlit(&j, ",\"exit\":\"\",\"cls\":"), jstr(&j, CLASSES[clsof(&E[ps[np - 1].e])].name);
     jlit(&j, ",\"dist\":0,\"time\":0,\"at\":"), jnum(&j, pts.n ? (double)pts.n - 1 : 0, 0), jlit(&j, "}]}");
@@ -3323,11 +3420,19 @@ typedef struct {
 static spans spansof(const roads *r, const qword *q) {
   spans s = {{0}, {0}, 0};
   uint32_t lo = tfirst(r, q->w, q->n, 0);
-  uint32_t hi = q->prefix ? tfirst(r, q->w, q->n, 1) : lo < r->h.ntok && !strcmp(rs(r, r->toks[lo].s), q->w) ? lo + 1 : lo;
-  if (hi > lo) { s.lo[s.n] = lo; s.hi[s.n++] = hi; }
+  uint32_t hi = q->prefix                                               ? tfirst(r, q->w, q->n, 1)
+                : lo < r->h.ntok && !strcmp(rs(r, r->toks[lo].s), q->w) ? lo + 1
+                                                                        : lo;
+  if (hi > lo) {
+    s.lo[s.n] = lo;
+    s.hi[s.n++] = hi;
+  }
   for (int i = 0; i < q->nalt; i++) {
     uint32_t a = tfirst(r, q->alt[i], strlen(q->alt[i]), 0);
-    if (a < r->h.ntok && !strcmp(rs(r, r->toks[a].s), q->alt[i])) { s.lo[s.n] = a; s.hi[s.n++] = a + 1; }
+    if (a < r->h.ntok && !strcmp(rs(r, r->toks[a].s), q->alt[i])) {
+      s.lo[s.n] = a;
+      s.hi[s.n++] = a + 1;
+    }
   }
   return s;
 }
@@ -3385,7 +3490,10 @@ static void matchword(void *ctx, const char *w, size_t n, int extra) {
       else
         x->other |= 1u << i;
     }
-  if (x->intitle && !extra) { x->ntitle++; x->titlematched += any; }
+  if (x->intitle && !extra) {
+    x->ntitle++;
+    x->titlematched += any;
+  }
 }
 
 typedef struct {
@@ -3478,7 +3586,10 @@ char *roads_search(roads *r, const char *text, double lat, double lon, int limit
     for (int i = 0; i < q.n; i++) {
       sp[i] = spansof(r, &q.q[i]);
       uint64_t c = spancount(r, sp[i], 0);
-      if (c < fewest) { fewest = c; rare = i; }
+      if (c < fewest) {
+        fewest = c;
+        rare = i;
+      }
     }
     size_t nc = fewest ? gather(r, sp[rare], 0, cand, CANDIDATES) : 0;
     for (size_t k = 0; k < nc; k++) {
@@ -3510,7 +3621,10 @@ char *roads_search(roads *r, const char *text, double lat, double lon, int limit
       for (int i = 0; i < q.n; i++) {
         if (i == hn) continue;
         uint64_t c = spancount(r, sp[i], 1);
-        if (c < fewest) { fewest = c; rare2 = i; }
+        if (c < fewest) {
+          fewest = c;
+          rare2 = i;
+        }
       }
       size_t nl = rare2 >= 0 && fewest ? gather(r, sp[rare2], 1, cand, CANDIDATES) : 0;
       uint32_t need = all & ~(1u << hn);
@@ -3599,8 +3713,9 @@ int main(int argc, char **argv) {
     return 0;
   }
   if (argc < 3) {
-    fprintf(stderr, "roads build FILE.osm.pbf DIR | route DIR LAT LON LAT LON car|bike|foot [HEADING] | "
-                    "search DIR WORDS LAT LON [LIMIT] | nearest DIR KIND LAT LON [LIMIT]\n");
+    fprintf(stderr,
+            "roads build FILE.osm.pbf DIR | route DIR LAT LON LAT LON car|bike|foot [HEADING] | "
+            "search DIR WORDS LAT LON [LIMIT] | nearest DIR KIND LAT LON [LIMIT]\n");
     return 2;
   }
   char path[1100];
@@ -3609,15 +3724,17 @@ int main(int argc, char **argv) {
   if (!r) return fprintf(stderr, "can't open %s\n", path), 1;
   char *out = NULL;
   if (!strcmp(argv[1], "route") && argc >= 8)
-    out = roads_route(r, atof(argv[3]), atof(argv[4]), atof(argv[5]), atof(argv[6]), argv[7], argc > 8 ? atof(argv[8]) : NAN);
+    out = roads_route(r, atof(argv[3]), atof(argv[4]), atof(argv[5]), atof(argv[6]), argv[7],
+                      argc > 8 ? atof(argv[8]) : NAN);
   else if (!strcmp(argv[1], "search") && argc >= 6)
     out = roads_search(r, argv[3], atof(argv[4]), atof(argv[5]), argc > 6 ? atoi(argv[6]) : 10);
   else if (!strcmp(argv[1], "nearest") && argc >= 6)
     out = roads_nearest(r, argv[3], atof(argv[4]), atof(argv[5]), argc > 6 ? atoi(argv[6]) : 10);
   else if (!strcmp(argv[1], "info"))
-    printf("{\"vertices\":%u,\"edges\":%u,\"restrictions\":%u,\"exits\":%u,\"docs\":%u,\"lines\":%u,\"houses\":%u,"
-           "\"words\":%u}\n",
-           r->h.nv, r->h.ne, r->h.nr, r->h.nx, r->h.ndoc, r->h.nline, r->h.nhouse, r->h.ntok);
+    printf(
+        "{\"vertices\":%u,\"edges\":%u,\"restrictions\":%u,\"exits\":%u,\"docs\":%u,\"lines\":%u,\"houses\":%u,"
+        "\"words\":%u}\n",
+        r->h.nv, r->h.ne, r->h.nr, r->h.nx, r->h.ndoc, r->h.nline, r->h.nhouse, r->h.ntok);
   if (out) puts(out);
   free(out);
   roads_close(r);

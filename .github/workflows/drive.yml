@@ -8,7 +8,7 @@ name: drive test
 # here. By hand (Actions > drive test > Run workflow) to test a commit again.
 run-name: drive test${{ inputs.only == 'windows-setup' && ', Windows setup only' || '' }}
 on:
-  schedule:    # GitHub can start a scheduled run many hours late, even the next day: the changes job tells Monday's by its line
+  schedule: # GitHub can start a scheduled run many hours late, even the next day: the changes job tells Monday's by its line
     - cron: "17 9 * * 1"
     - cron: "17 9 * * 0,2-6"
   workflow_dispatch:
@@ -20,17 +20,17 @@ on:
         default: all
   push:
     branches: [main]
-concurrency:    # runs by hand never cancel each other (each is someone's check); a newer nightly or push run replaces an older one
+concurrency: # runs by hand never cancel each other (each is someone's check); a newer nightly or push run replaces an older one
   group: drive-${{ github.ref }}-${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  changes:    # did a file the drive test covers change since the push before, or since the last green run?
+  changes: # did a file the drive test covers change since the push before, or since the last green run?
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read    # to find the last green run
+      actions: read # to find the last green run
     outputs:
       run: ${{ steps.diff.outputs.run }}
     steps:
@@ -263,7 +263,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  videos:    # the recordings as captioned MP4s, each a link on the run's page that downloads it
+  videos: # the recordings as captioned MP4s, each a link on the run's page that downloads it
     needs: [changes, mac, windows, windows-setup, linux]
     if: ${{ !cancelled() && needs.changes.outputs.run == 'yes' }}
     runs-on: ubuntu-latest

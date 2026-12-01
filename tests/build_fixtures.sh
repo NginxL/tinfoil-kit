@@ -10,16 +10,21 @@ set -eo pipefail
 TESTS="$(cd "$(dirname "$0")" && pwd)"
 W="${KIT_TEST_WORK:-$TESTS/work}"
 R="$W/remote"
-DL="$W/downloads"      # real upstream files, kept between runs
+DL="$W/downloads" # real upstream files, kept between runs
 TMP="$W/tmp"
-MAPLIBRE=5.24.1        # the newest 5.x the mock offers; 6.x ships ESM only
+MAPLIBRE=5.24.1 # the newest 5.x the mock offers; 6.x ships ESM only
 BASEMAPS=5.7.2
-GH_AUTH=(); [ -n "${GITHUB_TOKEN:-}" ] && GH_AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
+GH_AUTH=()
+[ -n "${GITHUB_TOKEN:-}" ] && GH_AUTH=(-H "Authorization: Bearer $GITHUB_TOKEN")
 
-get() {   # get URL FILE: download once, reuse on later runs. The GitHub token goes to GitHub only.
+get() { # get URL FILE: download once, reuse on later runs. The GitHub token goes to GitHub only.
   [ -s "$2" ] && return
-  local auth=(); case "$1" in https://api.github.com/*|https://github.com/*) auth=("${GH_AUTH[@]}") ;; esac
-  curl -fsSL --retry 3 "${auth[@]}" -o "$2.part" "$1" || { echo "download failed: $1" >&2; return 1; }
+  local auth=()
+  case "$1" in https://api.github.com/* | https://github.com/*) auth=("${GH_AUTH[@]}") ;; esac
+  curl -fsSL --retry 3 "${auth[@]}" -o "$2.part" "$1" || {
+    echo "download failed: $1" >&2
+    return 1
+  }
   mv -f "$2.part" "$2"
 }
 md5() { (cd "$(dirname "$1")" && md5sum "$(basename "$1")" > "$(basename "$1").md5"); }
@@ -30,7 +35,7 @@ mkdir -p "$DL" "$TMP" "$R"/{zim,gh,gh2,hf/tiny,hf/tiny_v2,hf/two,npm,adoptium,fi
 
 echo "== llama.cpp (real Linux CPU build, repacked as two fake nightly builds)"
 url=$(curl -fsSL "${GH_AUTH[@]}" "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15" |
-      python3 -c '
+  python3 -c '
 import json, re, sys
 # "latest" is a stub release; the builds are on the nightly prereleases, newest first.
 # A release still uploading lists only some builds, so take the newest one that has the CPU build.
@@ -46,7 +51,7 @@ else:
     sys.exit("no Linux x64 CPU asset in the last 15 llama.cpp releases")')
 get "$url" "$DL/$(basename "$url")"
 mkdir -p "$TMP/llama"
-case "$url" in *.zip) unzip -q "$DL/$(basename "$url")" -d "$TMP/llama";; *) tar -xzf "$DL/$(basename "$url")" -C "$TMP/llama";; esac
+case "$url" in *.zip) unzip -q "$DL/$(basename "$url")" -d "$TMP/llama" ;; *) tar -xzf "$DL/$(basename "$url")" -C "$TMP/llama" ;; esac
 bin=$(dirname "$(find "$TMP/llama" -name llama-server -type f | head -1)")
 for tag in b99990 b99999; do
   rm -rf "$TMP/pack" && mkdir -p "$TMP/pack/build" && cp -a "$bin" "$TMP/pack/build/bin" && echo "$tag" > "$TMP/pack/build/bin/VERSION"
@@ -133,14 +138,14 @@ else:
     url=$(python3 -c '
 import json, sys
 print(next(a["browser_download_url"] for a in json.load(open(sys.argv[1]))["assets"] if a["name"].endswith("_" + sys.argv[2])))' \
-          "$TMP/pmtiles.json" "$plat")
+      "$TMP/pmtiles.json" "$plat")
     get "$url" "$DL/$(basename "$url")"
     # published as version 1.31.2, keeping the name's own spelling (the Mac's is go-pmtiles-VERSION_, the others go-pmtiles_VERSION_)
     cp "$DL/$(basename "$url")" "$R/gh2/$(basename "$url" | sed -E 's/^(go-pmtiles[-_])[0-9.]+_/\11.31.2_/')"
   done
   for build in aarch64/mac x64/windows x64/linux; do
     url=$(curl -fsSL "https://api.adoptium.net/v3/assets/latest/21/hotspot?architecture=${build%/*}&image_type=jre&os=${build#*/}&vendor=eclipse" |
-          python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["binary"]["package"]["link"])')
+      python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["binary"]["package"]["link"])')
     get "$url" "$DL/$(basename "$url")"
     cp "$DL/$(basename "$url")" "$R/adoptium/"
   done
@@ -161,7 +166,8 @@ print(max((v for v in re.findall(r"<version>([0-9.]+)</version>", sys.stdin.read
   # its stand-ins, so the kit has to match the release to the database, as it does for real)
   curl -fsSL https://download1.graphhopper.com/public/europe/andorra/ > "$TMP/andorra.html"
   curl -fsSL "${GH_AUTH[@]}" "https://api.github.com/repos/komoot/photon/releases?per_page=50" > "$TMP/photon.json"
-  read -r dbv jar <<< "$(python3 - "$TMP/andorra.html" "$TMP/photon.json" <<'PY'
+  read -r dbv jar <<< "$(
+    python3 - "$TMP/andorra.html" "$TMP/photon.json" << 'PY'
 import json, re, sys
 dbs = set(re.findall(r"photon-db-andorra-(\d+\.\d+)-latest\.tar\.bz2", open(sys.argv[1]).read()))
 for v in sorted(dbs, key=lambda v: [int(x) for x in v.split(".")], reverse=True):
@@ -171,8 +177,11 @@ for v in sorted(dbs, key=lambda v: [int(x) for x in v.split(".")], reverse=True)
             print(v, jars[0]["browser_download_url"])
             sys.exit()
 PY
-)"
-  [ -n "$jar" ] || { echo "no Photon release opens Andorra's address database" >&2; exit 1; }
+  )"
+  [ -n "$jar" ] || {
+    echo "no Photon release opens Andorra's address database" >&2
+    exit 1
+  }
   get "$jar" "$DL/$(basename "$jar")"
   cp "$DL/$(basename "$jar")" "$R/gh2/"
   db="photon-db-andorra-$dbv-latest.tar.bz2"
@@ -180,7 +189,7 @@ PY
   mkdir -p "$R/photon/europe/andorra" && cp "$DL/$db" "$R/photon/europe/andorra/"
   # pmtiles' own one-tile fixture, as every tile from zoom 0 to 5: one directory entry whose run covers them all
   mkdir -p "$R/protomaps"
-  python3 - "$W/test_fixture_1.pmtiles" "$R/protomaps/build.pmtiles" <<'PY'
+  python3 - "$W/test_fixture_1.pmtiles" "$R/protomaps/build.pmtiles" << 'PY'
 import gzip, struct, sys
 src = open(sys.argv[1], "rb").read()
 data_off, data_len = struct.unpack("<QQ", src[56:72])

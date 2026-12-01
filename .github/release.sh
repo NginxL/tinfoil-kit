@@ -15,8 +15,11 @@ set -eu
 cd "$(dirname "$0")/.."
 KEY="${KIT_RELEASE_KEY:-$HOME/.ssh/tinfoilkit-release}"
 NS=tinfoilkit-release
-die() { echo "release: $*" >&2; exit 1; }
-NOTARY="${KIT_MAC_NOTARY:-tinfoilkit}"    # the keychain profile notarytool keeps the password in
+die() {
+  echo "release: $*" >&2
+  exit 1
+}
+NOTARY="${KIT_MAC_NOTARY:-tinfoilkit}" # the keychain profile notarytool keeps the password in
 mac_identity() { security find-identity -v -p codesigning 2> /dev/null | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1; }
 mac_notary() { xcrun notarytool history --keychain-profile "$NOTARY" > /dev/null 2>&1; }
 
@@ -38,7 +41,7 @@ if [ "${1:-}" = mac ]; then
   KIT_MAC_SIGN="$id" KIT_MAC_NOTARY="$NOTARY" mac/build.sh "$out/kit.tar.gz" "$out"
   zip="$HOME/Desktop/TinfoilKit-Mac.zip"
   cp "$out/TinfoilKit-Mac.zip" "$zip"
-  xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$zip"    # as Safari leaves a download
+  xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$zip" # as Safari leaves a download
   echo
   echo "It works: $zip is signed, notarized and marked as downloaded. Double-click it, then open Tinfoil Kit."
   echo "macOS should only ask whether to open an app from the internet. From now on every release's Mac download is the app."
@@ -115,9 +118,9 @@ downloads=("$out/TinfoilKit.tar.gz" "$out/TinfoilKit-Windows.zip")
 # Drives on the last release check this one with that release's keys, so a key change needs both to accept it.
 for ref in "$TAG" $prev; do
   { git show "$ref:kit/tools/release-signers" || git show "$ref:tools/release-signers"; } > "$out/signers" 2> /dev/null ||
-    continue    # (the second: from before kit/)
-  ssh-keygen -Y verify -f "$out/signers" -I "$NS" -n "$NS" -s "$asset.sig" < "$asset" > /dev/null \
-    || die "the signature doesn't match a key in $ref's release-signers"
+    continue # (the second: from before kit/)
+  ssh-keygen -Y verify -f "$out/signers" -I "$NS" -n "$NS" -s "$asset.sig" < "$asset" > /dev/null ||
+    die "the signature doesn't match a key in $ref's release-signers"
 done
 # The Mac app, notarized so it opens with a double-click: macOS sends a script from a browser's download to System
 # Settings first, which people miss. (A script curl downloaded carries no such mark, so the setup command needs none.)
@@ -159,6 +162,6 @@ read -r answer
 git push -q origin "$TAG"
 pushed=1
 gh release create "$TAG" --verify-tag --title "Tinfoil Kit $TAG" --notes-file "$NOTES" "$asset" "$asset.sig" "${downloads[@]}" \
-  "$out/SHA256SUMS" "$out/SHA256SUMS.sig" \
-  || die "the tag is on GitHub but the release isn't. Finish with: gh release create $TAG --verify-tag --notes-file $NOTES $asset $asset.sig ${downloads[*]} $out/SHA256SUMS $out/SHA256SUMS.sig"
+  "$out/SHA256SUMS" "$out/SHA256SUMS.sig" ||
+  die "the tag is on GitHub but the release isn't. Finish with: gh release create $TAG --verify-tag --notes-file $NOTES $asset $asset.sig ${downloads[*]} $out/SHA256SUMS $out/SHA256SUMS.sig"
 echo "Published $TAG."

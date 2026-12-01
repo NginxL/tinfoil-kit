@@ -58,7 +58,13 @@ private data class Book(
     .put("url", url ?: "").put("pin", pin ?: "").put("headers", JSONObject(headers))
     .toString()
 
-  fun row(): Map<String, Any?> = mapOf("id" to id, "book" to book, "state" to state, "error" to (error ?: ""), "cellular" to cellular)
+  fun row(): Map<String, Any?> = mapOf(
+    "id" to id,
+    "book" to book,
+    "state" to state,
+    "error" to (error ?: ""),
+    "cellular" to cellular,
+  )
 
   companion object {
     fun parse(text: String): Book? = try {
@@ -143,8 +149,11 @@ class Books private constructor(private val context: Context) {
     val book = saved().firstOrNull { it.id == id } ?: return
     synchronized(lock) { record(id).delete() }
     if (book.state != "downloading") return
-    if (book.download >= 0) manager.remove(book.download) // and the part that came
-    else File(book.incoming).delete() // a kit's copy stops when it sees its record gone
+    if (book.download >= 0) {
+      manager.remove(book.download) // and the part that came
+    } else {
+      File(book.incoming).delete() // a kit's copy stops when it sees its record gone
+    }
   }
 
   fun forget(id: String) {
@@ -196,7 +205,9 @@ class Books private constructor(private val context: Context) {
     val scheduler = context.getSystemService(JobScheduler::class.java)
     if (BookCheck.running || scheduler.getPendingJob(CHECK_JOB) != null) return
     if (saved().none { it.state == "downloaded" }) return
-    scheduler.schedule(JobInfo.Builder(CHECK_JOB, ComponentName(context, BookCheck::class.java)).setOverrideDeadline(0).build())
+    scheduler.schedule(
+      JobInfo.Builder(CHECK_JOB, ComponentName(context, BookCheck::class.java)).setOverrideDeadline(0).build(),
+    )
   }
 
   // A job copies from the kit, with no network asked for: Android's waits for a network with the internet, and an
@@ -205,7 +216,9 @@ class Books private constructor(private val context: Context) {
     val scheduler = context.getSystemService(JobScheduler::class.java)
     if (BookCopy.running || scheduler.getPendingJob(COPY_JOB) != null) return
     if (saved().none { it.state == "downloading" && it.download < 0 }) return
-    scheduler.schedule(JobInfo.Builder(COPY_JOB, ComponentName(context, BookCopy::class.java)).setOverrideDeadline(0).build())
+    scheduler.schedule(
+      JobInfo.Builder(COPY_JOB, ComponentName(context, BookCopy::class.java)).setOverrideDeadline(0).build(),
+    )
   }
 
   // Until none is left, including any started meanwhile
@@ -403,8 +416,11 @@ object Adding {
     done = 0
     total = 0
     val uri = Uri.parse(from)
-    val input = (if (uri.scheme == "content") context.contentResolver.openInputStream(uri) else File(uri.path ?: from).inputStream())
-      ?: throw Failure("ERR_FILE", "The file couldn't be opened")
+    val input = if (uri.scheme == "content") {
+      context.contentResolver.openInputStream(uri) ?: throw Failure("ERR_FILE", "The file couldn't be opened")
+    } else {
+      File(uri.path ?: from).inputStream()
+    }
     to.parentFile?.mkdirs()
     try {
       input.use { inp ->

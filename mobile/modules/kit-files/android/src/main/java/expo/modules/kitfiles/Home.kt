@@ -79,28 +79,31 @@ class KitFinder(context: Context) {
       val service = waiting.removeFirstOrNull() ?: return
       resolving = true
       @Suppress("DEPRECATION") // its replacement is Android 14's only
-      nsd.resolveService(service, object : NsdManager.ResolveListener {
-        override fun onServiceResolved(info: NsdServiceInfo) {
-          @Suppress("DEPRECATION")
-          val host = info.host
-          main.post {
-            if (host is Inet4Address) { // the kit answers on IPv4 only
-              val phone = info.attributes["kind"]?.let { String(it, Charsets.UTF_8) } == "phone"
-              found[info.serviceName] =
-                mapOf("name" to info.serviceName, "host" to host.hostAddress!!, "port" to info.port, "phone" to phone)
+      nsd.resolveService(
+        service,
+        object : NsdManager.ResolveListener {
+          override fun onServiceResolved(info: NsdServiceInfo) {
+            @Suppress("DEPRECATION")
+            val host = info.host
+            main.post {
+              if (host is Inet4Address) { // the kit answers on IPv4 only
+                val phone = info.attributes["kind"]?.let { String(it, Charsets.UTF_8) } == "phone"
+                found[info.serviceName] =
+                  mapOf("name" to info.serviceName, "host" to host.hostAddress!!, "port" to info.port, "phone" to phone)
+              }
+              resolving = false
+              next()
             }
-            resolving = false
-            next()
           }
-        }
 
-        override fun onResolveFailed(info: NsdServiceInfo, error: Int) {
-          main.post {
-            resolving = false
-            next()
+          override fun onResolveFailed(info: NsdServiceInfo, error: Int) {
+            main.post {
+              resolving = false
+              next()
+            }
           }
-        }
-      })
+        },
+      )
     }
 
     val discovery = object : NsdManager.DiscoveryListener {
@@ -550,9 +553,8 @@ internal object KitTLS {
       if (shown != pin) throw Shown(shown)
     }
 
-    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?): Unit =
       throw CertificateException("Kits don't connect to phones")
-    }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
   }
@@ -560,7 +562,9 @@ internal object KitTLS {
   private val factories = mutableMapOf<String, SSLSocketFactory>()
 
   private fun factory(pin: String): SSLSocketFactory = synchronized(factories) {
-    factories.getOrPut(pin) { SSLContext.getInstance("TLS").apply { init(null, arrayOf(Pinned(pin)), null) }.socketFactory }
+    factories.getOrPut(pin) {
+      SSLContext.getInstance("TLS").apply { init(null, arrayOf(Pinned(pin)), null) }.socketFactory
+    }
   }
 
   // Where kits are: the phone's own network, but for when it sends what it can over mobile data, as it does on a Wi-Fi
@@ -593,7 +597,8 @@ internal object KitTLS {
   }
 
   // The key a failed connection's kit showed instead of its pin's
-  fun shownIn(e: Throwable): String? = generateSequence(e) { it.cause }.take(10).filterIsInstance<Shown>().firstOrNull()?.pin
+  fun shownIn(e: Throwable): String? =
+    generateSequence(e) { it.cause }.take(10).filterIsInstance<Shown>().firstOrNull()?.pin
 
   // A request to a kit, as kitRequest in index.ts says: its answer, and the key the kit showed. With no pin, a first
   // connection only learns the kit's key, since it stops at the key, before anything is sent, and the request goes on

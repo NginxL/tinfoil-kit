@@ -1,0 +1,15 @@
+# What Prettier leaves alone, besides what .gitignore lists (npm run lint)
+# what scripts write: npm, ./kit pins and site/build_sources.py and build_regions.py
+package-lock.json
+kit/tools/pins.json
+kit/tools/regions.json
+kit/tools/sources.json
+site/kit.json
+site/regions.json
+site/sources.json
+# laid out by hand for people: a kit's own kit.json starts as a copy of it, and a kit points people to its guide
+# for any text editor
+kit/kit.json
+kit/GUIDE.md
+# the phone app's own npm run lint formats it, with its own Prettier
+mobile/

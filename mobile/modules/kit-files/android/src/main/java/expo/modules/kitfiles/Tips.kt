@@ -15,12 +15,12 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
-import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.security.MessageDigest
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -72,13 +72,18 @@ class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
 
   private suspend fun details(ids: List<String>, type: String): List<ProductDetails> {
     val c = ready()
-    val products = ids.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(type).build() }
+    val products = ids.map {
+      QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(type).build()
+    }
     val params = QueryProductDetailsParams.newBuilder().setProductList(products).build()
     return suspendCancellableCoroutine { cont ->
       c.queryProductDetailsAsync(params) { result, found ->
         if (!cont.isActive) return@queryProductDetailsAsync
-        if (result.responseCode == BillingResponseCode.OK) cont.resume(found.productDetailsList)
-        else cont.resumeWithException(refused(result, "ERR_TIP_UNAVAILABLE"))
+        if (result.responseCode == BillingResponseCode.OK) {
+          cont.resume(found.productDetailsList)
+        } else {
+          cont.resumeWithException(refused(result, "ERR_TIP_UNAVAILABLE"))
+        }
       }
     }
   }
@@ -109,19 +114,27 @@ class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
   }
 
   // The founding backer's purchase this Google account owns, if any
-  suspend fun backed(ids: List<String>): Map<String, String> = owned(ids)?.let { settle(it); proof(it) }.orEmpty()
+  suspend fun backed(ids: List<String>): Map<String, String> = owned(ids)?.let {
+    settle(it)
+    proof(it)
+  }.orEmpty()
 
   // A purchase through Google Play's own sheet, with the purchase once it's paid for. A yearly tip replaces the one
   // already given, if any.
   private suspend fun buy(id: String, activity: Activity?, again: Boolean = true): Pair<String, Purchase?> {
-    val product = details(listOf(id)).firstOrNull() ?: throw Failure("ERR_TIP_UNAVAILABLE", "Google Play has no such product")
+    val product =
+      details(listOf(id)).firstOrNull() ?: throw Failure("ERR_TIP_UNAVAILABLE", "Google Play has no such product")
     val on = activity ?: throw Failure("ERR_TIP_FAILED", "The app isn't on screen")
     val item = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product)
     val token = if (isYearly(id)) plan(product)?.offerToken else product.oneTimePurchaseOfferDetails?.offerToken
     token?.let { item.setOfferToken(it) }
     val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(item.build()))
-    val given = if (!isYearly(id)) null else purchases(SUBS).firstOrNull { p ->
-      p.purchaseState == Purchase.PurchaseState.PURCHASED && p.products.any { isYearly(it) } && id !in p.products
+    val given = if (!isYearly(id)) {
+      null
+    } else {
+      purchases(SUBS).firstOrNull { p ->
+        p.purchaseState == Purchase.PurchaseState.PURCHASED && p.products.any { isYearly(it) } && id !in p.products
+      }
     }
     given?.let {
       val update = BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(it.purchaseToken)
@@ -187,7 +200,9 @@ class Tips(private val context: () -> Context?) : PurchasesUpdatedListener {
   // The receipt, and the key that finds the backer's spot among the Supporters: the first 16 hex digits of the SHA-256
   // of the purchase token, the same for every copy of the purchase
   private fun proof(p: Purchase): Map<String, String> {
-    val key = MessageDigest.getInstance("SHA-256").digest(p.purchaseToken.toByteArray()).joinToString("") { "%02x".format(it) }
+    val key = MessageDigest.getInstance("SHA-256").digest(p.purchaseToken.toByteArray()).joinToString("") {
+      "%02x".format(it)
+    }
     return mapOf(
       "product" to p.products.first(),
       "date" to p.purchaseTime.toString(),

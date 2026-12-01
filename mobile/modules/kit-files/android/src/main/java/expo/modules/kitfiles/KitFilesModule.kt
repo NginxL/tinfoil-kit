@@ -57,7 +57,10 @@ class KitFilesModule : Module() {
       if (watching != null) return@OnStartObserving
       val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-          sendEvent("onMetered", mapOf("metered" to !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)))
+          sendEvent(
+            "onMetered",
+            mapOf("metered" to !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)),
+          )
         }
       }
       cm.registerDefaultNetworkCallback(callback) // it answers at once for the network there is
@@ -150,12 +153,12 @@ class KitFilesModule : Module() {
       Roads.route(file, points, mode, heading, promise)
     }
 
-    AsyncFunction("roadsSearch") { file: String, words: String, lat: Double, lon: Double, limit: Int, promise: Promise ->
-      Roads.search(file, words, lat, lon, limit, promise)
+    AsyncFunction("roadsSearch") { file: String, words: String, lat: Double, lon: Double, limit: Int, p: Promise ->
+      Roads.search(file, words, lat, lon, limit, p)
     }
 
-    AsyncFunction("roadsNearest") { file: String, kind: String, lat: Double, lon: Double, limit: Int, promise: Promise ->
-      Roads.nearest(file, kind, lat, lon, limit, promise)
+    AsyncFunction("roadsNearest") { file: String, kind: String, lat: Double, lon: Double, limit: Int, p: Promise ->
+      Roads.nearest(file, kind, lat, lon, limit, p)
     }
 
     // Speaking in the phone's own voice: see Voice.kt
@@ -360,7 +363,9 @@ class KitFilesModule : Module() {
         view.respond(id, status, mime, body)
       }
 
-      AsyncFunction("respondFile") { view: BookView, id: Int, status: Int, mime: String, path: String, offset: Double, length: Double ->
+      AsyncFunction(
+        "respondFile",
+      ) { view: BookView, id: Int, status: Int, mime: String, path: String, offset: Double, length: Double ->
         view.respondFile(id, status, mime, path, offset.toLong(), length.toLong())
       }
 

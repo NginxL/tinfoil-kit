@@ -1,0 +1,5 @@
+# clang-format's settings for the C and Objective-C: the phone's roads.c and the Mac app (tests/check.sh). Tables laid
+# out by hand sit between // clang-format off and on.
+BasedOnStyle: Google
+ColumnLimit: 120
+SortIncludes: Never

@@ -13,10 +13,13 @@
 # Needs Go 1.21 or newer to start from (brew install go, or https://go.dev/dl/), and the internet the first time.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
-top="$(cd "$here/../.." && pwd)"    # the kit's code: the app folder, or a git checkout's kit/
+top="$(cd "$here/../.." && pwd)" # the kit's code: the app folder, or a git checkout's kit/
 export GOTOOLCHAIN=go1.27.4 CGO_ENABLED=0
 TARGETS="darwin/arm64/macos-arm64 linux/amd64/linux-x64 windows/amd64/windows-x64.exe"
-command -v go > /dev/null || { echo "build.sh: needs Go: brew install go, or https://go.dev/dl/" >&2; exit 1; }
+command -v go > /dev/null || {
+  echo "build.sh: needs Go: brew install go, or https://go.dev/dl/" >&2
+  exit 1
+}
 
 build() { # SOURCE OUT
   local t goos goarch name
@@ -31,7 +34,10 @@ sha() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a
 
 if [ "${1:-}" = verify ]; then
   sums="${2:-}"
-  [ -z "$sums" ] || [ -f "$sums" ] || { echo "build.sh: no file $sums" >&2; exit 2; }
+  [ -z "$sums" ] || [ -f "$sums" ] || {
+    echo "build.sh: no file $sums" >&2
+    exit 2
+  }
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   build "$here" "$tmp"
@@ -45,7 +51,12 @@ if [ "${1:-}" = verify ]; then
     name="$(basename "$f")" want="$(sha "$f")"
     echo "$name, built from this source: $want"
     if [ -n "$sums" ]; then
-      if grep -q "^$want  $name\$" "$sums"; then echo "  the same as in $sums"; else echo "  NOT what $sums says"; bad=1; fi
+      if grep -q "^$want  $name\$" "$sums"; then
+        echo "  the same as in $sums"
+      else
+        echo "  NOT what $sums says"
+        bad=1
+      fi
     fi
     have="$top/tools/$name"
     [ -f "$have" ] || continue
@@ -65,7 +76,10 @@ fi
 if [ "${1:-}" = check ]; then
   cd "$here" || exit 1
   bad="$("$(go env GOROOT)/bin/gofmt" -l .)"
-  [ -z "$bad" ] || { echo "build.sh: not formatted, run gofmt -w on: $bad" >&2; exit 1; }
+  [ -z "$bad" ] || {
+    echo "build.sh: not formatted, run gofmt -w on: $bad" >&2
+    exit 1
+  }
   go vet ./... && go test ./...
   exit
 fi
@@ -74,7 +88,7 @@ if [ "${1:-}" = archive ]; then
   fmt="$2" prefix="$3" ref="$4"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  git -C "$top" archive --format=tar "$ref" tools/tinfoilkit | tar -xf - -C "$tmp"   # REF's source, not the folder's
+  git -C "$top" archive --format=tar "$ref" tools/tinfoilkit | tar -xf - -C "$tmp" # REF's source, not the folder's
   build "$tmp/tools/tinfoilkit" "$tmp"
   # Run in kit/, git archive takes kit/ alone; a release also carries REF's license, README and THIRD-PARTY.md from
   # beside it (the GUIDE and SETUP point to it).

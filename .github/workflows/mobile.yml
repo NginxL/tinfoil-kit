@@ -9,10 +9,26 @@ name: phone app
 # hours; and on a fork's pull request, whose code can't be run by hand.
 on:
   pull_request:
-    paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
+    paths:
+      - "mobile/**"
+      - "!mobile/store/**"
+      - "site/kit.json"
+      - "site/sources.json"
+      - "site/public/phone.json"
+      - "tests/make_zims.py"
+      - "tests/drive.py"
+      - ".github/workflows/mobile.yml"
   push:
     branches: [main]
-    paths: ["mobile/**", "!mobile/store/**", "site/kit.json", "site/sources.json", "site/public/phone.json", "tests/make_zims.py", "tests/drive.py", ".github/workflows/mobile.yml"]
+    paths:
+      - "mobile/**"
+      - "!mobile/store/**"
+      - "site/kit.json"
+      - "site/sources.json"
+      - "site/public/phone.json"
+      - "tests/make_zims.py"
+      - "tests/drive.py"
+      - ".github/workflows/mobile.yml"
   schedule:
     # GitHub starts this repo's scheduled runs 8 to 11 hours late, so 15:13 UTC starts it near 8 PM in New York
     - cron: "13 15 * * *"

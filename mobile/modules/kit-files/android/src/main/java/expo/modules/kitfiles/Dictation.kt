@@ -32,7 +32,9 @@ class Dictation(private val context: () -> Context?, private val onWords: (Strin
   fun state(promise: Promise) {
     main.post {
       val c = context()
-      if (c == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
+      if (c == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        !SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
+      ) {
         return@post promise.resolve("none")
       }
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@post promise.resolve("ready")
@@ -44,26 +46,30 @@ class Dictation(private val context: () -> Context?, private val onWords: (Strin
         r.destroy()
         promise.resolve(state)
       }
-      r.checkRecognitionSupport(intent(), c.mainExecutor, object : RecognitionSupportCallback {
-        override fun onSupportResult(support: RecognitionSupport) {
-          val installed = nearest(support.installedOnDeviceLanguages)
-          val supported = nearest(support.supportedOnDeviceLanguages)
-          when {
-            installed != null -> language = installed
-            supported != null -> language = supported
-          }
-          answer(
+      r.checkRecognitionSupport(
+        intent(),
+        c.mainExecutor,
+        object : RecognitionSupportCallback {
+          override fun onSupportResult(support: RecognitionSupport) {
+            val installed = nearest(support.installedOnDeviceLanguages)
+            val supported = nearest(support.supportedOnDeviceLanguages)
             when {
-              installed != null -> "ready"
-              nearest(support.pendingOnDeviceLanguages) != null -> "downloading"
-              supported != null -> "download"
-              else -> "none"
-            },
-          )
-        }
+              installed != null -> language = installed
+              supported != null -> language = supported
+            }
+            answer(
+              when {
+                installed != null -> "ready"
+                nearest(support.pendingOnDeviceLanguages) != null -> "downloading"
+                supported != null -> "download"
+                else -> "none"
+              },
+            )
+          }
 
-        override fun onError(error: Int) = answer("ready") // it can't say: starting finds out
-      })
+          override fun onError(error: Int) = answer("ready") // it can't say: starting finds out
+        },
+      )
       main.postDelayed({ answer("ready") }, 3000) // nor if it doesn't answer
     }
   }
@@ -82,7 +88,9 @@ class Dictation(private val context: () -> Context?, private val onWords: (Strin
   fun start(promise: Promise) {
     main.post {
       val c = context()
-      if (c == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
+      if (c == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        !SpeechRecognizer.isOnDeviceRecognitionAvailable(c)
+      ) {
         return@post promise.reject(Failure("ERR_DICTATION_NONE", "No talking to type on this phone"))
       }
       reset()

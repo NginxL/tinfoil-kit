@@ -27,12 +27,22 @@ export KIT_TEST_WORK="${KIT_TEST_WORK:-$TESTS/work}"
 W="$KIT_TEST_WORK" L="$KIT_TEST_WORK/logs" SHOTS="$KIT_TEST_WORK/shots"
 mkdir -p "$L" "$SHOTS"
 FAILS=0
-fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
-step() { echo; echo "=== $*"; }
+fail() {
+  echo "FAIL: $*"
+  FAILS=$((FAILS + 1))
+}
+step() {
+  echo
+  echo "=== $*"
+}
 # The end of the kit's own logs, after a check failed: the job's log is all a cloud session can read.
 kit_logs() { # KIT LOG...
-  local k="$1" f; shift
-  for f in "$@"; do [ -f "$k/data/logs/$f" ] && { echo "--- $f"; tail -15 "$k/data/logs/$f"; }; done
+  local k="$1" f
+  shift
+  for f in "$@"; do [ -f "$k/data/logs/$f" ] && {
+    echo "--- $f"
+    tail -15 "$k/data/logs/$f"
+  }; done
 }
 # A kit folder holds its app, downloads and data folders, the launchers and Read me first.txt beside them, and
 # nothing else of its own.
@@ -52,9 +62,14 @@ just_the_kit() { # KIT
 # The kit's servers, gone before the next kit starts: a map server still answering would stand in for the next one's.
 SERVERS='llama-server|kiwix-serve|pmtiles serve|graphhopper-web|photon-'
 stop_kit() {
-  pkill -f 'tools/tinfoilkit-'; sleep 1; pkill -f "$SERVERS"
-  for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$SERVERS" > /dev/null || break; sleep 1; done
-} 2>/dev/null
+  pkill -f 'tools/tinfoilkit-'
+  sleep 1
+  pkill -f "$SERVERS"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -f "$SERVERS" > /dev/null || break
+    sleep 1
+  done
+} 2> /dev/null
 
 # The kit as Safari leaves a download: a TinfoilKit folder with the app folder in it, every file marked as from the
 # internet. Its standard list (app/kit.json) is the test kit's; with maps, a map too. Like a release's download, it
@@ -77,32 +92,44 @@ terminal() { # FOLDER LOG ANSWERS COMMAND...
   local dir="$1" log="$L/$2" answers="$3" run="$W/${2%.log}.command" i
   shift 3
   rm -f "$log.exit"
-  { echo '#!/bin/bash'
-    echo 'printf "\033[3;0;0t\033[8;34;100t\033[2J\033[H"'    # Terminal: top left, 100 columns by 34 rows, cleared
+  {
+    echo '#!/bin/bash'
+    echo 'printf "\033[3;0;0t\033[8;34;100t\033[2J\033[H"' # Terminal: top left, 100 columns by 34 rows, cleared
     printf 'cd %q && . %q\n' "$dir" "$TESTS/env.sh"
-    for i in $(compgen -e | grep '^KIT_'); do printf 'export %s=%q\n' "$i" "${!i}"; done    # KIT_YES=1 setup ...
-    printf '%q ' "$(command -v python3)" "$TESTS/drive.py" type "$log" "$answers" -- "$@"; echo
+    for i in $(compgen -e | grep '^KIT_'); do printf 'export %s=%q\n' "$i" "${!i}"; done # KIT_YES=1 setup ...
+    printf '%q ' "$(command -v python3)" "$TESTS/drive.py" type "$log" "$answers" -- "$@"
+    echo
     printf 'echo $? > %q\n' "$log.exit"
   } > "$run"
   chmod +x "$run"
-  if [ "$(uname -s)" = Darwin ]; then open "$run"
-  elif [ -n "${DISPLAY:-}" ] && command -v xterm > /dev/null; then xterm $XTERM -T "${2%.log}" -e bash "$run" > /dev/null 2>&1 &
+  if [ "$(uname -s)" = Darwin ]; then
+    open "$run"
+  elif [ -n "${DISPLAY:-}" ] && command -v xterm > /dev/null; then
+    xterm $XTERM -T "${2%.log}" -e bash "$run" > /dev/null 2>&1 &
   else bash "$run" > /dev/null 2>&1 & fi
-  for ((i = 0; i < 1800; i++)); do [ -f "$log.exit" ] && break; sleep 1; done
-  [ -f "$log.exit" ] || { echo "(still running after 30 minutes)"; return 124; }
-  sleep 2    # the end, on screen a moment
+  for ((i = 0; i < 1800; i++)); do
+    [ -f "$log.exit" ] && break
+    sleep 1
+  done
+  [ -f "$log.exit" ] || {
+    echo "(still running after 30 minutes)"
+    return 124
+  }
+  sleep 2 # the end, on screen a moment
   return "$(cat "$log.exit")"
 }
 XTERM="-geometry 100x34+0+0 -fa Monospace -fs 11 -bg #1d1f21 -fg #e0e0e0"
 # COMMAND's output in a window, where there's a screen: what's on screen when a person runs it.
 window() { # TITLE COMMAND...
   [ -n "${DISPLAY:-}" ] && command -v xterm > /dev/null || return 0
-  local title="$1"; shift
+  local title="$1"
+  shift
   xterm $XTERM -T "$title" -e "$@" > /dev/null 2>&1 &
 }
 # The kit's SETUP, in its app folder, with the mock internet, a stock Mac's PATH and bash, and these answers.
 setup() { # KIT LOG ANSWERS [SETUP'S OPTIONS]
-  local dir="$1/app" log="$2" answers="$3"; shift 3
+  local dir="$1/app" log="$2" answers="$3"
+  shift 3
   terminal "$dir" "$log" "$answers" env PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash SETUP.command "$@"
   echo "exit $?"
   grep -E "PASS|FAIL|All set|Moved|Problems|^  - |^  [0-9]  |home network|Access code|starts" "$L/$log" | tail -24
@@ -116,7 +143,10 @@ share_check() { # KIT
   echo "$out"
   addr="$(echo "$out" | sed -n 's/.*open \(http:[^ ]*\) on a phone.*/\1/p' | head -1)"
   code="$(echo "$out" | sed -n 's/.*Access code: //p' | tr -d ' ' | head -1)"
-  [ -n "$addr" ] && [ -n "$code" ] || { fail "./kit share showed no address or access code"; return; }
+  [ -n "$addr" ] && [ -n "$code" ] || {
+    fail "./kit share showed no address or access code"
+    return
+  }
   python3 "$TESTS/drive.py" share "$addr" "$code" 8888 8080 || fail "the kit shared on the home network"
   # how the kit knows this network again, from the routing and ARP tables of a real computer
   grep -h "known by the router" "$1/data/logs/share.log" 2> /dev/null | tail -1
@@ -131,34 +161,42 @@ program_runs() { # PROGRAM WHAT [CONTAINER]
 # The Mac app, run the way a test can answer its questions (KIT_APP_ANSWERS): from this shell, which macOS lets use
 # the drive, rather than through open. Waits for it to quit, up to SECONDS (it stays open while the kit runs).
 run_app() { # LOG SECONDS [VAR=VALUE...]
-  local log="$L/$1" secs="$2" i=0; shift 2
+  local log="$L/$1" secs="$2" i=0
+  shift 2
   env "$@" "$app/Contents/MacOS/Tinfoil Kit" > "$log" 2>&1 &
   APP_PID=$!
-  while [ $i -lt "$secs" ]; do kill -0 "$APP_PID" 2> /dev/null || return 0; sleep 1; i=$((i + 1)); done
+  while [ $i -lt "$secs" ]; do
+    kill -0 "$APP_PID" 2> /dev/null || return 0
+    sleep 1
+    i=$((i + 1))
+  done
   return 1
 }
 
 mac() {
   local img="$W/drive.img" vol=/Volumes/TINFOIL disk kit src mock f much same
-  local support="$HOME/Library/Application Support/TinfoilKit"    # where the Mac app keeps where the kit is
+  local support="$HOME/Library/Application Support/TinfoilKit" # where the Mac app keeps where the kit is
   local app="$HOME/Applications/Tinfoil Kit.app"
   step "a 4 GB disk, erased as exFAT the way Disk Utility does"
   hdiutil detach "$vol" > /dev/null 2>&1
-  rm -f "$img" "$W/drive.vhd" && mkfile -n 4g "$img"    # a map's tiles count as about 1 GB until they're built
+  rm -f "$img" "$W/drive.vhd" && mkfile -n 4g "$img" # a map's tiles count as about 1 GB until they're built
   disk=$(hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount "$img" | awk 'NR == 1 {print $1}')
-  diskutil eraseDisk ExFAT TINFOIL GPT "$disk" || { fail "erase $disk"; return; }
+  diskutil eraseDisk ExFAT TINFOIL GPT "$disk" || {
+    fail "erase $disk"
+    return
+  }
 
   step "the kit's own program, signed again the way Apple's signing does it: tinfoilkit compare finds only the"
   echo "signature changed (build.sh verify says so of the Mac app's copy)"
   [ -f "$W/programs/tinfoilkit-macos-arm64" ] || "$ROOT/kit/tools/tinfoilkit/build.sh" "$W/programs" || fail "the kit's own program didn't build"
   f="$W/programs/tinfoilkit-macos-arm64"
-  chmod +x "$W"/programs/tinfoilkit-*    # an Actions artifact keeps no file modes
+  chmod +x "$W"/programs/tinfoilkit-* # an Actions artifact keeps no file modes
   cp "$f" "$W/program-signed" && codesign --force --options runtime --sign - "$W/program-signed"
   cmp -s "$f" "$W/program-signed" && fail "codesign left the program as it was, so this didn't test compare"
   same="$("$f" compare "$f" "$W/program-signed")"
   echo "$same"
   [ "$same" = "the same apart from the code signature" ] || fail "tinfoilkit compare: $same"
-  printf 'x' | dd of="$W/program-signed" bs=1 seek=4096 conv=notrunc 2> /dev/null    # one byte of its code changed
+  printf 'x' | dd of="$W/program-signed" bs=1 seek=4096 conv=notrunc 2> /dev/null # one byte of its code changed
   same="$("$f" compare "$f" "$W/program-signed")"
   [ "$same" = "different" ] || fail "tinfoilkit compare called a changed program \"$same\""
 
@@ -166,12 +204,13 @@ mac() {
   rm -rf "$app" "$W/app" "$W/app-kit" && mkdir -p "$W/app-kit/TinfoilKit"
   git -C "$ROOT/kit" archive HEAD | tar -xf - -C "$W/app-kit/TinfoilKit"
   cp "$W"/programs/tinfoilkit-* "$W/app-kit/TinfoilKit/tools/"
-  tar -czf "$W/app-kit.tar.gz" -C "$W/app-kit" TinfoilKit    # a release's archive, which mac/build.sh takes
+  tar -czf "$W/app-kit.tar.gz" -C "$W/app-kit" TinfoilKit # a release's archive, which mac/build.sh takes
   if "$ROOT/mac/build.sh" "$W/app-kit.tar.gz" "$W/app" > "$L/mac_app_build.log" 2>&1; then
     tail -1 "$L/mac_app_build.log"
     mkdir -p "${app%/*}" && ditto "$W/app/Tinfoil Kit.app" "$app"
   else
-    tail -20 "$L/mac_app_build.log"; fail "the Mac app didn't build (logs/mac_app_build.log)"
+    tail -20 "$L/mac_app_build.log"
+    fail "the Mac app didn't build (logs/mac_app_build.log)"
   fi
 
   python3 "$TESTS/mock_remote.py" 19000 > "$L/mock_remote.log" 2>&1 &
@@ -185,7 +224,8 @@ mac() {
   "$src/app/kit" space "$kit"
   # Answers: keep where it's for, an external drive, TINFOIL, all of it even if that leaves less free than SETUP
   # likes (it asks then), start downloading, don't open the kit, close.
-  much=""; [ "$("$src/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
+  much=""
+  [ "$("$src/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
   setup "$src" setup.log "\n1\n${n:-1}\n${much}y\nn\n\n"
   grep -q "The try-it kit works" "$L/setup.log" || kit_logs "$kit" test-tiles.log test-llama.log
   [ -d "$kit/downloads/models/Two" ] || fail "the try-it kit didn't get its sample AI"
@@ -196,7 +236,8 @@ mac() {
   echo "then the map's roads and address search, and the try-it kit's sample AI goes"
   # Answers: keep where it's for, Recommended, all of it even if that leaves less free than SETUP likes (it asks
   # then), start downloading, don't open the kit, close.
-  much=""; [ "$("$kit/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
+  much=""
+  [ "$("$kit/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
   setup "$kit" setup-rest.log "\n\n${much}y\nn\n\n"
   grep -q "All set" "$L/setup-rest.log" || kit_logs "$kit" test-tiles.log test-geocoder.log test-routing.log
   grep -q "What goes in the kit?" "$L/setup-rest.log" || fail "SETUP didn't ask what goes in the kit"
@@ -231,7 +272,10 @@ mac() {
   step "double-click Open Tinfoil Kit.command beside the kit's three folders: Terminal runs it, it starts the one in"
   echo "app, and that opens the page in Safari"
   open "$kit/Open Tinfoil Kit.command"
-  python3 "$TESTS/drive.py" check 8888 8080 || { fail "the kit after a double-click"; kit_logs "$kit" tiles.log geocoder.log routing.log; }
+  python3 "$TESTS/drive.py" check 8888 8080 || {
+    fail "the kit after a double-click"
+    kit_logs "$kit" tiles.log geocoder.log routing.log
+  }
   program_runs tinfoilkit-macos-arm64 "the kit on the drive"
   sleep 5
   screencapture -x "$SHOTS/mac-desktop.png" 2> /dev/null || echo "(no desktop screenshot here)"
@@ -239,7 +283,8 @@ mac() {
   step "the page in WebKit, Safari's engine"
   KIT_BROWSER=webkit KIT_LIBRARY_PORT=8888 KIT_AI_PORT=8080 KIT_DATA_PORT=8095 KIT_TEST_SHOTS="$SHOTS/mac" \
     python3 "$TESTS/ui_test.py" > "$L/mac_ui.log" 2>&1 || fail "the page in WebKit (logs/mac_ui.log)"
-  grep -E "^(FAIL|\(video only)" "$L/mac_ui.log"; tail -1 "$L/mac_ui.log"
+  grep -E "^(FAIL|\(video only)" "$L/mac_ui.log"
+  tail -1 "$L/mac_ui.log"
 
   step "a second address on this Mac's loopback: kiwix-serve keeps only the last one, so it says 127.0.0.1 \"is not"
   echo "available on this system\". Double-click Open Tinfoil Kit.command: the library listens on ::1, and the"
@@ -247,7 +292,10 @@ mac() {
   stop_kit
   sudo ifconfig lo0 alias 127.0.0.2 up
   open "$kit/Open Tinfoil Kit.command"
-  python3 "$TESTS/drive.py" check 8888 8080 || { fail "the kit with its library on ::1"; kit_logs "$kit" kiwix-serve.log; }
+  python3 "$TESTS/drive.py" check 8888 8080 || {
+    fail "the kit with its library on ::1"
+    kit_logs "$kit" kiwix-serve.log
+  }
   grep -q "not available on this system: 127.0.0.1" "$kit/data/logs/kiwix-serve.log" ||
     fail "kiwix-serve took 127.0.0.1 anyway, so this didn't test the way around it"
   stop_kit
@@ -263,11 +311,20 @@ mac() {
     sleep 3
     screencapture -x "$SHOTS/mac-app.png" 2> /dev/null
     kill -TERM "$APP_PID"
-    for f in $(seq 20); do kill -0 "$APP_PID" 2> /dev/null || break; sleep 1; done
-    kill -0 "$APP_PID" 2> /dev/null && { fail "the app didn't quit"; kill -9 "$APP_PID"; }
+    for f in $(seq 20); do
+      kill -0 "$APP_PID" 2> /dev/null || break
+      sleep 1
+    done
+    kill -0 "$APP_PID" 2> /dev/null && {
+      fail "the app didn't quit"
+      kill -9 "$APP_PID"
+    }
     grep -E "^(ASK|RAN):|Library:|AI:|Open:" "$L/mac_app.log"
     grep -q "^ASK:" "$L/mac_app.log" && fail "the app asked something, with one kit plugged in and ready"
-    for f in 1 2 3 4 5; do curl -s -o /dev/null -m 2 http://127.0.0.1:8888/ || break; sleep 1; done
+    for f in 1 2 3 4 5; do
+      curl -s -o /dev/null -m 2 http://127.0.0.1:8888/ || break
+      sleep 1
+    done
     curl -s -o /dev/null -m 2 http://127.0.0.1:8888/ && fail "quitting the app left the kit running"
     [ "$(cat "$support/last-kit" 2> /dev/null)" = "$kit" ] || fail "the app didn't note the kit it opened"
   fi
@@ -292,7 +349,10 @@ mac() {
 
   step "the copy on its own: double-click Open Tinfoil Kit.command on LITTLE"
   open "$copied/Open Tinfoil Kit.command"
-  python3 "$TESTS/drive.py" check 8888 8080 || { fail "the copy, started from its drive"; kit_logs "$copied" kiwix-serve.log tiles.log; }
+  python3 "$TESTS/drive.py" check 8888 8080 || {
+    fail "the copy, started from its drive"
+    kit_logs "$copied" kiwix-serve.log tiles.log
+  }
   sleep 3
   screencapture -x "$SHOTS/mac-copy.png" 2> /dev/null
   stop_kit
@@ -304,7 +364,7 @@ mac() {
   stop_kit
   cp -R "$kit/data/logs" "$L/mac-drive-logs" 2> /dev/null
   hdiutil detach "$disk" || hdiutil detach -force "$disk" || fail "eject"
-  python3 "$TESTS/drive.py" vhd "$img" && mv "$img" "$W/drive.vhd"    # a VHD, so Windows can mount it
+  python3 "$TESTS/drive.py" vhd "$img" && mv "$img" "$W/drive.vhd" # a VHD, so Windows can mount it
 
   step "the app, with that drive unplugged: it asks for it. Set Up a New Kit copies the kit out of the app and"
   echo "opens its SETUP in Terminal: here, SETUP --home-server with answers. This Mac; it moves the kit to"
@@ -314,8 +374,11 @@ mac() {
   rm -rf "$kit"
   if [ -d "$app" ]; then
     src="$support/Setup/TinfoilKit"
-    xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$app/Contents/Resources/kit"    # as downloaded
-    run_app mac_app_setup.log 30 KIT_APP_ANSWERS=2,1 KIT_APP_OPEN=echo || { fail "the app didn't quit after starting setup"; kill -9 "$APP_PID"; }
+    xattr -r -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$app/Contents/Resources/kit" # as downloaded
+    run_app mac_app_setup.log 30 KIT_APP_ANSWERS=2,1 KIT_APP_OPEN=echo || {
+      fail "the app didn't quit after starting setup"
+      kill -9 "$APP_PID"
+    }
     grep -E "^(ASK|RAN):" "$L/mac_app_setup.log"
     grep -q "^ASK: Plug in the drive TINFOIL" "$L/mac_app_setup.log" || fail "the app didn't ask for the drive it opened last"
     grep -q "^$src/app/SETUP.command" "$L/mac_app_setup.log" || fail "the app didn't open its copy's SETUP (logs/mac_app_setup.log)"
@@ -328,7 +391,8 @@ mac() {
   fi
   # Answers: keep where it's for, this Mac, all of it even if that leaves less free than SETUP likes (it asks then),
   # download, close.
-  much=""; [ "$("$src/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
+  much=""
+  [ "$("$src/app/kit" space "$kit" | cut -f1)" = tight ] && much="2\n"
   setup "$src" setup-mac.log "\n2\n${much}y\n\n" --home-server
   [ -d "$kit/downloads/models" ] || fail "the kit isn't set up in $kit"
   [ -d "$src" ] && fail "the copy SETUP started from is still in $src after the move"
@@ -360,16 +424,26 @@ mac() {
 linux() {
   local vhd="$W/drive.vhd" mnt="/media/$USER/TINFOIL" loop part kit img
   step "plug in the drive the Mac made, and mount it the way a Linux desktop (udisks2) does"
-  loop=$(sudo losetup --find --show --partscan --sizelimit $(( $(stat -c %s "$vhd") - 512 )) "$vhd") || { fail "losetup"; return; }
+  loop=$(sudo losetup --find --show --partscan --sizelimit $(($(stat -c %s "$vhd") - 512)) "$vhd") || {
+    fail "losetup"
+    return
+  }
   sleep 2
   part=$(sudo blkid -c /dev/null -o device -t TYPE=exfat | grep "^${loop}p" | head -1)
-  [ -n "$part" ] || { fail "no exFAT partition on $loop"; sudo blkid; return; }
+  [ -n "$part" ] || {
+    fail "no exFAT partition on $loop"
+    sudo blkid
+    return
+  }
   sudo modprobe exfat 2> /dev/null
   sudo mkdir -p "$mnt"
   if ! sudo mount -t exfat -o "uid=$(id -u),gid=$(id -g),iocharset=utf8,errors=remount-ro" "$part" "$mnt"; then
     echo "(this kernel has no exFAT driver: using exfat-fuse)"
     { sudo apt-get install -y -qq exfat-fuse > /dev/null &&
-      sudo mount.exfat-fuse -o "uid=$(id -u),gid=$(id -g),allow_other" "$part" "$mnt"; } || { fail "mount $part"; return; }
+      sudo mount.exfat-fuse -o "uid=$(id -u),gid=$(id -g),allow_other" "$part" "$mnt"; } || {
+      fail "mount $part"
+      return
+    }
   fi
   kit="$mnt/TinfoilKit"
   echo "$(find "$kit/downloads/library" "$kit/downloads/models" -name '._*' | wc -l | tr -d ' ') ._ files beside books and models"
@@ -418,28 +492,48 @@ run_linux() { # NAME IMAGE: start the kit from the drive, in a container when IM
       "$img" bash -c "$prep && exec bash \"Open Tinfoil Kit.command\" --no-browser" > /dev/null
     window "$name: bash \"Open Tinfoil Kit.command\"" docker logs -f kit
   fi
-  python3 "$TESTS/drive.py" check 8888 8080 || { fail "$name"; ok=0; }
+  python3 "$TESTS/drive.py" check 8888 8080 || {
+    fail "$name"
+    ok=0
+  }
   program_runs tinfoilkit-linux-x64 "$name" ${img:+kit}
   if [ -z "$img" ] && [ "$ok" = 1 ]; then
     step "the page in Chrome"
     if python3 -c "import playwright" 2> /dev/null; then
       KIT_BROWSER="$(command -v google-chrome > /dev/null && echo chrome || echo chromium)" KIT_LIBRARY_PORT=8888 \
-        KIT_AI_PORT=8080 KIT_DATA_PORT=8095 KIT_TEST_SHOTS="$SHOTS/linux" python3 "$TESTS/ui_test.py" > "$L/linux_ui.log" 2>&1 ||
+      KIT_AI_PORT=8080 KIT_DATA_PORT=8095 KIT_TEST_SHOTS="$SHOTS/linux" python3 "$TESTS/ui_test.py" > "$L/linux_ui.log" 2>&1 ||
         fail "the page in Chrome (logs/linux_ui.log)"
-      grep -E "^(FAIL|\(video only)" "$L/linux_ui.log"; tail -1 "$L/linux_ui.log"
+      grep -E "^(FAIL|\(video only)" "$L/linux_ui.log"
+      tail -1 "$L/linux_ui.log"
     else
       echo "(no Playwright here, so the page isn't checked)"
     fi
   fi
-  if [ -n "$img" ]; then docker logs kit > "$log" 2>&1; docker rm -f kit > /dev/null; else stop_kit; fi
-  if [ "$ok" = 1 ]; then grep -E "Library:|AI:|!" "$log"; else tail -25 "$log"; kit_logs "$kit" tiles.log geocoder.log routing.log; fi
+  if [ -n "$img" ]; then
+    docker logs kit > "$log" 2>&1
+    docker rm -f kit > /dev/null
+  else
+    stop_kit
+  fi
+  if [ "$ok" = 1 ]; then
+    grep -E "Library:|AI:|!" "$log"
+  else
+    tail -25 "$log"
+    kit_logs "$kit" tiles.log geocoder.log routing.log
+  fi
 }
 
 case "${1:-}" in
   mac) mac ;;
   linux) linux ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  *)
+    sed -n '2,10p' "$0"
+    exit 2
+    ;;
 esac
 echo
-[ "$FAILS" -eq 0 ] || { echo "DRIVE TEST: $FAILS FAILED (logs in $L)"; exit 1; }
+[ "$FAILS" -eq 0 ] || {
+  echo "DRIVE TEST: $FAILS FAILED (logs in $L)"
+  exit 1
+}
 echo "DRIVE TEST PASSED"

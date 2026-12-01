@@ -12,7 +12,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 src="${1:?usage: mac/build.sh KIT OUT [VERSION]}" out="${2:?usage: mac/build.sh KIT OUT [VERSION]}" version="${3:-0.0.0}"
 app="$out/Tinfoil Kit.app"
 res="$app/Contents/Resources"
-die() { echo "mac/build.sh: $*" >&2; exit 1; }
+die() {
+  echo "mac/build.sh: $*" >&2
+  exit 1
+}
 
 rm -rf "$app" "$out/TinfoilKit-Mac.zip"
 mkdir -p "$app/Contents/MacOS" "$res/kit"

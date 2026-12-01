@@ -49,7 +49,13 @@ object Roads {
       } finally {
         synchronized(lock) { building = false }
       }
-      if (failed == null) promise.resolve(null) else promise.reject(Failure("ERR_${failed.uppercase()}", messages[failed] ?: failed))
+      if (failed ==
+        null
+      ) {
+        promise.resolve(null)
+      } else {
+        promise.reject(Failure("ERR_${failed.uppercase()}", messages[failed] ?: failed))
+      }
     }
   }
 
@@ -133,9 +139,19 @@ object Roads {
 
   @JvmStatic private external fun nativeClose(roads: Long)
 
-  @JvmStatic private external fun nativeRoute(roads: Long, lat1: Double, lon1: Double, lat2: Double, lon2: Double, mode: ByteArray, heading: Double): ByteArray?
+  @JvmStatic private external fun nativeRoute(
+    roads: Long,
+    lat1: Double,
+    lon1: Double,
+    lat2: Double,
+    lon2: Double,
+    mode: ByteArray,
+    heading: Double,
+  ): ByteArray?
 
-  @JvmStatic private external fun nativeSearch(roads: Long, words: ByteArray, lat: Double, lon: Double, limit: Int): ByteArray?
+  @JvmStatic
+  private external fun nativeSearch(roads: Long, words: ByteArray, lat: Double, lon: Double, limit: Int): ByteArray?
 
-  @JvmStatic private external fun nativeNearest(roads: Long, kind: ByteArray, lat: Double, lon: Double, limit: Int): ByteArray?
+  @JvmStatic
+  private external fun nativeNearest(roads: Long, kind: ByteArray, lat: Double, lon: Double, limit: Int): ByteArray?
 }

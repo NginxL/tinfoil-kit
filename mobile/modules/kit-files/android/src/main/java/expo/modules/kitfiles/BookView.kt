@@ -118,7 +118,7 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
         response(code, mime, Piece(path, start, size), size, headers)
       } catch (e: Exception) {
         response(500, "text/plain", ByteArrayInputStream(ByteArray(0)), 0, emptyMap())
-      }
+      },
     )
   }
 
@@ -136,8 +136,8 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
         "title" to (web.title ?: ""),
         "back" to web.canGoBack(),
         "forward" to web.canGoForward(),
-        "loading" to (web.progress < 100)
-      )
+        "loading" to (web.progress < 100),
+      ),
     )
   }
 
@@ -210,7 +210,13 @@ class BookView(context: Context, appContext: AppContext) : ExpoView(context, app
 
     fun inside(url: Uri) = url.scheme == "https" && (url.host ?: "").endsWith(HOST)
 
-    fun response(status: Int, mime: String, body: InputStream, length: Long, extra: Map<String, String>): WebResourceResponse {
+    fun response(
+      status: Int,
+      mime: String,
+      body: InputStream,
+      length: Long,
+      extra: Map<String, String>,
+    ): WebResourceResponse {
       val type = mime.substringBefore(";").trim()
       val charset = Regex("charset=([^;]+)", RegexOption.IGNORE_CASE).find(mime)?.groupValues?.get(1)?.trim()
       val headers = extra + mapOf("Content-Length" to length.toString(), "Content-Security-Policy" to POLICY)

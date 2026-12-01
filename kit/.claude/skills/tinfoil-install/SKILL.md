@@ -42,12 +42,12 @@ If they pasted options from the website's kit builder (like `--recommended --reg
 
 First tell them how long the downloads take. Find their internet speed: on a Mac, if you can run commands, `networkQuality` measures it in about 20 seconds (read Downlink capacity); otherwise ask them (their plan's speed, or a speed test site like fast.com). Hours = GB × 2.2 ÷ Mbps, at best, so round up:
 
-| What downloads | Size | 10 Mbps | 100 Mbps | 500 Mbps |
-| --- | --- | --- | --- | --- |
-| The kit to try | about 10 GB | 2 hours | 15 minutes | 3 minutes |
-| Just the essentials | 20 to 55 GB | 4.5 to 12 hours | 30 minutes to 1.5 hours | 5 to 15 minutes |
-| The recommended kit | 270 to 310 GB | 2.5 to 3 days | 6 to 7 hours | 1 to 1.5 hours |
-| Everything | about 900 GB | 8 days | 20 hours | 4 hours |
+| What downloads      | Size          | 10 Mbps         | 100 Mbps                | 500 Mbps        |
+| ------------------- | ------------- | --------------- | ----------------------- | --------------- |
+| The kit to try      | about 10 GB   | 2 hours         | 15 minutes              | 3 minutes       |
+| Just the essentials | 20 to 55 GB   | 4.5 to 12 hours | 30 minutes to 1.5 hours | 5 to 15 minutes |
+| The recommended kit | 270 to 310 GB | 2.5 to 3 days   | 6 to 7 hours            | 1 to 1.5 hours  |
+| Everything          | about 900 GB  | 8 days          | 20 hours                | 4 hours         |
 
 The command gets just the kit to try, unless it has `--no-pause` or `--home-server`, which go straight on to the rest: then say how long all of it takes too. SETUP also times the connection before it downloads anything, says how long it takes, and shows the time left as it goes.
 

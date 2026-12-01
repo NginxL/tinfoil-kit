@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main     # a scheduled run starts on the default branch; the site deploys from main
+          ref: main # a scheduled run starts on the default branch; the site deploys from main
           persist-credentials: false
       - run: kit/kit plan --json > "$RUNNER_TEMP/plan.json"
         env:

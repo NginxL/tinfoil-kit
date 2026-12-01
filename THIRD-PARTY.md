@@ -31,16 +31,16 @@ The files come from ggml-org's and Unsloth's Hugging Face repos, which repackage
 
 ## Programs
 
-| Program | License |
-| --- | --- |
-| llama.cpp (llama-server) | MIT |
-| kiwix-tools (kiwix-serve) | GPL-3.0 |
-| Eclipse Temurin (Java) | GPL-2.0 with Classpath Exception |
-| go-pmtiles | BSD-3-Clause |
-| GraphHopper | Apache 2.0 |
-| Photon | Apache 2.0 |
-| MapLibre GL JS | BSD-3-Clause |
-| Ollama (optional, off by default) | MIT |
+| Program                           | License                          |
+| --------------------------------- | -------------------------------- |
+| llama.cpp (llama-server)          | MIT                              |
+| kiwix-tools (kiwix-serve)         | GPL-3.0                          |
+| Eclipse Temurin (Java)            | GPL-2.0 with Classpath Exception |
+| go-pmtiles                        | BSD-3-Clause                     |
+| GraphHopper                       | Apache 2.0                       |
+| Photon                            | Apache 2.0                       |
+| MapLibre GL JS                    | BSD-3-Clause                     |
+| Ollama (optional, off by default) | MIT                              |
 
 ## In this repo
 
