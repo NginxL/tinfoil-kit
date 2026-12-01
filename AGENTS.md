@@ -26,6 +26,7 @@ How it all works, and why: [docs/DESIGN.md](docs/DESIGN.md). Releases: [docs/REL
 | `mac/` | The Mac app: a door to SETUP and the launcher (`TinfoilKit.m`, one Cocoa file, and `app.sh`), for the website's Mac download once Apple's signing is set up; until then releases leave it out and the website offers no download. `build.sh` builds it; `.github/release.sh` signs and notarizes it |
 | `kit/.claude/skills/` | Skills for AI agents that set up or use a kit, with the exact commands, what they print and what to do when they fail: `tinfoil-install`, `tinfoil-update`, `tinfoil-data` (what goes in the kit), `tinfoil-status` (check it, fix it, open it), `tinfoil-home-server`, `tinfoil-copy` (a copy on another drive) and `tinfoil-uninstall`. They ship in releases, so an agent in a kit's app folder finds them |
 | `kit/GUIDE.md` | The printable guide that lives in a kit |
+| `.claude/skills/` | Skills for agents working on this repo: `copy-style`, how the words people see read |
 | `site/` | The website, tinfoilkit.com: [The website](#the-website) |
 | `mobile/` | The phone app, Tinfoil Kit for iPhone and Android: [The phone app](#the-phone-app) |
 | `tests/` | Mocks of every download source and server, and the tests that run against them (DESIGN.md, "Tests") |
@@ -56,6 +57,7 @@ Writing:
 - Keep code, docs and copy slim and written for humans. No filler. Comments explain why, not history.
 - Keep the number of files small.
 - Always "Tinfoil Kit" in full. Headings and buttons in sentence case.
+- Words people see, in the app, the kit page and the site, follow Apple's writing guidance; only a safety warning about someone hurt, sick or in danger now takes the CDC's crisis style. Read the `copy-style` skill (`.claude/skills/copy-style/SKILL.md`) before writing any.
 - Never write "2 TB" or an update interval anywhere: the drive's size isn't the point, and people update whenever they like.
 
 The kit:
