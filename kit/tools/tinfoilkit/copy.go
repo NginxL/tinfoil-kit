@@ -2221,6 +2221,11 @@ func (n *notesServer) startCopy(ask map[string]any) (map[string]any, error) {
 		cmd.Wait()
 		n.copying.mu.Lock()
 		defer n.copying.mu.Unlock()
+		// Another copy may have started once this one's copy.json said done, before its program had quite ended:
+		// copy.json is that one's now
+		if n.copying.cmd != cmd {
+			return
+		}
 		n.copying.cmd = nil
 		// a copy that ended before saying how in copy.json: what it printed last says why
 		if job := n.copySaid(); contains(copyRunning, fmt.Sprint(job["step"])) {
