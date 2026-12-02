@@ -1,5 +1,5 @@
 import { expect, test } from "@jest/globals";
-import { gunzipSync, strFromU8 } from "fflate";
+import { gzipSync, gunzipSync, strFromU8, strToU8 } from "fflate";
 
 import {
   type Area,
@@ -9,6 +9,7 @@ import {
   Entries,
   head,
   HEADER,
+  merge,
   plan,
   readDirectory,
   readHeader,
@@ -18,6 +19,7 @@ import {
   writeHeader,
   type Header,
 } from "./pmtiles";
+import { place } from "./places";
 import { concat, tile, world } from "./test-map";
 
 const base = (z: number) => (4 ** z - 1) / 3;
@@ -234,3 +236,104 @@ test("a directory too big for the first read goes into leaves, the root still in
   for (const col of ["ids", "offsets", "lengths", "runs"] as const)
     expect(back[col].subarray(0, back.n)).toEqual(tiles[col].subarray(0, tiles.n));
 });
+
+// Planning a big area is the heaviest work the app does, and the app can't answer a tap while its JavaScript is busy:
+// done at once, it held a phone for seconds, so it goes in steps. A made-up world with as many tiles as New York and the
+// states beside it have, in leaves as big as Protomaps' builds have, read with a short wait each time as a phone's are.
+test("a big area's map is worked out in steps, never long at once, so the app keeps answering", async () => {
+  const area: Area = { world: 7, detail: 15, boxes: place(NEW_YORK)!.boxes };
+  const [w, s, e, n] = place(NEW_YORK)!.bbox;
+  const ranges: [number, number][] = [[0, base(8)]];
+  for (let z = 8; z <= 15; z++) ranges.push(...cover([w - 2, s - 1.5, e + 2, n + 1.5], z));
+  const tiles = new Entries();
+  let at = 0;
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  for (const [a, b] of merge(ranges))
+    for (let id = a; id < b; id++) {
+      const k = tiles.n - 1;
+      // one in ten is the sea's, the same bytes as the tile before when that one's the sea's too
+      if (random() < 0.1 && k >= 0 && tiles.offsets[k] === 0 && tiles.ids[k] + tiles.runs[k] === id) tiles.runs[k]++;
+      else if (random() < 0.1) tiles.push(id, 0, 1000, 1);
+      else {
+        const length = 500 + Math.floor(random() * 6000);
+        tiles.push(id, at, length, 1);
+        at += length;
+      }
+    }
+  const root = new Entries();
+  const leaves: Uint8Array[] = [];
+  for (let k = 0, offset = 0; k < tiles.n; k += 65536) {
+    const leaf = gzipSync(writeDirectory(tiles, k, Math.min(tiles.n, k + 65536)));
+    root.push(tiles.ids[k], offset, leaf.length, 0);
+    leaves.push(leaf);
+    offset += leaf.length;
+  }
+  const top = gzipSync(writeDirectory(root));
+  const meta = gzipSync(strToU8(JSON.stringify({ name: "made up", vector_layers: [] })));
+  const below = concat(leaves);
+  const file = concat([
+    writeHeader({
+      ...HEAD,
+      rootOffset: HEADER,
+      rootLength: top.length,
+      metadataOffset: HEADER + top.length,
+      metadataLength: meta.length,
+      leavesOffset: HEADER + top.length + meta.length,
+      leavesLength: below.length,
+      dataOffset: HEADER + top.length + meta.length + below.length,
+      dataLength: at,
+      tileEntries: tiles.n,
+    }),
+    top,
+    meta,
+    below,
+  ]);
+  const read = async (offset: number, length: number) => {
+    await new Promise((done) => setTimeout(done, 5));
+    return file.slice(offset, offset + length);
+  };
+
+  let last = performance.now();
+  let longest = 0;
+  const tick = setInterval(() => {
+    longest = Math.max(longest, performance.now() - last);
+    last = performance.now();
+  }, 1);
+  try {
+    const p = await plan(read, area);
+    await head(p, area, { lon: -74, lat: 40.7, zoom: 12 });
+    expect(p.tiles.n).toBeGreaterThan(500_000);
+  } finally {
+    clearInterval(tick);
+  }
+  expect(Math.max(longest, performance.now() - last)).toBeLessThan(250); // ms
+}, 120_000);
+
+const NEW_YORK = "us/new-york+us/connecticut+us/massachusetts+us/new-jersey+us/pennsylvania+us/rhode-island+us/vermont";
+const HEAD: Header = {
+  rootOffset: 0,
+  rootLength: 0,
+  metadataOffset: 0,
+  metadataLength: 0,
+  leavesOffset: 0,
+  leavesLength: 0,
+  dataOffset: 0,
+  dataLength: 0,
+  addressedTiles: 0,
+  tileEntries: 0,
+  tileContents: 0,
+  clustered: true,
+  internalCompression: 2,
+  tileCompression: 2,
+  tileType: 1,
+  minZoom: 0,
+  maxZoom: 15,
+  minLon: -180,
+  minLat: -85,
+  maxLon: 180,
+  maxLat: 85,
+  centerZoom: 0,
+  centerLon: 0,
+  centerLat: 0,
+};

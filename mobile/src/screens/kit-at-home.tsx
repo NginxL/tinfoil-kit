@@ -35,6 +35,7 @@ import {
 import { allow } from "@/kit/permissions";
 import { spaceLeft } from "@/kit/qa";
 import { store, useKit } from "@/kit/store";
+import { KitPanel } from "@/screens/testing";
 import { column, space, useColors } from "@/theme";
 
 const LOOK = 4; // seconds to look for kits on the Wi-Fi
@@ -146,6 +147,7 @@ function Connect() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={column}
     >
+      <KitPanel />
       <Group
         label="On this Wi-Fi"
         footer={
@@ -295,6 +297,7 @@ function Copy({ kit }: { kit: HomeKit }) {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
+      <KitPanel />
       {problem ? (
         <Group footer={why(problem)}>
           {problem instanceof KitError && problem.problem === "code" ? (

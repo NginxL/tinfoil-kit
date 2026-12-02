@@ -15,6 +15,7 @@ import { percent, statusLine, timeLeft } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { useJar } from "@/kit/tips";
 import { ReadyCard } from "@/screens/guide";
+import { DownloadsPanel, TipCardPanel } from "@/screens/testing";
 import { column, space } from "@/theme";
 
 const byId = new Map(catalog.map((b) => [b.id, b]));
@@ -130,6 +131,7 @@ export function Library() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
       <MenuButton title="Reading" />
+      <DownloadsPanel />
       <NoInternet />
       {getting.length === 0 ? <DownloadBand /> : null /* each book's own row shows how it's going */}
       {mine.length === 0 ? <ReadyCard /> : null}
@@ -184,6 +186,7 @@ export function Library() {
           ))}
         </Group>
       ) : null}
+      <TipCardPanel />
       {jar.library && !offline && ready.length > 0 && !tipped && !noTipCard ? <TipCard /> : null}
       <PageEnd />
     </ScrollView>

@@ -256,13 +256,12 @@ function fileStorage(): Storage {
 
 export const store = createStore(fileStorage());
 
-// The state, or a part of it, so a screen redraws only when that part changes, not with each download's progress, which
-// changes the state every second. A part is a value as the state holds it, such as items or one book, or a string,
-// number or boolean worked out from it: never a new object or list, which would be new each time and redraw forever.
-export function useKit(): State;
-export function useKit<T>(pick: (s: State) => T): T;
-export function useKit<T>(pick?: (s: State) => T): State | T {
-  return useSyncExternalStore<State | T>(store.subscribe, pick ? () => pick(store.get()) : store.get);
+// A part of the state, so a screen redraws only when that part changes, not with each download's progress, which
+// changes the state every second: the whole state redrew every screen that took it, and froze the app. A part is a
+// value as the state holds it, such as items or one book, or a string, number or boolean worked out from it: never a
+// new object or list, which would be new each time and redraw forever. The lint rules in eslint.config.js hold to it.
+export function useKit<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore(store.subscribe, () => pick(store.get()));
 }
 
 export function useLoaded(): boolean {

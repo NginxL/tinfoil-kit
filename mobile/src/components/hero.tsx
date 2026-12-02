@@ -22,6 +22,7 @@ export function Hero({
   kicker,
   icon,
   title,
+  fit,
   text,
   children,
   testID,
@@ -31,6 +32,7 @@ export function Hero({
   kicker?: string;
   icon?: keyof typeof icons; // before the kicker
   title: string;
+  fit?: boolean; // the title on one line, a little smaller where it has to be
   text?: string;
   children?: ReactNode;
   testID?: string;
@@ -51,7 +53,13 @@ export function Hero({
             <Text style={[styles.kickText, { color: c.onAccent }]}>{kicker}</Text>
           </View>
         ) : null}
-        <Text accessibilityRole="header" style={[styles.title, { color: c.onAccent }]}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={fit ? 1 : undefined}
+          adjustsFontSizeToFit={fit}
+          minimumFontScale={0.7}
+          style={[styles.title, { color: c.onAccent }]}
+        >
           {title}
         </Text>
         {text ? <Text style={[styles.text, { color: c.onAccent }]}>{text}</Text> : null}

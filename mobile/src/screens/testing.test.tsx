@@ -3,10 +3,19 @@ import { act, fireEvent, render, screen, userEvent } from "@testing-library/reac
 import { Alert, Share } from "react-native";
 
 import { catalog } from "@/kit/catalog";
-import { fake, faked, tapper } from "@/kit/qa";
+import { faked, showPanels, tapper, unfake } from "@/kit/qa";
 import { store } from "@/kit/store";
 
-import { Testing } from "./testing";
+import {
+  AskPanel,
+  DownloadsPanel,
+  KitPanel,
+  SupportersPanel,
+  TalkPanel,
+  Testing,
+  TipCardPanel,
+  TipsPanel,
+} from "./testing";
 
 const mockRemoved: string[] = [];
 const mockEmptied: string[] = [];
@@ -38,7 +47,8 @@ const [one] = catalog;
 
 afterEach(async () => {
   mockRemoved.length = mockEmptied.length = 0;
-  fake({ ai: undefined, full: false, failing: false, locked: false });
+  unfake();
+  showPanels(false);
   await act(async () => store.startOver(false));
   jest.restoreAllMocks();
 });
@@ -82,6 +92,12 @@ test("it says what the build is, and pretends what the menu says", async () => {
   expect(faked().dictation).toBe("failing");
   await user.press(screen.getByText("As the phone has it"));
   expect(faked().dictation).toBeUndefined();
+
+  // One tap at the top turns every pretend setting off
+  expect(screen.getByRole("button", { name: "Reset all testing settings, 3 on now" })).toBeOnTheScreen();
+  await user.press(screen.getByTestId("unfake"));
+  expect(faked()).toEqual({});
+  expect(screen.getByRole("button", { name: "Reset all testing settings, None on now" })).toBeDisabled();
 });
 
 test("what the app keeps leaves out the codes and keys that let a phone in, as bug reports are public", async () => {
@@ -106,4 +122,60 @@ test("the first screen again keeps the books", async () => {
   await act(async () => alert.mock.calls[0][2]![1].onPress!());
   expect(store.get().welcomed).toBe(false);
   expect(store.get().items[one.id]).toBeDefined();
+});
+
+test("the tips' testing settings show on the screens they change, in magenta, once the menu says to", async () => {
+  await render(
+    <>
+      <TipsPanel />
+      <SupportersPanel />
+      <TipCardPanel />
+    </>,
+  );
+  expect(screen.queryByTestId("panel-tips")).toBeNull(); // till the menu shows them
+  await act(async () => showPanels(true));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("radio", { name: "Go through" }));
+  expect(faked().tips).toBe("work");
+  await user.press(screen.getByRole("radio", { name: "b" }));
+  expect(faked().tipVersion).toBe("b");
+  await act(async () => fireEvent(screen.getByLabelText("Pretend supporters"), "valueChange", true));
+  expect(faked().supporters).toBe(true);
+  const card = screen.getByLabelText("Show the tip card, whatever the website says");
+  await act(async () => fireEvent(card, "valueChange", true));
+  expect(faked().tipCard).toBe(true);
+  await user.press(screen.getByRole("radio", { name: "The real store" }));
+  expect(faked().tips).toBeUndefined();
+  await act(async () => showPanels(false));
+  expect(screen.queryByTestId("panel-tips")).toBeNull();
+});
+
+test("and every other testing setting, on the screens it changes", async () => {
+  await act(async () => showPanels(true));
+  await render(
+    <>
+      <AskPanel />
+      <TalkPanel />
+      <DownloadsPanel />
+      <KitPanel />
+    </>,
+  );
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("radio", { name: "Ready, but every answer fails" }));
+  expect(faked().ai).toBe("failing");
+  await user.press(screen.getAllByRole("radio", { name: "The microphone not allowed" })[1]); // Send feedback's
+  expect(faked().dictation).toBe("denied");
+  expect(screen.getAllByRole("radio", { name: "The microphone not allowed", checked: true })).toHaveLength(2);
+  for (const [label, key] of [
+    ["The phone is full", "full"],
+    ["Downloads fail", "failing"],
+    ["No internet", "offline"],
+    ["A kit takes no codes", "locked"],
+    ["Copies aren't the original", "differs"],
+  ] as const) {
+    await act(async () => fireEvent(screen.getByLabelText(label), "valueChange", true));
+    expect(faked()[key]).toBe(true);
+  }
+  await act(async () => unfake());
+  expect(screen.getByLabelText("No internet").props.value).toBe(false);
 });

@@ -64,15 +64,13 @@ export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 // At the top of each part of the app while anything downloads: how many, how far along all together, and what it's
-// waiting for, if anything. A tap opens Downloads.
+// waiting for, if anything. A tap opens Downloads. The Map tab has its own, for the map and its directions (map.tsx).
 export function DownloadBand({ style }: { style?: StyleProp<ViewStyle> }) {
-  const c = useColors();
   const going = useOverall();
   const offline = useOffline();
   const onWifi = useOnWifi();
   const cellular = useKit((s) => s.cellular);
   if (!going) return null;
-  const all = going.total ? Math.floor((100 * going.received) / going.total) : 0;
   const title = offline
     ? "Waiting for the internet"
     : !onWifi && !cellular
@@ -80,24 +78,53 @@ export function DownloadBand({ style }: { style?: StyleProp<ViewStyle> }) {
       : going.count > 1
         ? `Downloading ${Math.min(going.count, going.done + 1)} of ${going.count}`
         : "Downloading";
-  // The shadow outside, and the bar along the bottom clipped to the pill's round ends inside
+  return (
+    <Band
+      testID="download-band"
+      title={title}
+      value={going.total ? Math.floor((100 * going.received) / going.total) : 0}
+      hint="Opens Downloads"
+      onPress={() => router.push("/downloads")}
+      style={style}
+    />
+  );
+}
+
+// A download's pill: what it's doing, how far along, and a bar along the bottom, clipped to the pill's round ends
+// inside, with the shadow outside
+export function Band({
+  title,
+  value,
+  hint,
+  onPress,
+  testID,
+  style,
+}: {
+  title: string;
+  value?: number; // 0 to 100, when it can be told
+  hint: string;
+  onPress(): void;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const c = useColors();
   return (
     <View style={[styles.going, style]}>
       <Pressable
-        testID="download-band"
+        testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`${title}, ${all}%`}
-        accessibilityHint="Opens Downloads"
-        onPress={() => router.push("/downloads")}
+        accessibilityLabel={value === undefined ? title : `${title}, ${value}%`}
+        accessibilityHint={hint}
+        onPress={onPress}
         style={({ pressed }) => [styles.goingPill, { backgroundColor: pressed ? c.pressed : c.cell }]}
       >
         <Icon name="download" color={c.accent} size={26} />
         <Text numberOfLines={1} style={[styles.goingTitle, { color: c.ink }]}>
           {title}
         </Text>
-        <Text style={[styles.goingNumber, { color: c.ink }]}>{all}%</Text>
+        {value === undefined ? null : <Text style={[styles.goingNumber, { color: c.ink }]}>{value}%</Text>}
         <Icon name="forward" color={c.mute} size={14} />
-        <View style={[styles.goingBar, { width: `${all}%`, backgroundColor: c.accent }]} />
+        <View style={[styles.goingBar, { width: `${value ?? 0}%`, backgroundColor: c.accent }]} />
       </Pressable>
     </View>
   );

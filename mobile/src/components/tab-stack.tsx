@@ -1,11 +1,12 @@
 import { Stack } from "expo-router";
-import { useRef, useState, type ComponentRef } from "react";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { useRef, useState, type ComponentRef, type ReactElement } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { Icon, icons } from "@/components/icon";
 import { space, useColors } from "@/theme";
 
-// iOS 26's bar stays clear over the page, and the phone frosts it once the page scrolls under it
+// iOS 26's bar stays clear over the page, which scrolls under it
 const clear = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 26;
 
 // The headers every stack shares: the phone's own, over the page's color, with the accent on iOS's buttons. Android
@@ -22,11 +23,53 @@ export function useHeader() {
   };
 }
 
+// What scrolls up under iOS 26's clear bar fades into the page as it goes, as chat apps have it: each screen of a
+// stack gets the fade (its screenLayout), in place of the phone's own frosting (FADED), which missed Ask's chat. The
+// download guide, a sheet, keeps the phone's, which works there.
+export const FADED = { scrollEdgeEffects: { top: "hidden" as const } };
+
+export function faded({ children }: { children: ReactElement }) {
+  return (
+    <>
+      {children}
+      <TopFade />
+    </>
+  );
+}
+
+const FADE = 24; // over the bottom of the bar, so nothing fades before it reaches the bar
+
+// Over the part of the screen the bar covers: the screen starts at the top, under the bar, which reaches down as far
+// as the header's height. Measured, so a screen that starts below the bar gets none.
+function TopFade() {
+  const c = useColors();
+  const header = useHeaderHeight(); // with the status bar, and none where the screen has no header
+  const fade = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState<number>(); // where the screen starts on the phone's screen
+  if (!clear || !header) return null;
+  const under = top === undefined ? 0 : header - top;
+  const solid = under > FADE ? Math.round((100 * (under - FADE)) / under) : 0;
+  return (
+    <View
+      ref={fade}
+      pointerEvents="none"
+      onLayout={() => fade.current?.measureInWindow((x, y) => setTop(Math.round(y)))}
+      style={[
+        styles.fade,
+        under > FADE && {
+          height: under,
+          backgroundImage: `linear-gradient(${c.background} ${solid}%, ${c.background}00)`,
+        },
+      ]}
+    />
+  );
+}
+
 // Each part of the app is a stack, its title at the left beside the menu's button (MenuButton), as chat apps have it
 export function TabStack({ title }: { title: string }) {
   const header = useHeader();
   return (
-    <Stack screenOptions={header}>
+    <Stack screenOptions={{ ...header, ...FADED }} screenLayout={faded}>
       <Stack.Screen name="index" options={{ title }} />
     </Stack>
   );
@@ -167,6 +210,7 @@ function More({ menu }: { menu: MenuItem[][] }) {
 }
 
 const styles = StyleSheet.create({
+  fade: { position: "absolute", top: 0, left: 0, right: 0 },
   menu: {
     position: "absolute",
     minWidth: 200,

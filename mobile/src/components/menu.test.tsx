@@ -74,7 +74,7 @@ function Open() {
   return <Text>{useOpenChat() ?? "none"}</Text>;
 }
 
-test("the menu opens Downloads and Settings over the tabs, a chat or a new one in Ask, each from a page over the tabs too", async () => {
+test("the menu opens Settings over the tabs, a chat or a new one in Ask, each from a page over the tabs too", async () => {
   const user = userEvent.setup();
   await act(async () => {
     chats.put(chat("a", 1));
@@ -87,17 +87,21 @@ test("the menu opens Downloads and Settings over the tabs, a chat or a new one i
     </>
   );
   const { rerender } = await render(shown());
-  await user.press(screen.getByTestId("menu-downloads"));
-  expect(mockPush).toHaveBeenLastCalledWith("/downloads");
+  expect(screen.queryByTestId("menu-downloads")).toBeNull(); // in Settings
+  await user.press(screen.getByTestId("menu-settings"));
+  expect(mockPush).toHaveBeenLastCalledWith("/settings");
   expect(mockDismissAll).not.toHaveBeenCalled(); // from a tab
 
   mockPath = "/settings/testing"; // a page inside Settings, as a wide screen's column is beside it
   await rerender(shown());
   await user.press(screen.getByTestId("menu-settings"));
   expect(mockDismissTo).toHaveBeenLastCalledWith("/settings"); // back to Settings' top
-  await user.press(screen.getByTestId("menu-downloads"));
-  expect(mockDismissAll).toHaveBeenCalledTimes(1); // Settings goes first
-  expect(mockPush).toHaveBeenLastCalledWith("/downloads");
+
+  mockPath = "/downloads"; // another page over the tabs, which goes first
+  await rerender(shown());
+  await user.press(screen.getByTestId("menu-settings"));
+  expect(mockDismissAll).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenLastCalledWith("/settings");
 
   await user.press(screen.getByText("Chat a"));
   expect(mockDismissAll).toHaveBeenCalledTimes(2);

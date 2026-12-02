@@ -12,13 +12,25 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { router, Stack } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  AccessibilityInfo,
+  FlatList,
+  Keyboard,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Route, RouteMode } from "../../modules/kit-files";
 
 import { Button } from "@/components/button";
-import { DownloadBand, Group, Kicker, NoInternet, Prep, Row, SearchField, useOffline } from "@/components/group";
+import { Band, Group, Kicker, NoInternet, Prep, Row, SearchField, useOffline } from "@/components/group";
 import { Hero, MapArt, PhoneArt } from "@/components/hero";
 import { Icon } from "@/components/icon";
 import { MenuButton, openMenu, useWide } from "@/components/menu";
@@ -27,12 +39,11 @@ import { Progress } from "@/components/progress";
 import { mapDay, mapsPath, mapStyle, newer, newestDay, WORLD } from "@/kit/maps";
 import { findPlaces, partsOf, place, within, type Place } from "@/kit/places";
 import { getTrip, sawHere, setTrip, useTrip } from "@/kit/roads";
-import { MAP, mapLine, timeLeft } from "@/kit/status";
+import { useMapGoing, type MapGoing } from "@/kit/status";
 import { store, useKit, type MapDownload } from "@/kit/store";
 import {
   allowed,
   GuideCard,
-  RoadsNote,
   RoadsPrep,
   TripCard,
   TripLayers,
@@ -40,6 +51,7 @@ import {
   useTripCamera,
   useWay,
 } from "@/screens/directions";
+import { DownloadsPanel } from "@/screens/testing";
 import { column, radius, space, useColors } from "@/theme";
 
 // How the map follows the person along the way: tilted to see the road ahead, and closer in the slower they go
@@ -114,12 +126,9 @@ function Picker({
     else get(p.id);
   };
   const day = mine && mapDay(mine.file);
-  // Directions for the place: on their way, or a way to get them for the map on the phone
-  const ways = roadsDownload
-    ? place(roadsDownload.place)
-    : mine && roads?.place !== mine.place
-      ? place(mine.place)
-      : undefined;
+  const going = useMapGoing(useOffline());
+  // A way to get directions for the map on the phone, when they're neither on it nor coming
+  const ways = !roadsDownload && mine && roads?.place !== mine.place ? place(mine.place) : undefined;
   return (
     <>
       {onDone ? null : <MenuButton title={mine ? "Your map" : "Map"} />}
@@ -134,10 +143,10 @@ function Picker({
         initialNumToRender={2}
         ListHeaderComponent={
           <>
+            <DownloadsPanel />
             <NoInternet />
-            {download ? null : <DownloadBand />}
-            {download ? (
-              <Downloading d={download} />
+            {going && download ? (
+              <Going g={going} />
             ) : !mine ? (
               // Till there's a map, the card the guide starts with; out of the way of what's found as you type
               typed ? null : (
@@ -178,7 +187,7 @@ function Picker({
                 ) : null}
               </Prep>
             )}
-            {ways ? <RoadsPrep p={ways} d={roadsDownload} /> : null}
+            {going && !download ? <Going g={going} /> : ways ? <RoadsPrep p={ways} /> : null}
             <SearchField
               testID="map-search"
               value={typed}
@@ -228,40 +237,69 @@ function Picker({
   );
 }
 
-// As a book's download looks in Reading, with a way to stop it
-function Downloading({ d }: { d: MapDownload }) {
-  const offline = useOffline();
-  const failed = d.status === "failed";
-  const paused = !failed && (offline || d.waiting === "internet");
+const SOON = "Search and directions work once they finish downloading.";
+
+// The map and its directions as one download (useMapGoing), as a book's looks in Reading: one bar for both, and one
+// Stop
+function Going({ g }: { g: MapGoing }) {
   return (
     <>
-      <Group footer="The map downloads only while the app is open, and keeps your screen on until it's done.">
+      <Group footer="The map and directions download only while the app is open, and keep your screen on until they're ready.">
         <Row
           testID="map-download"
-          above={
-            <Kicker
-              text={failed ? "Stopped" : paused ? "Paused" : "Downloading"}
-              tone={failed ? "stopped" : paused ? "paused" : undefined}
-            />
-          }
-          title={place(d.place)?.name ?? d.place}
-          detail={mapLine(d, timeLeft(MAP, d.received, d.total))}
+          above={<Kicker text={g.kicker} tone={g.tone} />}
+          title={place(g.place)?.name ?? g.place}
+          detail={g.line}
           below={
-            failed ? null : (
-              <Progress
-                value={d.status === "downloading" && d.total ? Math.floor((100 * d.received) / d.total) : undefined}
-                moving={!d.waiting && d.status !== "queued"}
-                paused={paused}
-              />
+            g.failed ? null : (
+              <Progress value={g.value} moving={g.kicker !== "Waiting"} paused={g.kicker === "Paused"} />
             )
           }
-          onPress={failed ? () => store.getMap(d.place, d.from) : undefined}
+          onPress={g.retry}
         />
       </Group>
       <View style={styles.stop}>
-        <Button testID="map-stop" plain title="Stop" onPress={() => store.stopMap()} />
+        <Button
+          testID="map-stop"
+          plain
+          title="Stop"
+          onPress={() => {
+            store.stopMap();
+            store.stopRoads();
+          }}
+        />
       </View>
     </>
+  );
+}
+
+// Over the map while a new one or its directions come: what's going and how far along, which a tap opens the places
+// with, where the whole of it shows with Stop, or tries again
+function MapBand({ g, style }: { g: MapGoing; style: StyleProp<ViewStyle> }) {
+  const m = useKit((s) => s.mapDownload);
+  const offline = useOffline();
+  const title = g.failed
+    ? "Stopped. Tap to try again."
+    : offline || g.kicker === "Paused"
+      ? "Waiting for the internet"
+      : g.line.startsWith("Waiting for Wi-Fi")
+        ? "Waiting for Wi-Fi"
+        : g.kicker === "Preparing directions"
+          ? "Preparing directions"
+          : m
+            ? "Downloading the map"
+            : g.kicker === "Waiting"
+              ? "Waiting to download"
+              : "Downloading directions";
+  return (
+    <Band
+      testID="map-band"
+      title={title}
+      value={g.failed ? undefined : g.value}
+      hint={g.retry ? "Tries again" : "Shows how it's going"}
+      onPress={g.retry ?? (() => router.push("/map/places"))}
+      style={style}
+    />
   );
 }
 
@@ -279,6 +317,17 @@ function Shown({
   const c = useColors();
   const top = useSafeAreaInsets().top + space.s;
   const wide = useWide(); // the menu is a column beside the map
+  const going = useMapGoing(useOffline());
+  const roads = useKit((s) => s.roads);
+  const roadsDownload = useKit((s) => s.roadsDownload);
+  // Search and directions come with the place's road data: while it's on its way, the search button says so
+  const coming = roads?.place !== id && roadsDownload?.place === id;
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    if (!told) return;
+    const soon = setTimeout(() => setTold(false), 4000);
+    return () => clearTimeout(soon);
+  }, [told]);
   const p = place(id);
   const name = p?.name ?? id;
   const style = useMemo(() => mapStyle(mapsPath(), file, p?.langs ?? []), [file, p]);
@@ -353,7 +402,7 @@ function Shown({
       </View>
       <View style={[styles.over, { top }]} pointerEvents="box-none">
         <NoInternet style={styles.onMap} />
-        <DownloadBand style={styles.onMap} />
+        {going ? <MapBand g={going} style={styles.onMap} /> : null}
         <View style={[styles.bar, guided && styles.right]} pointerEvents="box-none">
           {guided ? null : (
             <>
@@ -385,8 +434,14 @@ function Shown({
                 testID="map-search"
                 accessibilityRole="search"
                 accessibilityLabel={`Find an address or place in ${name}`}
-                onPress={() => router.push("/map/search")}
-                style={[styles.search, styles.float, { backgroundColor: c.cell }]}
+                accessibilityHint={coming ? SOON : undefined}
+                accessibilityState={{ disabled: coming }}
+                onPress={() => {
+                  if (!coming) return router.push("/map/search");
+                  setTold(true);
+                  AccessibilityInfo.announceForAccessibility(SOON);
+                }}
+                style={[styles.search, styles.float, { backgroundColor: c.cell }, coming && styles.off]}
               >
                 <Icon name="search" color={c.mute} size={16} />
                 <Text style={[styles.searchText, { color: c.mute }]} numberOfLines={1}>
@@ -406,6 +461,11 @@ function Shown({
             <Icon name="locate" color={c.accent} size={18} />
           </Pressable>
         </View>
+        {told && coming ? (
+          <View testID="map-soon" style={[styles.note, styles.float, { backgroundColor: c.cell }]}>
+            <Text style={{ color: c.ink }}>{SOON}</Text>
+          </View>
+        ) : null}
         {me === "finding" ? (
           <View style={[styles.note, styles.float, { backgroundColor: c.cell }]}>
             <Text style={{ color: c.ink }}>Finding where you are</Text>
@@ -431,19 +491,6 @@ function Shown({
             <Text style={{ color: c.ink }}>This map can&apos;t be shown. Tap to get it again.</Text>
           </Pressable>
         ) : null}
-        {download ? (
-          <Pressable
-            testID="map-download"
-            onPress={download.status === "failed" ? () => store.getMap(download.place, download.from) : undefined}
-            style={[styles.note, styles.float, { backgroundColor: c.cell }]}
-          >
-            <Text style={{ color: c.ink }}>
-              {place(download.place)?.name ?? download.place}:{" "}
-              {mapLine(download, timeLeft(MAP, download.received, download.total))}
-            </Text>
-          </Pressable>
-        ) : null}
-        {p ? <RoadsNote p={p} style={[styles.note, styles.float, { backgroundColor: c.cell }]} /> : null}
       </View>
       {p && guided ? <GuideCard p={p} trip={trip} guided={guided} onLayout={setCard} /> : null}
       {p && !guided ? <TripCard p={p} trip={trip} way={way} onLayout={setCard} /> : null}
@@ -503,6 +550,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   searchText: { fontSize: 15, flexShrink: 1 },
+  off: { opacity: 0.5 }, // waiting for what it needs
   note: { paddingHorizontal: space.l, paddingVertical: space.m, borderRadius: radius.group },
   onMap: { alignSelf: "stretch", marginHorizontal: 0, marginBottom: 0, boxShadow: "0px 2px 10px rgba(0, 0, 0, 0.18)" },
 });

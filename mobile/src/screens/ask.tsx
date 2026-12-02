@@ -40,6 +40,7 @@ import { useOverall, type Overall } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { Getting } from "@/screens/downloads";
 import { ReadyCard } from "@/screens/guide";
+import { AskPanel } from "@/screens/testing";
 import { column, radius, space, useColors } from "@/theme";
 import {
   canCopy,
@@ -84,8 +85,6 @@ const chatText = (chat: Chat) =>
 
 // Room under the bar at the top for the question brought up there: the bar's glass blurs what's just under it too
 const GAP = space.s;
-
-// Under the box, and on each answer shared: once, rather than under every answer
 
 // A question asked before any book was in, which the AI wasn't asked
 const NO_BOOKS = "ERR_NO_BOOKS_YET";
@@ -335,7 +334,7 @@ export function Ask() {
   }
 
   // More: how Tinfoil Kit works, and in a chat, sharing, printing or deleting it
-  const more: MenuItem[][] = [[{ icon: "help", label: "How Tinfoil Kit works", onPress: () => router.push("/intro") }]];
+  const more: MenuItem[][] = [[{ icon: "help", label: "How it works", onPress: () => router.push("/intro") }]];
   if (chat)
     more.push(
       [
@@ -372,11 +371,18 @@ export function Ask() {
     <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={top}>
       <ScrollView
         ref={scroll}
+        testID="chat"
         contentInsetAdjustmentBehavior="automatic"
+        // The scroll bar's place set here, not from iOS's safe area: a chat opened from the menu is laid out while the
+        // menu holds the screen over to the right, and iOS keeps the part of the screen off its edge as the safe area
+        // after it slides back, which put the bar that far in, through the chat
+        automaticallyAdjustsScrollIndicatorInsets={false}
+        scrollIndicatorInsets={{ top: under, right: insets.right }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[column, styles.page]}
         onLayout={() => scroll.current?.measureInWindow((x, y, w, height) => setBox({ height, y }))}
       >
+        <AskPanel />
         <NoInternet />
         {chat ? <DownloadBand /> : null /* before the first question, the card that leads Ask shows them */}
         {chat ? (
@@ -542,6 +548,7 @@ function GettingReady({ going, asking }: { going: Overall; asking?: string }) {
       kicker="While you have internet"
       icon="wifi"
       title="Getting your phone ready"
+      fit
     >
       <HeroBar parts={[going.received / Math.max(1, going.total)]} label={`${all}% downloaded`} />
       <HeroNumbers left={`${all}%`} right={[so, how].filter(Boolean).join(" · ")} />
@@ -578,8 +585,8 @@ const side = { top: space.xs, bottom: space.xs };
 
 // The box at the bottom, a pill over the page: the question, the microphone, where the phone turns speech into text
 // (speech.ts), so what's said shows as it's heard and goes in the box to send, and the round button that sends it, or
-// stops the answer being written. While the phone is online, a band above it says the internet comes first; Ask still
-// answers.
+// stops the answer being written. While the phone is online, a band above it says the internet comes first and that
+// AI can make mistakes, in place of the line under the box: one caution at a time. Ask still answers.
 function Composer({
   field,
   value,
@@ -621,6 +628,7 @@ function Composer({
   const can = writing || (value.trim().length > 0 && !listening); // what's being said goes in the box once it stops
   const waiting = talk.state === "asking" || talk.state === "downloading";
   const mic = talk.state !== "checking" && talk.state !== "unsupported";
+  const band = online && !off && !notice;
   // Refused the microphone, the next tap asks again, or says where to turn it on (permissions.ts)
   function onMic() {
     if (talk.state === "needs-model")
@@ -639,11 +647,11 @@ function Composer({
     <SafeAreaView edges={keyboard ? [] : ["bottom"]} style={{ backgroundColor: c.background }} testID="ask-composer">
       <View style={[column, styles.composer]}>
         {notice}
-        {online && !off && !notice ? (
+        {band ? (
           <View testID="ask-online" style={[styles.online, { backgroundColor: c.tint }]}>
             <Icon name="wifi" color={c.accent} size={15} />
             <Text style={[styles.onlineText, { color: c.ink }]}>
-              You&apos;re online. Call for help or check a trusted health site first.
+              You&apos;re online. Call for help or check a trusted health site first. AI can make mistakes.
             </Text>
           </View>
         ) : null}
@@ -708,7 +716,7 @@ function Composer({
             </Pressable>
           )}
         </View>
-        {off ? null : (
+        {off || band ? null : (
           <Text testID="ask-careful" style={[styles.careful, { color: c.mute }]}>
             {CAREFUL}
           </Text>

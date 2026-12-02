@@ -9,6 +9,7 @@ import { COHORTS, cohortOf, inCohort, LIMITS, mine, open, sendCard, supporters, 
 import { useFakes } from "@/kit/qa";
 import { useKit, type Backer } from "@/kit/store";
 import type { Supporter } from "@/kit/supporters";
+import { SupportersPanel } from "@/screens/testing";
 import { column, space, useColors } from "@/theme";
 
 const android = Platform.OS === "android";
@@ -197,6 +198,7 @@ export function Supporters() {
   const spot = mine(list, backer?.key);
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
+      <SupportersPanel />
       <Text style={[styles.lede, { color: c.mute }]}>
         Everyone who backed Tinfoil Kit early, here for good. The earlier the backer, the bigger the spot.
       </Text>

@@ -6,6 +6,7 @@
 // goes at all: no sessions, no usage, no performance. The IDs Sentry's own phone code adds to a native crash report,
 // out of this file's reach, Sentry's project settings remove as they arrive (AGENTS.md, The phone app).
 import * as Sentry from "@sentry/react-native";
+import { AppState } from "react-native";
 
 import { store } from "./store";
 
@@ -76,6 +77,45 @@ export function startSentry() {
 export function report(e: unknown) {
   console.error(e); // in the phone's log too
   Sentry.captureException(e);
+}
+
+// The app's JavaScript held up so long that a tap on the screen goes unanswered. Sentry's own hang watch only watches
+// the phone's main thread, and misses this one. A timer that should tick every half second says how long the thread
+// was held, and a hold of 2 s or more while the app is on screen goes to Sentry, once a minute at most.
+const TICK = 500; // ms
+export const STALL = 2000;
+const QUIET = 60_000;
+
+export function stallWatch(report: (ms: number) => void, now = Date.now) {
+  let last = now();
+  let on = true;
+  let told = -Infinity;
+  return {
+    tick() {
+      const at = now();
+      const held = at - last;
+      last = at;
+      if (on && held >= STALL && at - told >= QUIET) {
+        told = at;
+        report(held);
+      }
+    },
+    // The app away and back: the time away doesn't count
+    shown(shown: boolean) {
+      on = shown;
+      last = now();
+    },
+  };
+}
+
+// One issue in Sentry for every hold, each with how long it was
+export function watchStalls() {
+  const w = stallWatch((ms) =>
+    Sentry.captureMessage("The app stopped answering", { level: "warning", tags: { kind: "stall" }, extra: { ms } }),
+  );
+  w.shown(AppState.currentState === "active");
+  AppState.addEventListener("change", (now) => w.shown(now === "active"));
+  setInterval(w.tick, TICK);
 }
 
 export type Attachment = { filename: string; data: string | Uint8Array; contentType?: string };

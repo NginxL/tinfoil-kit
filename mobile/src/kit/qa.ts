@@ -40,6 +40,15 @@ export function fake(more: Fakes) {
   listeners.forEach((l) => l());
 }
 
+// Every pretend setting off at once, as the app starts
+export function unfake() {
+  fakes = {};
+  listeners.forEach((l) => l());
+}
+
+// How many pretend settings are on
+export const faking = (f: Fakes) => Object.values(f).filter((v) => v !== undefined && v !== false).length;
+
 // The room left on the phone, in bytes
 export function spaceLeft(): number {
   return fakes.full ? FULL : Paths.availableDiskSpace;
@@ -50,6 +59,24 @@ export function useFakes(): Fakes {
     listeners.add(l);
     return () => listeners.delete(l);
   }, faked);
+}
+
+// The testing menu's controls, shown on the screens they change too, in a color the app never uses
+let panels = false;
+
+export function showPanels(on: boolean) {
+  panels = on;
+  listeners.forEach((l) => l());
+}
+
+export function usePanels(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => panels,
+  );
 }
 
 // Seven taps in a row on the numbers on the card atop Settings open the menu. A slow simulator taps about once every

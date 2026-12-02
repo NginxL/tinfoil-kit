@@ -128,11 +128,12 @@ export default function Privacy() {
 
           <h3>Crash reports and feedback</h3>
           <p>
-            When the app crashes or something in it fails, it sends a report to Sentry, which we use to fix it: what
-            went wrong and where in the app&apos;s code, the last few things the app did (with web addresses cut down to
-            the server&apos;s name), the app&apos;s version and the phone&apos;s model and system version. Reports carry
-            no ID, no account and no IP address, and nothing you read, search for, ask or say. Send crash reports, in
-            Settings, turns them off. While all is well the app sends nothing: no usage and no performance data.
+            When the app crashes, freezes or something in it fails, it sends a report to Sentry, which we use to fix it:
+            what went wrong and where in the app&apos;s code, the last few things the app did (with web addresses cut
+            down to the server&apos;s name), the app&apos;s version and the phone&apos;s model and system version.
+            Reports carry no ID, no account and no IP address, and nothing you read, search for, ask or say. Send crash
+            reports, in Settings, turns them off. While all is well the app sends nothing: no usage and no performance
+            data.
           </p>
           <p>
             Send feedback, in Settings, sends what you write or say there, with the app&apos;s version and the

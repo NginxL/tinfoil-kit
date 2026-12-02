@@ -2,6 +2,7 @@ import { book, MODEL } from "@/kit/catalog";
 import { duration, size } from "@/kit/format";
 import { mapBytes, roadsBytes, sizeOf } from "@/kit/guide";
 import { place } from "@/kit/places";
+import { usePreparing } from "@/kit/roads";
 import { store, useKit, type Item, type MapDownload, type RoadsDownload, type State } from "@/kit/store";
 
 // One line for a book's state on this phone, with the time left once it's known (timeLeft).
@@ -57,12 +58,86 @@ export function roadsLine(d: RoadsDownload, left?: string, done?: number): strin
   return sofar ? (left ? `${sofar} · ${left}` : sofar) : "Starting";
 }
 
-// How fast each download goes, kept from the store's changes as a running average, so the time left doesn't jump
-// about with each report. The map's is kept under MAP, the road data's under ROADS.
-type Pace = { at: number; received: number; rate: number; since: number };
+// The map and its directions as one download, as the Map tab and Downloads show them: the map first, then directions,
+// then their preparing on the phone (done: how far that is, 0 to 1). Their sizes add up from the downloads under way
+// (keepBatch), so the map's still counts once it's in, and the time left is for both.
+export type Together = {
+  place: string;
+  kicker: string;
+  tone?: "paused" | "stopped";
+  line: string;
+  value?: number; // how far along, 0 to 100, while that can be told
+  failed?: "map" | "roads"; // which to try again
+};
+
+export function together(
+  m: MapDownload | undefined,
+  r: RoadsDownload | undefined,
+  offline: boolean,
+  done?: number,
+  at = Date.now(),
+): Together | undefined {
+  const d = m ?? r;
+  if (!d) return undefined;
+  let received = 0;
+  let total = 0;
+  for (const key of [MAP, ROADS]) {
+    const p = batch.get(key);
+    if (p) [received, total] = [received + p.received, total + p.total];
+  }
+  if (!total) [received, total] = [d.received, d.total];
+  total = Math.max(received, total);
+  const left = timeLeft(m ? MAP : ROADS, received, total, at);
+  const failed = d.status === "failed";
+  const preparing = !m && r?.status === "preparing";
+  const line = m ? mapLine({ ...m, received, total }, left) : roadsLine({ ...r!, received, total }, left, done);
+  const value = preparing
+    ? Math.floor(100 * (done ?? 0))
+    : d.status === "downloading" && total
+      ? Math.floor((100 * received) / total)
+      : undefined;
+  if (failed) return { place: d.place, kicker: "Stopped", tone: "stopped", line, failed: m ? "map" : "roads" };
+  if (offline || d.waiting === "internet") return { place: d.place, kicker: "Paused", tone: "paused", line, value };
+  if (!m && (r?.status === "queued" || r?.waiting))
+    return { place: d.place, kicker: "Waiting", tone: "paused", line, value };
+  return {
+    place: d.place,
+    kicker: preparing ? "Preparing directions" : m ? "Downloading" : "Downloading directions",
+    line,
+    value,
+  };
+}
+
+// The same for a screen, as the store has it now, with a way to try again the one that stopped
+export type MapGoing = Together & { retry?: () => void };
+
+export function useMapGoing(offline: boolean): MapGoing | undefined {
+  "use no memo";
+  const m = useKit((s) => s.mapDownload);
+  const r = useKit((s) => s.roadsDownload);
+  const done = usePreparing(!m && r?.status === "preparing");
+  keepBatch(store.get());
+  const g = together(m, r, offline, done);
+  if (!g) return undefined;
+  const retry =
+    g.failed === "map" && m
+      ? () => store.getMap(m.place, m.from)
+      : g.failed === "roads" && r
+        ? () => store.getRoads(r.place)
+        : undefined;
+  return { ...g, retry };
+}
+
+// How fast each download goes: what came in over the last two minutes or so, from the store's changes. The map's
+// and its road data's parts come in whole, 8 MB at a time and often many seconds apart, so a speed taken from one
+// change to the next swung between a part's worth and nothing ("about 28 hours left" for an hour's download). The
+// map's is kept under MAP, the road data's under ROADS.
+type Pace = { since: number; seen: [number, number][] }; // when it was first seen going, then [when, received]
 const paces = new Map<string, Pace>();
 export const MAP = "map";
 export const ROADS = "roads";
+const WINDOW = 120_000;
+const AWAY = 300_000; // no word in this long: the app was away, and the speed's measured afresh
 
 export function keepPace(state: State, at = Date.now()) {
   const going = Object.entries(state.items)
@@ -76,23 +151,36 @@ export function keepPace(state: State, at = Date.now()) {
   for (const key of paces.keys()) if (!now.has(key)) paces.delete(key);
   for (const [key, received] of going) {
     const p = paces.get(key);
+    const last = p?.seen[p.seen.length - 1];
     // new, started over, or going again after a pause (no Wi-Fi, the app away): measured afresh
-    if (!p || received < p.received || at - p.at > 15_000) {
-      paces.set(key, { at, received, rate: 0, since: at });
+    if (!p || !last || received < last[1] || at - last[0] > AWAY) {
+      paces.set(key, { since: at, seen: [[at, received]] });
       continue;
     }
-    const seconds = (at - p.at) / 1000;
-    if (seconds < 1) continue; // too soon to tell
-    const rate = (received - p.received) / seconds;
-    paces.set(key, { at, received, rate: p.rate ? 0.7 * p.rate + 0.3 * rate : rate, since: p.since });
+    if (at - last[0] < 1000) continue; // a second at least between each
+    p.seen.push([at, received]);
+    while (p.seen.length > 2 && at - p.seen[1][0] >= WINDOW) p.seen.shift(); // the first kept: two minutes back
   }
+}
+
+// The app back on screen: the map and its directions stopped while it was away, so that time doesn't count
+export function restartPaces() {
+  paces.clear();
+}
+
+// Bytes a second, once a download has gone on long enough to tell
+function speed(key: string, at: number): number {
+  const p = paces.get(key);
+  if (!p || at - p.since < 4000) return 0;
+  const [from, start] = p.seen[0];
+  const [to, received] = p.seen[p.seen.length - 1];
+  return to > from ? ((received - start) * 1000) / (to - from) : 0;
 }
 
 // "about 4 min left", once a download has gone on long enough to tell
 export function timeLeft(key: string, received: number, total: number, at = Date.now()): string | undefined {
-  const p = paces.get(key);
-  if (!p || p.rate <= 0 || at - p.since < 4000 || total <= received) return undefined;
-  return `${duration(total - received, p.rate)} left`;
+  const rate = speed(key, at);
+  return rate > 0 && total > received ? `${duration(total - received, rate)} left` : undefined;
 }
 
 // The downloads under way as one, from when the first starts till the last is in: each kept with its title and size,
@@ -149,10 +237,7 @@ export function overall(at = Date.now()): Overall | undefined {
     received,
     parts.reduce((sum, p) => sum + p.total, 0),
   );
-  const rate = parts.reduce((sum, p) => {
-    const pace = paces.get(p.key);
-    return sum + (!p.done && pace && at - pace.since >= 4000 ? pace.rate : 0);
-  }, 0);
+  const rate = parts.reduce((sum, p) => sum + (p.done ? 0 : speed(p.key, at)), 0);
   return {
     count: parts.length,
     done: parts.filter((p) => p.done).length,

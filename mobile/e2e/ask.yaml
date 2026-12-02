@@ -76,7 +76,8 @@ appId: com.tinfoilkit.app
     timeout: 20000
 - assertVisible: "How do I make water safe to drink?"
 - takeScreenshot: ask-answer
-# Under the answer, the passages it read and Report, which asks first; under the box, that AI can make mistakes
+# Under the answer, the passages it read and Report, which asks first; by the box, that AI can make mistakes: in the
+# band above it while the phone is online, or the line under it
 - scrollUntilVisible:
     centerElement: true
     element:
@@ -87,10 +88,10 @@ appId: com.tinfoilkit.app
     element:
       id: "ask-report"
 - assertVisible:
-    id: "ask-careful"
+    id: "ask-careful|ask-online"
 - tapOn:
     id: "ask-report"
-    label: "Under each answer, its sources and Report; under the box, that AI can make mistakes"
+    label: "Under each answer, its sources and Report; by the box, that AI can make mistakes"
 - extendedWaitUntil:
     visible: "Report this answer\\?"
     timeout: 10000

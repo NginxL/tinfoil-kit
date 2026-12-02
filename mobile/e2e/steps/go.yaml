@@ -1,10 +1,10 @@
-# To the top of a part of the app (TO: new, map, reading, downloads or settings): New chat on Ask, the map, the books
-# on the phone, every download, Settings. The map and Reading are tabs at the bottom, and a tab tapped again goes to
-# its top. The rest are in the menu, from the button at the top left of each tab, or its column beside the screen on
-# an iPad on its side. From a page over the tabs, like Settings or a book, or one further in a tab, it goes back
-# first. A tap as the map draws can go unnoticed, so it all goes once more if need be, and the books' gauges move until
-# they're done, so Maestro waits 2 s at most after each tap for a still screen. A tab's id is only on iOS: Android's
-# is found by its name, and so is an iPad's.
+# To the top of a part of the app (TO: new, map, reading or settings): New chat on Ask, the map, the books on the phone,
+# Settings. The map and Reading are tabs at the bottom, and a tab tapped again goes to its top. The rest are in the
+# menu, from the button at the top left of each tab, or its column beside the screen on an iPad on its side. From a page
+# over the tabs, like Settings or a book, or one further in a tab, it goes back first. A tap as the map draws can go
+# unnoticed, so it all goes once more if need be, and the books' gauges move until they're done, so Maestro waits 2 s at
+# most after each tap for a still screen. A tab's id is only on iOS: Android's is found by its name, and so is an
+# iPad's.
 appId: com.tinfoilkit.app
 ---
 - retry:

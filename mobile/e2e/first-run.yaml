@@ -155,12 +155,12 @@ appId: com.tinfoilkit.app
 - assertVisible:
     id: "ask-question|ask-understood"
 - assertNotVisible: "Allow"
-# How Tinfoil Kit works, in More at the top of Ask, shows the slides again, which Done leaves
+# How it works, in More at the top of Ask, shows the slides again, which Done leaves
 - tapOn:
     text: "More"
 - tapOn:
-    text: "How Tinfoil Kit works"
-    label: "How Tinfoil Kit works, in More at the top of Ask, shows the slides again"
+    text: "How it works"
+    label: "How it works, in More at the top of Ask, shows the slides again"
 - extendedWaitUntil:
     visible: "Know what to do"
     timeout: 10000

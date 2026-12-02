@@ -6,7 +6,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { addNetworkStateListener } from "expo-network";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 
 import {
@@ -15,6 +15,7 @@ import {
   excludeFromBackup,
   look,
   roadsBuild,
+  roadsBuilding,
   stopRoads,
   type Found,
   type LonLat,
@@ -793,4 +794,15 @@ export function follow(g: Guide, fix: Fix, imperial: boolean): Followed {
     say = `Continue${on ? ` on ${on}` : ""} for ${d}`;
   }
   return { ...result, say };
+}
+
+// How far the phone has got preparing the road data, 0 to 1, while it is
+export function usePreparing(on: boolean): number | undefined {
+  const [done, setDone] = useState<number>();
+  useEffect(() => {
+    if (!on) return;
+    const every = setInterval(() => setDone(roadsBuilding()), 1000);
+    return () => clearInterval(every);
+  }, [on]);
+  return on ? done : undefined;
 }

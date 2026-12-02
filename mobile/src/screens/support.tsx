@@ -22,6 +22,7 @@ import { store, useKit } from "@/kit/store";
 import type { Supporter } from "@/kit/supporters";
 import { amountOf, give, prices, TIERS, useJar, yearlyTip, type Given, type Yearly } from "@/kit/tips";
 import { Spot } from "@/screens/supporters";
+import { TipsPanel } from "@/screens/testing";
 import { column, space, useColors, useStill, type Colors } from "@/theme";
 
 const STORE = Platform.OS === "ios" ? "Apple" : "Google Play";
@@ -279,6 +280,7 @@ export function Support() {
 
   return (
     <ScrollView ref={page} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[column, styles.page]}>
+      <TipsPanel />
       <NoInternet />
       {/* The globe tips its hat when a tip goes through */}
       <Hero

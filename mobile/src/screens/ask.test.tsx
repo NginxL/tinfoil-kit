@@ -55,9 +55,10 @@ const writes = (answer: string) =>
   });
 
 // Online, as a phone says once it knows: in tests the phone never says
+let mockReachable = true;
 jest.mock("expo-network", () => ({
   ...jest.requireActual<object>("expo-network"),
-  useNetworkState: () => ({ isInternetReachable: true }),
+  useNetworkState: () => ({ isInternetReachable: mockReachable }),
 }));
 jest.mock("expo-router", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -128,6 +129,7 @@ const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedActi
 
 beforeEach(async () => {
   mockAI = "ready";
+  mockReachable = true;
   mockFits = false;
   mockHere = undefined;
   mockStream.mockClear();
@@ -164,7 +166,7 @@ test("the app opens on Ask, which offers the download guide first, then shows ho
   await user.press(screen.getByRole("button", { name: "Choose what to download" }));
   expect(mockPush).toHaveBeenCalledWith("/guide");
   await user.press(screen.getByRole("button", { name: "See all downloads" }));
-  expect(mockNavigate).toHaveBeenCalledWith("/downloads"); // a part of the app, in the menu
+  expect(mockNavigate).toHaveBeenCalledWith("/downloads"); // a page over the tabs, also in Settings
 
   await act(async () => store.queue(starter[0].id));
   expect(screen.queryByTestId("ready-card")).toBeNull();
@@ -194,6 +196,14 @@ test("before the first question, a notice: for when there's no other help, and i
   expect(screen.getByPlaceholderText("Ask anything")).toBeOnTheScreen();
 });
 
+test("offline, the line under the box says AI can make mistakes, in place of the band", async () => {
+  mockReachable = false;
+  await withBook();
+  await render(<Ask />);
+  expect(await screen.findByTestId("ask-careful")).toHaveTextContent("AI can make mistakes. It isn't medical advice.");
+  expect(screen.queryByTestId("ask-online")).toBeNull();
+});
+
 test("with no AI to answer, there's no notice: Ask says why", async () => {
   await act(async () => store.startOver(false));
   mockAI = "none";
@@ -209,11 +219,14 @@ test("More at the top shows the first run's slides again, and Menu the menu, wit
       <Ask />
     </Frame>,
   );
-  await user.press(screen.getByRole("button", { name: "How Tinfoil Kit works" }));
+  await user.press(screen.getByRole("button", { name: "How it works" }));
   expect(mockPush).toHaveBeenCalledWith("/intro");
   await user.press(screen.getByRole("button", { name: "Menu" }));
   expect(screen.getByTestId("menu-new")).toBeOnTheScreen();
   await act(async () => closeMenu());
+  // The chat's scroll bar at its right edge: iOS's safe area, laid out while the menu held the screen over, put it
+  // the menu's width in
+  expect(screen.getByTestId("chat").props).toMatchObject({ automaticallyAdjustsScrollIndicatorInsets: false });
 });
 
 test("a question searches the books, and the phone's AI writes its answer as it goes: steps, each citing its passage", async () => {
@@ -292,11 +305,12 @@ test("a question searches the books, and the phone's AI writes its answer as it 
   expect(whole).toContain("<h2>How do I purify water?</h2>");
   expect(whole).toContain("<h2>And at altitude?</h2>");
 
-  // Online, the internet first, above the box; under it, once, that AI can make mistakes; under each answer, Report
+  // Online, one band above the box: the internet first, and that AI can make mistakes, with no line under the box;
+  // under each answer, Report
   expect(screen.getByTestId("ask-online")).toHaveTextContent(
-    "You're online. Call for help or check a trusted health site first.",
+    "You're online. Call for help or check a trusted health site first. AI can make mistakes.",
   );
-  expect(screen.getByTestId("ask-careful")).toHaveTextContent("AI can make mistakes. It isn't medical advice.");
+  expect(screen.queryByTestId("ask-careful")).toBeNull();
   await user.press(screen.getAllByRole("button", { name: "Report" })[0]);
   const [title, , buttons] = alert.mock.calls.at(-1)!;
   expect(title).toBe("Report this answer?");

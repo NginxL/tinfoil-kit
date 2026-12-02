@@ -1,7 +1,20 @@
 import { expect, test } from "@jest/globals";
 
-import { keepBatch, keepPace, MAP, mapLine, overall, percent, ROADS, roadsLine, statusLine, timeLeft } from "./status";
-import type { State } from "./store";
+import {
+  keepBatch,
+  keepPace,
+  restartPaces,
+  MAP,
+  mapLine,
+  overall,
+  percent,
+  ROADS,
+  roadsLine,
+  statusLine,
+  timeLeft,
+  together,
+} from "./status";
+import type { MapDownload, RoadsDownload, State } from "./store";
 
 test("a book waits for Wi-Fi unless mobile data is allowed", () => {
   const item = { status: "queued" as const, received: 0, total: 0 };
@@ -59,7 +72,7 @@ test("directions: downloaded after the map, then prepared on the phone", () => {
   );
 });
 
-test("time left: from a running average of the speed, once a download has gone on a few seconds", () => {
+test("time left: from the speed over the last two minutes, once a download has gone on a few seconds", () => {
   const state = (received: number): State => ({
     welcomed: true,
     cellular: false,
@@ -81,11 +94,42 @@ test("time left: from a running average of the speed, once a download has gone o
   expect(mapLine({ place: "p", status: "downloading", received: 25e6, total: 2e9 }, "about 7 min left")).toBe(
     "25 MB of 2.0 GB · about 7 min left",
   );
-  // A pause (no Wi-Fi, the app away) measures afresh, as does a download that starts over
+  // The app back on screen measures afresh, as does a long silence, a pause (no Wi-Fi) or a download that starts over
+  restartPaces();
   keepPace(state(30e6), 60_000);
   expect(timeLeft("a", 30e6, 1e9, 60_000)).toBeUndefined();
-  keepPace({ welcomed: true, cellular: false, items: {} }, 61_000);
-  expect(timeLeft("a", 30e6, 1e9, 61_000)).toBeUndefined();
+  for (let s = 61; s <= 70; s++) keepPace(state(30e6 + (s - 60) * 5e6), s * 1000);
+  expect(timeLeft("a", 80e6, 1e9, 70_000)).toBe("about 4 min left");
+  keepPace(state(85e6), 400_000);
+  expect(timeLeft("a", 85e6, 1e9, 400_000)).toBeUndefined();
+  keepPace({ welcomed: true, cellular: false, items: {} }, 401_000);
+  expect(timeLeft("a", 85e6, 1e9, 401_000)).toBeUndefined();
+});
+
+test("time left for parts that come in whole, many seconds apart: steady, not a part's worth one moment and none the next", () => {
+  // Directions for New York and its neighbors: 1.6 GB in 8 MB parts, two at a time, at 400 KB a second, so a pair
+  // comes in every 40 seconds, while the books' progress changes the store each second
+  const total = 1.6e9;
+  const received = (t: number) => Math.floor(t / 40) * 16e6;
+  const state = (t: number): State => ({
+    welcomed: true,
+    cellular: false,
+    items: {},
+    roadsDownload: { place: "us/new-york", status: "downloading", received: received(t), total },
+  });
+  const minutes = (left: string) => {
+    const [, n, unit] = /^about (\d+) (min|hours?) left$/.exec(left)!;
+    return unit === "min" ? +n : 60 * +n;
+  };
+  for (let t = 0; t <= 600; t++) {
+    keepPace(state(t), t * 1000);
+    if (t < 160) continue;
+    const truth = (total - received(t)) / 4e5 / 60; // about an hour
+    const left = minutes(timeLeft(ROADS, received(t), total, t * 1000)!);
+    expect(left).toBeGreaterThan(truth * 0.7);
+    expect(left).toBeLessThan(truth * 1.4);
+  }
+  restartPaces();
 });
 
 test("the downloads under way, as one: each one in still counts, till they all are", () => {
@@ -106,4 +150,66 @@ test("the downloads under way, as one: each one in still counts, till they all a
   expect(overall()!.parts.map((p) => p.title)).toEqual(["a", "b"]);
   keepBatch(state(100, 200));
   expect(overall()).toBeUndefined();
+});
+
+test("the map and its directions as one download: their sizes add up, and the map's still counts once it's in", () => {
+  const at = 1_000_000;
+  const place = "us/rhode-island";
+  const state = (mapDownload?: MapDownload, roadsDownload?: RoadsDownload): State => ({
+    welcomed: true,
+    cellular: false,
+    items: {},
+    mapDownload,
+    roadsDownload,
+  });
+  const m: MapDownload = { place, status: "downloading", received: 1e8, total: 2e8 };
+  const r: RoadsDownload = { place, status: "queued", received: 0, total: 1e8, waiting: "map" };
+  keepBatch(state(m, r));
+  expect(together(m, r, false, undefined, at)).toEqual({
+    place,
+    kicker: "Downloading",
+    line: "100 MB of 300 MB",
+    value: 33,
+  });
+  expect(together({ ...m, waiting: "wifi" }, r, false, undefined, at)?.line).toBe(
+    "Waiting for Wi-Fi · 100 MB of 300 MB",
+  );
+  expect(together(m, r, true, undefined, at)).toMatchObject({ kicker: "Paused", tone: "paused" });
+  expect(together({ ...m, status: "failed", error: "The phone is full." }, r, false, undefined, at)).toEqual({
+    place,
+    kicker: "Stopped",
+    tone: "stopped",
+    line: "Stopped: The phone is full. Tap to try again.",
+    failed: "map",
+  });
+
+  // The map in, then directions, counted with it, then prepared on the phone
+  const going: RoadsDownload = { place, status: "downloading", received: 5e7, total: 1e8 };
+  keepBatch(state(undefined, going));
+  expect(together(undefined, going, false, undefined, at)).toEqual({
+    place,
+    kicker: "Downloading directions",
+    line: "250 MB of 300 MB",
+    value: 83,
+  });
+  const preparing: RoadsDownload = { ...going, status: "preparing", received: 1e8 };
+  keepBatch(state(undefined, preparing));
+  expect(together(undefined, preparing, false, 0.456, at)).toEqual({
+    place,
+    kicker: "Preparing directions",
+    line: "Preparing · 45%",
+    value: 45,
+  });
+  keepBatch(state());
+  expect(together(undefined, undefined, false)).toBeUndefined();
+
+  // Directions alone, with the app started again: only theirs
+  const alone: RoadsDownload = { place, status: "queued", received: 0, total: 0 };
+  expect(together(undefined, alone, false, undefined, at)).toEqual({
+    place,
+    kicker: "Waiting",
+    tone: "paused",
+    line: "Waiting to download",
+    value: undefined,
+  });
 });

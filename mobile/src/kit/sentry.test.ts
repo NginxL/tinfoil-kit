@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 
-import { plain, scrub } from "./sentry";
+import { plain, scrub, STALL, stallWatch } from "./sentry";
 
 const phone = {
   device: { id: "0b6c8f1e-install-id", model: "Pixel 8", memory_size: 8e9 },
@@ -49,4 +49,33 @@ test("a breadcrumb keeps a web address's host only", () => {
   expect(plain({ message: "Opened http://192.168.1.20:8000/?code=48217736" }).message).toBe(
     "Opened http://192.168.1.20:8000",
   );
+});
+
+test("the app held up 2 s or more while on screen goes to Sentry, once a minute at most; time away doesn't count", () => {
+  let now = 0;
+  const held: number[] = [];
+  const w = stallWatch(
+    (ms) => held.push(ms),
+    () => now,
+  );
+  const tick = (after: number) => {
+    now += after;
+    w.tick();
+  };
+  for (let i = 0; i < 10; i++) tick(500);
+  tick(1900); // a moment's wait: not
+  expect(held).toEqual([]);
+  tick(STALL + 600); // a tap goes unanswered
+  expect(held).toEqual([STALL + 600]);
+  tick(500);
+  tick(5000); // again within the minute: Sentry has heard
+  expect(held).toHaveLength(1);
+  w.shown(false); // the app away: its timer stops
+  now += 120_000;
+  w.tick();
+  w.shown(true);
+  tick(500);
+  expect(held).toHaveLength(1);
+  tick(3000); // a minute on, held up again
+  expect(held).toEqual([STALL + 600, 3000]);
 });

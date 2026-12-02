@@ -103,7 +103,7 @@ export function searched(all: Chat[], typed: string): Chat[] {
 }
 
 type Tab = "/" | "/map" | "/reading";
-type Page = "/downloads" | "/settings";
+type Page = "/settings";
 
 // On one of the tabs, or a page over them: Downloads, Settings, a book's page
 const onTab = (path: string) => ["", "map", "reading"].includes(path.split("/")[1]);
@@ -143,14 +143,12 @@ export function deleteChat(chat: Chat, open?: string) {
 }
 
 function Item({
-  icon,
   title,
   chosen,
   onPress,
   onLongPress,
   testID,
 }: {
-  icon?: keyof typeof icons;
   title: string;
   chosen?: boolean;
   onPress(): void;
@@ -167,14 +165,9 @@ function Item({
       accessibilityState={{ selected: !!chosen }}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => [
-        styles.item,
-        !icon && styles.chat,
-        { backgroundColor: pressed ? c.pressed : chosen ? mark : "transparent" },
-      ]}
+      style={({ pressed }) => [styles.item, { backgroundColor: pressed ? c.pressed : chosen ? mark : "transparent" }]}
     >
-      {icon ? <Icon name={icon} color={c.ink} size={20} /> : null}
-      <Text style={[icon ? styles.itemText : styles.chatText, { color: c.ink }]} numberOfLines={1}>
+      <Text style={[styles.itemText, { color: c.ink }]} numberOfLines={1}>
         {title}
       </Text>
     </Pressable>
@@ -204,13 +197,6 @@ export function Menu() {
         onChangeText={setTyped}
         placeholder="Search chats"
         style={styles.search}
-      />
-      <Item
-        testID="menu-downloads"
-        icon="download"
-        title="Downloads"
-        chosen={part === "downloads"}
-        onPress={() => toPage("/downloads", path)}
       />
       <ScrollView
         style={styles.fill}
@@ -346,15 +332,12 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.m,
     marginHorizontal: space.s,
     paddingHorizontal: space.m,
-    minHeight: Platform.OS === "android" ? 56 : 44,
+    minHeight: Platform.OS === "android" ? 48 : 40,
     borderRadius: radius.field,
   },
-  itemText: { fontSize: 17, fontWeight: Platform.OS === "android" ? "500" : "400", flexShrink: 1 },
-  chat: { minHeight: Platform.OS === "android" ? 48 : 40 },
-  chatText: { fontSize: 16, flexShrink: 1 },
+  itemText: { fontSize: 16, flexShrink: 1 },
   label: { fontSize: 13, fontWeight: "600", marginTop: space.l, marginBottom: space.xs, marginHorizontal: space.xl },
   none: { fontSize: 15, lineHeight: 21, marginTop: space.l, marginHorizontal: space.xl },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.l, paddingTop: space.xl },

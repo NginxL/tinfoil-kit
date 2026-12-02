@@ -1,11 +1,13 @@
 import Constants from "expo-constants";
 import { Stack } from "expo-router";
-import { Alert, Platform, ScrollView, Share, StyleSheet, Switch, Text } from "react-native";
+import type { ReactNode } from "react";
+import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from "react-native";
 
+import { Button } from "@/components/button";
 import { Group, Row } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { popUp, type Need } from "@/kit/permissions";
-import { COMMIT, fake, useFakes, type Fakes } from "@/kit/qa";
+import { COMMIT, fake, faking, showPanels, unfake, useFakes, usePanels, type Fakes } from "@/kit/qa";
 import { sentryOn, testCrash, testError } from "@/kit/sentry";
 import { store, useKit } from "@/kit/store";
 import { readSettings, useJar } from "@/kit/tips";
@@ -85,16 +87,35 @@ function sure(title: string, message: string, verb: string, act: () => void) {
 // real phone, ways to start over, and what the app keeps. Seven taps on the numbers on the card atop Settings open it.
 export function Testing() {
   const c = useColors();
-  const kit = useKit();
+  // eslint-disable-next-line no-restricted-syntax -- the whole state, for What the app keeps at the end
+  const kit = useKit((s) => s);
   const fakes = useFakes();
   const jar = useJar();
   // Bug reports are public: the codes that let a phone in stay out of what Send it shares
   const home = kit.home && { ...kit.home, code: "(hidden)", ...(kit.home.key && { key: "(hidden)" }) };
   const hidden = { home, shareCode: kit.shareCode && "(hidden)" };
   const record = JSON.stringify({ ...kit, ...hidden }, null, 2);
+  const on = faking(fakes);
+  const panels = usePanels();
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={column}>
       <Stack.Screen options={{ title: "Testing" }} />
+      {/* First, so the app's back to real in one tap */}
+      <Button
+        testID="unfake"
+        title="Reset all testing settings"
+        subtitle={on ? `${on} on now` : "None on now"}
+        onPress={on ? unfake : undefined}
+        style={styles.reset}
+      />
+      <Group footer="Each in a magenta box at the top of the screen it changes, so it's clear what's pretend.">
+        <Row
+          title="Show testing settings on screens"
+          right={
+            <Switch testID="show-panels" value={panels} onValueChange={showPanels} trackColor={{ true: c.accent }} />
+          }
+        />
+      </Group>
       <Group label="This build">
         <Row
           testID="testing-build"
@@ -318,7 +339,230 @@ export function Testing() {
   );
 }
 
+// The testing settings on the screen they change, when the menu says to show them: in magenta, a color the app never
+// uses, so nobody takes them for the app's own
+export const MAGENTA = "#E600E6";
+
+export function TestingPanel({ children, testID }: { children: ReactNode; testID?: string }) {
+  const c = useColors();
+  if (!usePanels()) return null;
+  return (
+    <View testID={testID} style={[styles.panel, { backgroundColor: c.cell }]}>
+      <View style={styles.panelHead}>
+        <Icon name="wrench" color={MAGENTA} size={16} />
+        <Text style={styles.panelTitle}>Testing</Text>
+        <Text style={[styles.panelNote, { color: c.mute }]}>Pretend, from the testing menu</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+// One of a few, as chips
+export function TestingChoice<T>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: [T, string][];
+  value: T;
+  onChange(v: T): void;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.choice}>
+      <Text style={[styles.label, { color: c.ink }]}>{label}</Text>
+      <View style={styles.chips}>
+        {options.map(([v, title]) => {
+          const chosen = v === value;
+          return (
+            <Pressable
+              key={title}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: chosen }}
+              onPress={() => onChange(v)}
+              style={[styles.chip, chosen && { backgroundColor: MAGENTA }]}
+            >
+              <Text style={[styles.chipText, { color: chosen ? "#FFFFFF" : MAGENTA }]}>{title}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function TestingSwitch({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean;
+  onChange(on: boolean): void;
+}) {
+  const c = useColors();
+  return (
+    <View style={styles.toggle}>
+      <Text style={[styles.label, styles.fill, { color: c.ink }]}>{label}</Text>
+      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: MAGENTA }} />
+    </View>
+  );
+}
+
+export function TestingAction({ title, onPress }: { title: string; onPress(): void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.action}>
+      <Text style={[styles.chipText, { color: MAGENTA }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+const STORE: [Fakes["tips"], string][] = [
+  [undefined, "The real store"],
+  ["work", "Go through"],
+  ["fail", "Fail"],
+];
+const VERSION: [Fakes["tipVersion"], string][] = [
+  [undefined, "This phone's"],
+  ["a", "a"],
+  ["b", "b"],
+];
+
+// Support Tinfoil Kit's: the store, the version, and this phone's backer purchase
+export function TipsPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-tips">
+      <TestingChoice label="Tips and backing" options={STORE} value={fakes.tips} onChange={(tips) => fake({ tips })} />
+      <TestingChoice
+        label="Version"
+        options={VERSION}
+        value={fakes.tipVersion}
+        onChange={(tipVersion) => fake({ tipVersion })}
+      />
+      <TestingAction title="Forget this phone's backer purchase" onPress={() => store.forgetBacker()} />
+    </TestingPanel>
+  );
+}
+
+export function SupportersPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-supporters">
+      <TestingSwitch
+        label="Pretend supporters"
+        value={!!fakes.supporters}
+        onChange={(on) => fake({ supporters: on || undefined })}
+      />
+    </TestingPanel>
+  );
+}
+
+// Reading's tip card, at its end
+export function TipCardPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-tip-card">
+      <TestingSwitch
+        label="Show the tip card, whatever the website says"
+        value={!!fakes.tipCard}
+        onChange={(on) => fake({ tipCard: on || undefined })}
+      />
+    </TestingPanel>
+  );
+}
+
+// Ask's: the phone's AI, and its microphone
+export function AskPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-ask">
+      <TestingChoice label="The phone's AI" options={AI} value={fakes.ai} onChange={(ai) => fake({ ai })} />
+      <TestingChoice
+        label="Talk to type"
+        options={DICTATION}
+        value={fakes.dictation}
+        onChange={(dictation) => fake({ dictation })}
+      />
+    </TestingPanel>
+  );
+}
+
+// Send feedback's microphone
+export function TalkPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-talk">
+      <TestingChoice
+        label="Talk to type"
+        options={DICTATION}
+        value={fakes.dictation}
+        onChange={(dictation) => fake({ dictation })}
+      />
+    </TestingPanel>
+  );
+}
+
+// Where books and the map download: Downloads, Reading and the map's places
+export function DownloadsPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-downloads">
+      <TestingSwitch label="The phone is full" value={!!fakes.full} onChange={(full) => fake({ full })} />
+      <TestingSwitch label="Downloads fail" value={!!fakes.failing} onChange={(failing) => fake({ failing })} />
+      <TestingSwitch label="No internet" value={!!fakes.offline} onChange={(offline) => fake({ offline })} />
+    </TestingPanel>
+  );
+}
+
+// Copy from a kit's: finding one, and checking what's copied
+export function KitPanel() {
+  const fakes = useFakes();
+  return (
+    <TestingPanel testID="panel-kit">
+      <TestingSwitch label="A kit takes no codes" value={!!fakes.locked} onChange={(locked) => fake({ locked })} />
+      <TestingSwitch
+        label="Copies aren't the original"
+        value={!!fakes.differs}
+        onChange={(differs) => fake({ differs })}
+      />
+    </TestingPanel>
+  );
+}
+
 const styles = StyleSheet.create({
+  reset: { marginHorizontal: space.l, marginTop: space.s, marginBottom: space.m },
+  panel: {
+    marginHorizontal: space.l,
+    marginBottom: space.m,
+    padding: space.m,
+    gap: space.s,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: MAGENTA,
+  },
+  panelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  panelTitle: { color: MAGENTA, fontSize: 13, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5 },
+  panelNote: { fontSize: 12, flexShrink: 1 },
+  choice: { gap: 6 },
+  label: { fontSize: 14, fontWeight: "600" },
+  fill: { flex: 1 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { borderWidth: 1.5, borderColor: MAGENTA, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chipText: { fontSize: 14, fontWeight: "600" },
+  toggle: { flexDirection: "row", alignItems: "center", gap: space.s },
+  action: {
+    alignSelf: "flex-start",
+    borderWidth: 1.5,
+    borderColor: MAGENTA,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   record: {
     fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
     fontSize: 11,

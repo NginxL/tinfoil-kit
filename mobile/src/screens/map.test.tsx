@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, userEvent, within } from "@testing-libr
 import type { ReactElement, ReactNode, Ref } from "react";
 import { Linking } from "react-native";
 
+import { size } from "@/kit/format";
+import { roadsBytes } from "@/kit/guide";
 import { place } from "@/kit/places";
 import { store } from "@/kit/store";
 
@@ -88,11 +90,14 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   expect(store.get().mapDownload).toMatchObject({ place: "us/rhode-island", status: "queued" });
   expect(screen.getByText("Starting")).toBeOnTheScreen();
 
+  // With its directions, which come after it: one download, one bar, one Stop
   await act(() => store.updateMap({ status: "downloading", received: 1e8, total: 2.72e8 }));
-  expect(screen.getByText("100 MB of 272 MB")).toBeOnTheScreen();
-  expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ now: 36 });
+  const both = 2.72e8 + roadsBytes(place("us/rhode-island")!);
+  expect(screen.getByText(`100 MB of ${size(both)}`)).toBeOnTheScreen();
+  expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ now: Math.floor((100 * 1e8) / both) });
+  expect(screen.getAllByText("Stop")).toHaveLength(1);
   await act(() => store.updateMap({ waiting: "wifi" }));
-  expect(screen.getByText("Waiting for Wi-Fi · 100 MB of 272 MB")).toBeOnTheScreen();
+  expect(screen.getByText(`Waiting for Wi-Fi · 100 MB of ${size(both)}`)).toBeOnTheScreen();
   await act(() => store.updateMap({ status: "failed", waiting: undefined, error: "The map came through damaged." }));
   expect(screen.getByText("Stopped")).toBeOnTheScreen();
   await user.press(screen.getByText("Stopped: The map came through damaged. Tap to try again."));
@@ -117,7 +122,8 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   expect(await places.findByText("Yours is from November 27, 2026, the newest there is.")).toBeOnTheScreen();
   expect(places.queryByText("Get the newest map of Rhode Island")).toBeNull();
   // Its own place: the states beside it in its map, none yet. Done changes nothing: back to its map.
-  await user.press(places.getByText("Rhode Island"));
+  expect(places.getByText("Waiting to download")).toBeOnTheScreen(); // its directions, which come after it
+  await user.press(places.getByTestId("place-us/rhode-island"));
   expect(places.getByText("States nearby")).toBeOnTheScreen();
   expect(places.getByTestId("nearby-us/connecticut").props.value).toBe(false);
   await user.press(places.getByTestId("nearby-done"));
@@ -138,7 +144,7 @@ test("pick where you live, watch its map come, then see it, and pick another", a
   await act(async () => fireEvent(places.getByTestId("nearby-us/georgia"), "valueChange", true));
   await user.press(places.getByTestId("nearby-add"));
   expect(store.get().mapDownload).toMatchObject({ place: "us/alabama+us/georgia" });
-  expect(shown.getByText("Alabama and Georgia: Starting")).toBeTruthy();
+  expect(shown.getByRole("button", { name: "Downloading the map" })).toBeTruthy();
   for (const id of ["us/alabama", "us/georgia"])
     expect(within(places.getByTestId(`place-${id}`)).getByText("Downloading")).toBeOnTheScreen();
   // Alabama again: Georgia's switch on, as its map is coming with it. Off, and Done: Alabama's alone instead.

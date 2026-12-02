@@ -22,8 +22,6 @@ import {
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
-  type StyleProp,
-  type ViewStyle,
 } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,7 +30,6 @@ import {
   canPrint,
   followGPS,
   printHTML,
-  roadsBuilding,
   roadsNearest,
   roadsRoute,
   roadsSearch,
@@ -67,6 +64,7 @@ import {
   roadsFile,
   sawHere,
   setTrip,
+  usePreparing,
   type Fix,
   type Followed,
   type Trip,
@@ -138,17 +136,6 @@ async function whereAmI(seconds = 30): Promise<LonLat | "off" | "lost"> {
   });
 }
 
-// How far the phone has got preparing the road data, 0 to 1, while it is
-function usePreparing(on: boolean): number | undefined {
-  const [done, setDone] = useState<number>();
-  useEffect(() => {
-    if (!on) return;
-    const every = setInterval(() => setDone(roadsBuilding()), 1000);
-    return () => clearInterval(every);
-  }, [on]);
-  return on ? done : undefined;
-}
-
 // ------------------------------------------------------------------------------------------------ the road data
 
 // Directions for a place: what they are and a way to get them, or how their download is going, with a way to stop it
@@ -205,24 +192,6 @@ export function RoadsPrep({ p, d }: { p: Place; d?: RoadsDownload }) {
         <Button testID="roads-stop" plain title="Stop" onPress={() => store.stopRoads()} />
       </View>
     </>
-  );
-}
-
-// Over the map while the road data downloads or is prepared, after the map's own download
-export function RoadsNote({ p, style }: { p: Place; style: StyleProp<ViewStyle> }) {
-  const c = useColors();
-  const d = useKit((s) => s.roadsDownload);
-  const mapDownload = useKit((s) => s.mapDownload);
-  const done = usePreparing(d?.status === "preparing");
-  if (!d || d.place !== p.id || mapDownload) return null;
-  return (
-    <Pressable
-      testID="roads-note"
-      onPress={d.status === "failed" ? () => store.getRoads(d.place) : undefined}
-      style={style}
-    >
-      <Text style={{ color: c.ink }}>Directions: {roadsLine(d, timeLeft(ROADS, d.received, d.total), done)}</Text>
-    </Pressable>
   );
 }
 

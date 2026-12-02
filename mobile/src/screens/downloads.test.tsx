@@ -132,6 +132,27 @@ test("a + gets a book; its row then shows it coming, and a tap opens its page", 
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/download/[id]", params: { id: "zimgit-water_en" } });
 });
 
+test("what's downloading now comes first: each book as Reading has it, and the map with its directions as one", async () => {
+  const user = userEvent.setup();
+  await render(<Downloads />);
+  expect(screen.queryByText("Downloading now")).toBeNull();
+  await act(async () => {
+    store.queue("zimgit-water_en");
+    store.update("zimgit-water_en", { status: "downloading", received: 1e6, total: 4e6 });
+    store.getMap("us/rhode-island");
+  });
+  expect(screen.getByText("Downloading now")).toBeOnTheScreen();
+  expect(within(screen.getByTestId("now-zimgit-water_en")).getByText(/1 MB of 4 MB$/)).toBeOnTheScreen();
+  expect(within(screen.getByTestId("now-map")).getByText("Map of Rhode Island")).toBeOnTheScreen();
+  await user.press(screen.getByTestId("now-map"));
+  expect(mockNavigate).toHaveBeenCalledWith("/map");
+  await user.press(screen.getByTestId("now-zimgit-water_en"));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/download/[id]", params: { id: "zimgit-water_en" } });
+  await act(async () => store.update("zimgit-water_en", { status: "failed", error: "The phone is full." }));
+  await user.press(screen.getByTestId("now-zimgit-water_en"));
+  expect(store.get().items["zimgit-water_en"]).toMatchObject({ status: "queued" }); // tried again
+});
+
 test("a book's page: what it is, why, what's inside, what it answers, who made it, and its sizes; Get takes the size picked", async () => {
   const user = userEvent.setup();
   await render(<Download id="wikipedia_en_all_maxi" />);

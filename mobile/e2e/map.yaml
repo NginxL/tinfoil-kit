@@ -57,7 +57,7 @@ appId: com.tinfoilkit.app
     commands:
       - scrollUntilVisible:
           element:
-            text: "The map downloads only while the app is open.*"
+            text: "The map and directions download only while the app is open.*"
           timeout: 10000
 - extendedWaitUntil:
     visible: "Map of Alabama"

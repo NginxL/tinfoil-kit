@@ -17,6 +17,7 @@ import { TextLink, useOffline } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { sendFeedback } from "@/kit/sentry";
 import { joined, useDictation, type Dictation } from "@/kit/speech";
+import { TalkPanel } from "@/screens/testing";
 import { column, radius, space, useColors } from "@/theme";
 
 const EMAIL = "hello@tudorcityventures.com";
@@ -70,6 +71,7 @@ export function Feedback() {
       contentContainerStyle={[column, styles.page]}
     >
       <Stack.Screen options={{ title: "Send feedback" }} />
+      <TalkPanel />
       {mic ? (
         <View style={styles.talk}>
           <Pressable

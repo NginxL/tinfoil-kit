@@ -15,7 +15,7 @@ appId: com.tinfoilkit.app
 # Directions come after the map: from the stand-in, the made-up town, prepared in a moment
 - extendedWaitUntil:
     notVisible:
-      id: "roads-note"
+      id: "map-band"
     timeout: 120000
 # Where you are, so that search measures from there
 - tapOn:

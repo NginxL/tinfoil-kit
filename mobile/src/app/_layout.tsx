@@ -2,17 +2,18 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
+import { AppState } from "react-native";
 
 import { Frame } from "@/components/menu";
 import { Splash } from "@/components/splash";
 import { PermissionPopUp } from "@/components/permission";
-import { useHeader } from "@/components/tab-stack";
+import { FADED, faded, useHeader } from "@/components/tab-stack";
 import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
 import { startRoads } from "@/kit/roads";
-import { report, startSentry } from "@/kit/sentry";
-import { keepBatch, keepPace } from "@/kit/status";
+import { report, startSentry, watchStalls } from "@/kit/sentry";
+import { keepBatch, keepPace, restartPaces } from "@/kit/status";
 import { store, useKit, useLoaded } from "@/kit/store";
 import { startTips } from "@/kit/tips";
 import { useColors } from "@/theme";
@@ -23,8 +24,10 @@ store.subscribe(() => {
   keepPace(store.get());
   keepBatch(store.get());
 });
+AppState.addEventListener("change", (now) => now === "active" && restartPaces());
 store.load().then(() => {
   startSentry(); // first, to hear of anything that goes wrong in the others, which still start
+  watchStalls(); // and of anything that holds the app up as they start
   for (const start of [startDownloads, startMaps, startRoads, startAdding, startTips])
     try {
       start();
@@ -38,7 +41,7 @@ export default function RootLayout() {
   const welcomed = useKit((s) => s.welcomed);
   const c = useColors();
   const [opening, setOpening] = useState(true);
-  const header = { ...useHeader(), headerShown: true };
+  const header = { ...useHeader(), ...FADED, headerShown: true };
 
   return (
     <>
@@ -46,7 +49,10 @@ export default function RootLayout() {
       {loaded ? (
         // The menu at the left, once the app's set up. Downloads and Settings are pages over the tabs, with Back
         <Frame on={welcomed}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+          <Stack
+            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}
+            screenLayout={faded}
+          >
             <Stack.Protected guard={welcomed}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="downloads/index" options={{ ...header, title: "Downloads" }} />

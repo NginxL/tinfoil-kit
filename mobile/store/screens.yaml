@@ -176,19 +176,19 @@ appId: com.tinfoilkit.app
 - extendedWaitUntil:
     visible: "Map of District of Columbia"
     timeout: 1500000
-# Then its road data, for directions, which the phone prepares once, so the map's screens come without the note over
+# Then its road data, for directions, which the phone prepares once, so the map's screens come without the band over
 # them. If it's still waiting on an iPhone or iPad, the app starts again, which starts the download again. Not on
 # Android's emulator, whose map draws no names after the app starts again.
 - extendedWaitUntil:
     notVisible:
-      id: "roads-note"
+      id: "map-band"
     timeout: 300000
     optional: true
 - runFlow:
     when:
       platform: iOS
       visible:
-        id: "roads-note"
+        id: "map-band"
     commands:
       - stopApp
       - launchApp
@@ -201,7 +201,7 @@ appId: com.tinfoilkit.app
           timeout: 60000
       - extendedWaitUntil:
           notVisible:
-            id: "roads-note"
+            id: "map-band"
           timeout: 600000
           optional: true
 - waitForAnimationToEnd:
@@ -227,7 +227,7 @@ appId: com.tinfoilkit.app
 # that never came costs no other screen, and starting the app again leaves the trip.
 - extendedWaitUntil:
     notVisible:
-      id: "roads-note"
+      id: "map-band"
     timeout: 300000
     optional: true
 - tapOn:

@@ -27,7 +27,7 @@ function bytes(...path: string[]): number {
 }
 
 // What the books, the map, its road data and the AI take on this phone
-function taken(state: State): { kit: number; ai: boolean } {
+function taken(state: Pick<State, "items" | "map" | "roads">): { kit: number; ai: boolean } {
   let kit = 0;
   for (const it of Object.values(state.items)) if (it.status === "ready") kit += it.total;
   if (state.map) kit += bytes("maps", state.map.file);
@@ -52,12 +52,14 @@ const PHONE = Platform.OS === "ios" ? (Platform.isPad ? "On this iPad" : "On thi
 // it again each time it draws, whenever the kit or the menu changes: the compiler would keep its first answer.
 function PhoneCard() {
   "use no memo";
-  const state = useKit();
+  const items = useKit((s) => s.items);
+  const map = useKit((s) => s.map);
+  const roads = useKit((s) => s.roads);
   useFakes();
   const going = useOverall();
-  const { kit, ai } = taken(state);
+  const { kit, ai } = taken({ items, map, roads });
   const { free, total } = room();
-  const ready = ESSENTIALS.every((id) => state.items[id]?.status === "ready");
+  const ready = ESSENTIALS.every((id) => items[id]?.status === "ready");
   const what = kit ? `${size(kit)} of ${ai ? "books, maps and the AI" : "books and maps"}` : "Nothing downloaded yet";
   const left = free ? `${size(free)} free` : ""; // nothing where the phone won't say
   const label = left ? `${what}, ${left}` : what;
@@ -67,6 +69,7 @@ function PhoneCard() {
       kicker={PHONE}
       icon="phone"
       title={ready ? "Ready for when the internet goes down" : going ? "Getting your phone ready" : "Not ready yet"}
+      fit={!ready}
     >
       {ready || going ? null : <HeroText>Choose what to download while you have internet.</HeroText>}
       <Pressable testID="this-phone" accessibilityLabel={label} onPress={openTesting}>
@@ -147,6 +150,16 @@ export function Settings() {
             : "Big downloads wait for Wi-Fi unless you allow mobile data."
         }
       />
+      <Group>
+        <Row
+          testID="settings-downloads"
+          icon="download"
+          title="Downloads"
+          detail="Everything this phone can download"
+          go
+          onPress={() => router.push("/downloads")}
+        />
+      </Group>
       <Group footer="Mobile data can cost money.">
         <Row
           icon="cellular"

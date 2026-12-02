@@ -167,28 +167,35 @@ test("the map on the phone without directions offers them, then shows their down
   expect(screen.getByText(/They take about 146 MB on your phone\.$/)).toBeOnTheScreen();
   await user.press(screen.getByText("Get directions"));
   expect(store.get().roadsDownload).toEqual({ place: "us/alabama", status: "queued", received: 0, total: 0 });
-  expect(screen.getByText("Directions for Alabama")).toBeOnTheScreen();
+  expect(screen.queryByText("Directions and search")).toBeNull(); // the map's download card in its place
   expect(screen.getByText("Waiting to download")).toBeOnTheScreen();
 
   await act(() => store.updateRoads({ status: "downloading", received: 4e7, total: 1.46e8 }));
+  expect(screen.getByText("Downloading directions")).toBeOnTheScreen();
   expect(screen.getByText("40 MB of 146 MB")).toBeOnTheScreen();
   expect(screen.getByRole("progressbar")).toHaveAccessibilityValue({ now: 27 });
   await act(() => store.updateRoads({ status: "preparing" }));
   expect(await screen.findByText("Preparing · 42%", {}, { timeout: 3000 })).toBeOnTheScreen();
+  expect(screen.getByText("Preparing directions")).toBeOnTheScreen();
   await act(() => store.updateRoads({ status: "failed", error: "Not enough free space to prepare it" }));
   await user.press(screen.getByText("Stopped: Not enough free space to prepare it. Tap to try again."));
   expect(store.get().roadsDownload).toEqual({ place: "us/alabama", status: "queued", received: 0, total: 0 });
   await user.press(screen.getByText("Stop"));
   expect(store.get().roadsDownload).toBeUndefined();
 
-  // Over the map too, once its own download is done; stopping a new place's map stops its directions
+  // Over the map too, in one band, which opens the places with the whole of it; search waits for them, and says so
   await act(() => store.getRoads("us/alabama"));
   await act(() => store.updateRoads({ status: "downloading", received: 4e7, total: 1.46e8 }));
   await render(<MapScreen />);
-  expect(screen.getByText("Directions: 40 MB of 146 MB")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Downloading directions, 27%" }));
+  expect(mockPush).toHaveBeenLastCalledWith("/map/places");
+  await user.press(screen.getByTestId("map-search"));
+  expect(mockPush).not.toHaveBeenCalledWith("/map/search");
+  expect(screen.getByText("Search and directions work once they finish downloading.")).toBeOnTheScreen();
+  // Stopping a new place's map stops its directions
   await act(() => store.getMap("us/rhode-island"));
   expect(store.get().roadsDownload?.place).toBe("us/rhode-island");
-  expect(screen.queryByText(/^Directions:/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Downloading the map" })).toBeOnTheScreen();
   await act(() => store.stopMap());
   expect(store.get().roadsDownload).toBeUndefined();
 }, 20_000);

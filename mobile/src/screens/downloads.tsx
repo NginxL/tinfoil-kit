@@ -9,7 +9,7 @@ import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Tex
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
-import { Group, NoInternet, PageEnd, Row, useOffline, useOnWifi } from "@/components/group";
+import { Group, Kicker, NoInternet, PageEnd, Row, useOffline, useOnWifi } from "@/components/group";
 import { Icon } from "@/components/icon";
 import { Progress } from "@/components/progress";
 import { aiDownload, useAI } from "@/kit/ai";
@@ -37,9 +37,10 @@ import { findFile, monthOf, viewerUrl, ZIM, type ZimFile } from "@/kit/kiwix";
 import { mapDay } from "@/kit/maps";
 import { place } from "@/kit/places";
 import { report } from "@/kit/sentry";
-import { percent, statusLine, timeLeft } from "@/kit/status";
+import { percent, statusLine, timeLeft, useMapGoing } from "@/kit/status";
 import { store, useKit, type Item } from "@/kit/store";
 import { usePlan } from "@/screens/guide";
+import { DownloadsPanel } from "@/screens/testing";
 import { column, radius, space, useColors } from "@/theme";
 
 const SORTS: { id: Sort; label: string }[] = [
@@ -219,6 +220,71 @@ function MapRow() {
   );
 }
 
+// What's downloading now, first: each download as Reading shows a book's, and the map with its directions as one, as
+// the Map tab shows them. A tap opens its page or the map, or tries again one that stopped.
+function Now() {
+  const items = useKit((s) => s.items);
+  const cellular = useKit((s) => s.cellular);
+  const offline = useOffline();
+  const onWifi = useOnWifi();
+  const map = useMapGoing(offline);
+  const getting = Object.entries(items).filter(([, it]) => it.status !== "ready");
+  if (!getting.length && !map) return null;
+  return (
+    <Group label="Downloading now">
+      {map ? (
+        <Row
+          testID="now-map"
+          above={<Kicker text={map.kicker} tone={map.tone} />}
+          title={`Map of ${place(map.place)?.name ?? map.place}`}
+          detail={map.line}
+          below={
+            map.failed ? null : (
+              <Progress value={map.value} moving={map.kicker !== "Waiting"} paused={map.kicker === "Paused"} />
+            )
+          }
+          onPress={map.retry ?? (() => router.navigate("/map"))}
+        />
+      ) : null}
+      {getting.map(([id, it]) => {
+        const failed = it.status === "failed";
+        const paused = offline && !failed && it.status !== "checking";
+        const ai = id === MODEL.id;
+        return (
+          <Row
+            key={id}
+            testID={`now-${id}`}
+            above={
+              <Kicker
+                text={failed ? "Stopped" : paused ? "Paused" : "Downloading"}
+                tone={failed ? "stopped" : paused ? "paused" : undefined}
+              />
+            }
+            title={ai ? MODEL.title : (book(id)?.title ?? id)}
+            detail={statusLine(it, onWifi, cellular, timeLeft(id, it.received, it.total), offline)}
+            below={
+              failed ? null : (
+                <Progress
+                  value={it.status === "downloading" && it.total && it.received ? percent(it) : undefined}
+                  moving={(onWifi || cellular) && it.status !== "queued"}
+                  paused={paused}
+                />
+              )
+            }
+            onPress={
+              failed
+                ? ai
+                  ? aiDownload
+                  : () => store.retry(id)
+                : () => router.push({ pathname: "/download/[id]", params: { id } })
+            }
+          />
+        );
+      })}
+    </Group>
+  );
+}
+
 export function Downloads() {
   const c = useColors();
   const items = useKit((s) => s.items);
@@ -257,7 +323,9 @@ export function Downloads() {
           },
         }}
       />
+      <DownloadsPanel />
       <NoInternet />
+      <Now />
       <Group>
         <Row
           testID="downloads-guide"
