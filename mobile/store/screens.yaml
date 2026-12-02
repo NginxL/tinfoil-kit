@@ -179,11 +179,13 @@ appId: com.tinfoilkit.app
     visible: "Map of District of Columbia"
     timeout: 1500000
 # Then its road data, for directions, which the phone prepares once, so the map's screens come without the band over
-# them. A part the server turned away (store run 46779794899: Protomaps said 503) goes again from the band, as a
-# person would try it. If it's still waiting on an iPhone or iPad, the app starts again, which starts the download
-# again. Not on Android's emulator, whose map draws no names after the app starts again.
+# them. A download the server turns away goes again from the band, as a person would try it: the road data's server
+# said 503, then 502, in store runs 46779794899 and 46790075177. The band goes for a moment between the map and its
+# road data, so it's looked for again before the wait ends. If it's still waiting on an iPhone or iPad, the app starts
+# again, which starts the download again. Not on Android's emulator, whose map draws no names after the app starts
+# again.
 - repeat:
-    times: 15
+    times: 45
     while:
       visible:
         id: "map-band"
@@ -198,6 +200,11 @@ appId: com.tinfoilkit.app
           notVisible:
             id: "map-band"
           timeout: 20000
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "map-band"
+          timeout: 8000
           optional: true
 - runFlow:
     when:
@@ -368,25 +375,36 @@ appId: com.tinfoilkit.app
       id: "passage-0"
     optional: true
 - takeScreenshot: answer
-# The page of a passage that says how, when there's one, or else the first
+# The page of a passage on making water safe: CDC's Water Disinfection when it's there, or else one that says how, or
+# else any
 - scrollUntilVisible:
     centerElement: true
     element:
-      text: "(?i).*(disinfect|purif|boil).*"
+      text: "(?i).*water disinfection.*"
     timeout: 10000
     optional: true
 - runFlow:
     when:
-      visible: "(?i).*(disinfect|purif|boil).*"
+      visible: "(?i).*water disinfection.*"
     commands:
-      - tapOn: "(?i).*(disinfect|purif|boil).*"
+      - tapOn: "(?i).*water disinfection.*"
 - runFlow:
     when:
       visible:
-        id: "passage-0"
+        id: "passage-.*"
+    commands:
+      - runFlow:
+          when:
+            visible: "(?i).*(disinfect|purif|boil).*"
+          commands:
+            - tapOn: "(?i).*(disinfect|purif|boil).*"
+- runFlow:
+    when:
+      visible:
+        id: "passage-.*"
     commands:
       - tapOn:
-          id: "passage-0"
+          id: "passage-.*"
 - extendedWaitUntil:
     visible:
       id: "book-home"
