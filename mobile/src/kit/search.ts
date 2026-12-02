@@ -4,6 +4,7 @@
 // by its list of them.
 import { address } from "./books";
 import { Fulltext } from "./fulltext";
+import { pace, type Rest } from "./pmtiles";
 import { utf8, type Entry, type Zim } from "./zim";
 
 // A book is opened when it's needed: the phone keeps only a few open at a time
@@ -158,7 +159,7 @@ type Candidate = { entry: Entry; score: number };
 // finds the page it leads to. Not the files pages are made from, such as the raw template of a collection's home page,
 // which its index can hold too, nor that home page, which lists the collection's documents only once a script runs:
 // neither answers anything.
-function candidates(zim: Zim, kw: string[], roots: Set<string>): Candidate[] {
+async function candidates(zim: Zim, kw: string[], roots: Set<string>, rest: Rest): Promise<Candidate[]> {
   const seen = new Map<number, Candidate>();
   let home: number | undefined;
   try {
@@ -173,14 +174,20 @@ function candidates(zim: Zim, kw: string[], roots: Set<string>): Candidate[] {
   };
   const index = Fulltext.of(zim);
   if (index)
-    for (const q of queries(kw)) index.search(q, 3).forEach((e, rank) => add(e, q.split(" ").length + 1 / (1 + rank)));
+    for (const q of queries(kw)) {
+      await rest();
+      index.search(q, 3).forEach((e, rank) => add(e, q.split(" ").length + 1 / (1 + rank)));
+    }
   const longest = [...kw].sort((a, b) => b.length - a.length).slice(0, 4); // the likeliest to be in a title
   const prefixes = new Set<string>();
   for (const a of longest) {
     prefixes.add(a);
     for (const b of longest) if (a !== b) prefixes.add(`${a} ${root(b)}`);
   }
-  for (const p of prefixes) for (const e of zim.titles(p, p.includes(" ") ? 10 : 5)) add(e, 0);
+  for (const p of prefixes) {
+    await rest();
+    for (const e of zim.titles(p, p.includes(" ") ? 10 : 5)) add(e, 0);
+  }
   return [...seen.values()];
 }
 
@@ -308,21 +315,20 @@ function inDocuments(book: Book, zim: Zim, roots: Set<string>): (Passage & { sco
 // Template tags left unfilled, as in a page made to be filled in by a script ({{ title }}, {% if %}): never an answer
 const TEMPLATE = /\{\{[^}]*\}\}|\{%[^%]*%\}/;
 
-// The best passages for a question, at most `limit`, the best first
-export function search(question: string, books: Book[], limit = 5): Passage[] {
+// The best passages for a question, at most `limit`, the best first. A phone's books take a second or more to search
+// together, so it goes a step at a time, a search or a page, with a turn for the rest of the app between (rest).
+export async function search(question: string, books: Book[], limit = 5, rest = pace()): Promise<Passage[]> {
   const kw = keywords(question).slice(0, 6);
   if (!kw.length) return [];
   const roots = new Set(kw.map(root));
+  const all: (Candidate & { book: Book })[] = [];
+  for (const book of books)
+    try {
+      for (const c of await candidates(book.zim(), kw, roots, rest)) all.push({ book, ...c });
+    } catch {} // a book this phone can't open: the others still can be
   // The best pages, the shortest titles (the most general) first among equals, at most three from a book
   const perBook = new Map<string, number>();
-  const pages = books
-    .flatMap((book) => {
-      try {
-        return candidates(book.zim(), kw, roots).map((c) => ({ book, ...c }));
-      } catch {
-        return []; // a book this phone can't open: the others still can be
-      }
-    })
+  const pages = all
     .sort((a, b) => b.score - a.score || a.entry.title.length - b.entry.title.length)
     .filter((p) => {
       perBook.set(p.book.id, (perBook.get(p.book.id) ?? 0) + 1);
@@ -331,6 +337,7 @@ export function search(question: string, books: Book[], limit = 5): Passage[] {
     .slice(0, 8);
   const found: (Passage & { score: number })[] = [];
   for (const { book, entry, score } of pages) {
+    await rest();
     let html: string;
     let zim: Zim;
     try {
@@ -358,6 +365,7 @@ export function search(question: string, books: Book[], limit = 5): Passage[] {
   }
   for (const book of books)
     try {
+      await rest();
       found.push(...inDocuments(book, book.zim(), roots));
     } catch {} // a book this phone can't open
   return found

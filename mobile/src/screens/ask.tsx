@@ -277,13 +277,13 @@ export function Ask() {
     chats.put(chat ? { ...chat, turns: [...chat.turns, turn] } : { id, title: titleOf(q), updated: 0, turns: [turn] });
     openChat(id);
     if (!books.length) return setBusy(false);
-    // After the turn shows: the search holds up the screen while it reads
-    setTimeout(() => {
+    // After the turn shows
+    setTimeout(async () => {
       const started = Date.now();
       let passages: Passage[] = [];
       try {
         const library = libraryPath();
-        passages = search(
+        passages = await search(
           withBefore(q, earlier.at(-1)?.question),
           books.map(([book, it]) => ({
             id: book,

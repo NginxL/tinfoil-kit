@@ -2,8 +2,9 @@
 import { expect, test } from "@jest/globals";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 
-import { chunks, database, documents, keywords, search, text, type Book } from "./search";
+import { chunks, database, documents, keywords, search, text, type Book, type Passage } from "./search";
 import { book, type Item } from "./test-zim";
 import { Zim, type Source } from "./zim";
 
@@ -60,30 +61,30 @@ test("a page's words, without its scripts, notes and markup", () => {
   expect(chunks("a\nb\nc", 3)).toEqual(["a\nb", "c"]);
 });
 
-test("a question finds the passages that answer it, from every book, the best first", () => {
-  const water = search("How do I purify water?", books());
+test("a question finds the passages that answer it, from every book, the best first", async () => {
+  const water = await search("How do I purify water?", books());
   expect(water[0]).toMatchObject({ book: "survival", bookTitle: "Survival guide", title: "Water purification" });
   expect(water[0].page).toBe("/Water_purification");
   expect(water[0].text).toContain("rolling boil");
 
-  const fever = search("what helps a child with a fever", books());
+  const fever = await search("what helps a child with a fever", books());
   expect(fever[0]).toMatchObject({ book: "med", title: "Fever", page: "/Fever" });
   expect(fever[0].text).toContain("aspirin to children");
   expect(fever.map((p) => p.title)).toContain("Fever of unknown origin");
 
-  expect(search("what can I do", books())).toEqual([]);
-  expect(search("quantum chromodynamics", books())).toEqual([]);
+  expect(await search("what can I do", books())).toEqual([]);
+  expect(await search("quantum chromodynamics", books())).toEqual([]);
 });
 
-test("a book from before 2021: its pages are in A, and its title list has redirects", () => {
+test("a book from before 2021: its pages are in A, and its title list has redirects", async () => {
   const old: Book = { id: "old", title: "Old library", zim: opener(book(med("A"), { old: true })) };
-  expect(search("fever", [old])[0]).toMatchObject({ title: "Fever", page: "/A/Fever" });
-  expect(search("is my temperature too high", [old])[0]).toMatchObject({ title: "Fever", page: "/A/Fever" });
+  expect((await search("fever", [old]))[0]).toMatchObject({ title: "Fever", page: "/A/Fever" });
+  expect((await search("is my temperature too high", [old]))[0]).toMatchObject({ title: "Fever", page: "/A/Fever" });
 });
 
 // Real books made by libzim (tests/make_zims.py), when CI or a developer has built them
 const real = process.env.ZIM_FIXTURES;
-(real && existsSync(real) ? test : test.skip)("books libzim made", () => {
+(real && existsSync(real) ? test : test.skip)("books libzim made", async () => {
   const books = readdirSync(real!)
     .filter((n) => n.endsWith(".zim"))
     .map((name): Book => {
@@ -91,15 +92,51 @@ const real = process.env.ZIM_FIXTURES;
       const zim = new Zim({ size: bytes.length, read: (o, n) => bytes.subarray(o, o + n) });
       return { id: name, title: zim.metadata("Title") ?? name, zim: () => zim };
     });
-  const bleach = search("How much bleach do I put in a gallon of water?", books);
+  const bleach = await search("How much bleach do I put in a gallon of water?", books);
   expect(bleach[0]).toMatchObject({ title: "Water purification", page: "/Water_purification" });
   expect(bleach[0].text).toContain("8 drops");
-  expect(search("signs of dehydration", books)[0].text).toContain("dark urine");
+  expect((await search("signs of dehydration", books))[0].text).toContain("dark urine");
 });
+
+// A phone with many books: searched a step at a time, never holding the app long at once (search.ts). Their pages are
+// decompressed outside the app's JavaScript, as the phone does it.
+const words = real && join(real, "testwords_en_2026-03.zim");
+(words && existsSync(words) ? test : test.skip)(
+  "many books are searched in steps, never long at once, so the app keeps answering",
+  async () => {
+    const bytes = new Uint8Array(readFileSync(words!));
+    const books = Array.from({ length: 60 }, (_, i): Book => {
+      const zim = new Zim({
+        size: bytes.length,
+        read: (o, n) => bytes.subarray(o, o + n),
+        unzstd: (o, n) => new Uint8Array(zstdDecompressSync(bytes.subarray(o, o + n))),
+      });
+      return { id: `words${i}`, title: `Words ${i}`, zim: () => zim };
+    });
+    const answers = JSON.parse(readFileSync(words!.replace(/zim$/, "json"), "utf8")) as Record<string, string[]>;
+    const question = Object.keys(answers)
+      .filter((q) => answers[q].length)
+      .join(" ");
+    let last = performance.now();
+    let longest = 0;
+    const tick = setInterval(() => {
+      longest = Math.max(longest, performance.now() - last);
+      last = performance.now();
+    }, 1);
+    let found: Passage[] = [];
+    try {
+      found = await search(question, books);
+    } finally {
+      clearInterval(tick);
+    }
+    expect(found.length).toBeGreaterThan(0);
+    expect(Math.max(longest, performance.now() - last)).toBeLessThan(100); // ms: about 25, and 300 or more in one go
+  },
+);
 
 // A collection libzim made as nautilus does, its list of documents as Python writes it
 const knots = real && join(real, "testknots_en_2026-04.zim");
-(knots && existsSync(knots) ? test : test.skip)("a collection libzim made", () => {
+(knots && existsSync(knots) ? test : test.skip)("a collection libzim made", async () => {
   const bytes = new Uint8Array(readFileSync(knots!));
   const zim = new Zim({ size: bytes.length, read: (o, n) => bytes.subarray(o, o + n) });
   const docs = documents(zim);
@@ -109,7 +146,7 @@ const knots = real && join(real, "testknots_en_2026-04.zim");
     by: "Camp Leaders' Handbook",
   });
   expect(docs[2].files).toEqual(["taut-line-hitch.pdf", "taut-line-hitch-es.pdf"]);
-  const found = search("How do I tie a rope to a tree?", [{ id: "knots", title: "Knots", zim: () => zim }]);
+  const found = await search("How do I tie a rope to a tree?", [{ id: "knots", title: "Knots", zim: () => zim }]);
   expect(found[0]).toMatchObject({ title: "Clove hitch", page: "/files/clove-hitch.pdf", file: "pdf" });
 });
 
@@ -149,9 +186,9 @@ const collection: Item[] = [
   { ns: "C", path: "files/knots.pdf", mime: "application/pdf", body: "%PDF-1.4" },
 ];
 
-test("a collection of documents: its list of them is searched, never its home page or the template behind it", () => {
+test("a collection of documents: its list of them is searched, never its home page or the template behind it", async () => {
   const water: Book = { id: "water", title: "Water treatment", zim: opener(book(collection, { main: "home" })) };
-  const found = search("How do I purify water?", [water]);
+  const found = await search("How do I purify water?", [water]);
   expect(found.map((p) => p.title)).toEqual([
     "Purifying Water During an Emergency",
     "Distillation For Home Water Treatment",
@@ -163,15 +200,15 @@ test("a collection of documents: its list of them is searched, never its home pa
     file: "pdf",
   });
   expect(found[0].text).toContain("Don't drink floodwater.");
-  expect(search("home water purification", [water]).map((p) => p.page)).not.toContain("/home");
-  expect(search("home water purification", [water]).map((p) => p.page)).not.toContain("/home.html");
+  expect((await search("home water purification", [water])).map((p) => p.page)).not.toContain("/home");
+  expect((await search("home water purification", [water])).map((p) => p.page)).not.toContain("/home.html");
   // Any other book's home page is one of its pages, and can answer
   const guide: Book = {
     id: "survival",
     title: "Survival guide",
     zim: opener(book(survival, { main: "Water_purification" })),
   };
-  expect(search("How do I purify water?", [guide])[0].page).toBe("/Water_purification");
+  expect((await search("How do I purify water?", [guide]))[0].page).toBe("/Water_purification");
 });
 
 test("a collection's list, as Python writes it", () => {

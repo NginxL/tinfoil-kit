@@ -240,7 +240,7 @@ test("a directory too big for the first read goes into leaves, the root still in
 // Planning a big area is the heaviest work the app does, and the app can't answer a tap while its JavaScript is busy:
 // done at once, it held a phone for seconds, so it goes in steps. A made-up world with as many tiles as New York and the
 // states beside it have, in leaves as big as Protomaps' builds have, read with a short wait each time as a phone's are.
-test("a big area's map is worked out in steps, never long at once, so the app keeps answering", async () => {
+test("a big area's map is worked out in steps, never long at once, so the app keeps answering, in little memory", async () => {
   const area: Area = { world: 7, detail: 15, boxes: place(NEW_YORK)!.boxes };
   const [w, s, e, n] = place(NEW_YORK)!.bbox;
   const ranges: [number, number][] = [[0, base(8)]];
@@ -294,11 +294,16 @@ test("a big area's map is worked out in steps, never long at once, so the app ke
     return file.slice(offset, offset + length);
   };
 
+  // What it keeps as it goes, seen between its steps: the tiles in typed arrays, never an object for each
+  const used = () => process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
+  const before = used();
+  let most = before;
   let last = performance.now();
   let longest = 0;
   const tick = setInterval(() => {
     longest = Math.max(longest, performance.now() - last);
     last = performance.now();
+    most = Math.max(most, used());
   }, 1);
   try {
     const p = await plan(read, area);
@@ -308,6 +313,7 @@ test("a big area's map is worked out in steps, never long at once, so the app ke
     clearInterval(tick);
   }
   expect(Math.max(longest, performance.now() - last)).toBeLessThan(250); // ms
+  expect(most - before).toBeLessThan(200e6); // bytes: 45 to 75 MB now
 }, 120_000);
 
 const NEW_YORK = "us/new-york+us/connecticut+us/massachusetts+us/new-jersey+us/pennsylvania+us/rhode-island+us/vermont";

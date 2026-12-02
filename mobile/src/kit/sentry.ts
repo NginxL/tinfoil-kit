@@ -108,10 +108,21 @@ export function stallWatch(report: (ms: number) => void, now = Date.now) {
   };
 }
 
-// One issue in Sentry for every hold, each with how long it was
+// Where the app is, as its routes name it ("(tabs)/map/places", "download/[id]"): the one clue to what held it
+let screen = "";
+
+export function onScreen(where: string) {
+  screen = where;
+}
+
+// One issue in Sentry for every hold, each with how long it was and the screen it was on
 export function watchStalls() {
   const w = stallWatch((ms) =>
-    Sentry.captureMessage("The app stopped answering", { level: "warning", tags: { kind: "stall" }, extra: { ms } }),
+    Sentry.captureMessage("The app stopped answering", {
+      level: "warning",
+      tags: { kind: "stall", screen },
+      extra: { ms },
+    }),
   );
   w.shown(AppState.currentState === "active");
   AppState.addEventListener("change", (now) => w.shown(now === "active"));

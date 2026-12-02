@@ -14,7 +14,7 @@ const STEP = 0xfff; // tiles between looks at the clock: see Rest
 
 // A big area's map has a million tiles or more to go through, which in one go would keep the app's JavaScript from
 // everything else for seconds, the screens frozen. So it goes through them in steps of a few milliseconds, each
-// followed by a turn for the rest of the app.
+// followed by a turn for the rest of the app. Ask's search of the books goes the same way (search.ts).
 export type Rest = () => Promise<void> | undefined;
 
 export function pace(ms = 20): Rest {

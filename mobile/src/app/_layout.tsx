@@ -1,7 +1,7 @@
-import { Stack } from "expo-router";
+import { Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
 import { Frame } from "@/components/menu";
@@ -12,7 +12,7 @@ import { startAdding } from "@/kit/add";
 import { startDownloads } from "@/kit/downloads";
 import { startMaps } from "@/kit/maps";
 import { startRoads } from "@/kit/roads";
-import { report, startSentry, watchStalls } from "@/kit/sentry";
+import { onScreen, report, startSentry, watchStalls } from "@/kit/sentry";
 import { keepBatch, keepPace, restartPaces } from "@/kit/status";
 import { store, useKit, useLoaded } from "@/kit/store";
 import { startTips } from "@/kit/tips";
@@ -41,6 +41,8 @@ export default function RootLayout() {
   const welcomed = useKit((s) => s.welcomed);
   const c = useColors();
   const [opening, setOpening] = useState(true);
+  const where = useSegments().join("/");
+  useEffect(() => onScreen(where), [where]); // for a report of the app held up
   const header = { ...useHeader(), ...FADED, headerShown: true };
 
   return (
