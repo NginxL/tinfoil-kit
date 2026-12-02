@@ -59,8 +59,9 @@ appId: com.tinfoilkit.app
           timeout: 60000
 # Copies aren't the original, pretended from the testing menu until the app restarts
 - runFlow: steps/menu.yaml
-- scrollUntilVisible:
+- scrollUntilVisible: # far down the testing menu, and each scroll is slow on iOS
     centerElement: true
+    timeout: 60000
     element:
       id: "fake-differs"
 - tapOn:

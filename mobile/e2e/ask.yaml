@@ -83,8 +83,11 @@ appId: com.tinfoilkit.app
     element:
       id: "passage-0"
 - assertVisible: ".*Water purification.*"
+# Report, last in the chat, stops short of the middle of the screen, where Maestro looks for it: it takes Report where it
+# is once five more scrolls leave it there, which takes longer than its usual 20 s on iOS
 - scrollUntilVisible:
     centerElement: true
+    timeout: 60000
     element:
       id: "ask-report"
 - assertVisible:
