@@ -1,6 +1,8 @@
 # Settings, at the top of its screen: from the menu, after going back to the tabs from any page over them, like the
-# testing menu. When the numbers on the card at its top aren't on screen, it's scrolled up to them, then to the top,
-# clear of iOS's see-through bar.
+# testing menu. When the numbers on the card at its top aren't on screen, it's scrolled up to them. Then it always goes
+# to the top, clear of iOS's see-through bar: on an iPad, Settings scrolls so little that the card can sit half under
+# the bar, where seven taps on its numbers didn't open the testing menu (store runs 46790075177 and 46799380776, after
+# Share with a phone).
 appId: com.tinfoilkit.app
 ---
 - runFlow:
@@ -17,8 +19,8 @@ appId: com.tinfoilkit.app
             id: "this-phone"
           direction: UP
           timeout: 60000
-      - swipe:
-          start: "50%, 40%"
-          end: "50%, 80%"
+- swipe:
+    start: "50%, 40%"
+    end: "50%, 80%"
 - assertVisible:
     id: "phone-card"
