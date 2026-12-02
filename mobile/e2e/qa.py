@@ -65,8 +65,10 @@ CHANGED = 0.5  # % of a screen that changes before it's flagged as looking diffe
 WIDE = 300  # the width screens are compared and shown at, and kept at (400) for the next run
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 STEADY = 60  # seconds the emulator's Wi-Fi must stay up after joining before a run
-FILM_AGAIN = 30 * 60  # a test that took longer isn't run again to film it: two don't fit in Android's 90-minute job
+# When nothing more starts (QA_UNTIL, which mobile.yml sets from its job's time), so the job ends in time with its video
+UNTIL = float(os.environ.get("QA_UNTIL") or "inf")
 offline = False  # the emulator's Wi-Fi wasn't online after the last try: tried once, not 3 times, till it is
+downs = 0  # the times it wasn't, for the run's summary
 
 
 def sh(*cmd, timeout=None, check=False):
@@ -86,7 +88,7 @@ def ready(platform, hold=0):
     mobile data, where every download waits for Wi-Fi: so its mobile data goes off, and Wi-Fi that joins again must stay
     up for STEADY seconds (HOLD seconds when it didn't need to, for the first run, soon after the emulator first joined
     it)."""
-    global offline
+    global offline, downs
     if platform != "android":
         return
     try:
@@ -143,6 +145,7 @@ def ready(platform, hold=0):
     why = down()
     offline = bool(why)
     if offline:
+        downs += 1
         # Whether the stand-in internet answers Android's question here, on the runner, where the simulator asks it
         try:
             answer = urllib.request.urlopen(f"http://{INTERNET['iphone']}/generate_204", timeout=5).status
@@ -310,10 +313,15 @@ def maestro(platform, app, out):
     for part in results:
         if part["ok"]:
             continue
+        if time.time() > UNTIL:
+            part["late"] = True  # no time left in the job to try it again
+            continue
         # Once more; and again when the emulator dropped off adb, which isn't the part's fault, three times at most. It
         # stops once it has failed twice on its own: its first run counts, unless a drop cut that short too.
         own = 0 if dropped(out / "all", part, part["name"]) else 1
         for n in (1, 2, 3):
+            if n > 1 and time.time() > UNTIL:
+                break
             print(f"=== Again on a fresh install: {PARTS.get(part['name'], part['name'])}", flush=True)
             install(platform, app)
             ready(platform)
@@ -333,7 +341,8 @@ def maestro(platform, app, out):
             steady()
         part["again"] = again
     shots = shot_times(out)
-    (out / "results.json").write_text(json.dumps({"parts": results, "shots": shots}, indent=1), encoding="utf-8")
+    data = {"parts": results, "shots": shots, "offline": downs}
+    (out / "results.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
     return 1 if any(not p["ok"] and not (p["again"] or {}).get("ok") for p in results) else 0
 
 
@@ -421,7 +430,7 @@ def run(platform, app):
             break
         log = drive.VIDEO / f"{platform}.recorder.log"
         said = log.read_text(encoding="utf-8", errors="replace")[-800:].strip() if log.exists() else ""
-        slow = time.time() - began > FILM_AGAIN
+        slow = time.time() + (time.time() - began) > UNTIL  # a test as long again wouldn't end in time
         then = "it took too long to run again in time" if slow else "it runs again, to film it"
         print(f"(the recording broke: {problem}. The test passed: {then})", flush=True)
         print(f"(the recorder's last words: {said or 'none'})", flush=True)
@@ -461,12 +470,16 @@ def ipad(app):
     # Just booted, on a runner the iPhone's test has kept busy, the iPad took over Maestro's 2 minutes to start its
     # driver, and once lost it as the app started: more time, and each look once more when it fails
     os.environ["MAESTRO_DRIVER_STARTUP_TIMEOUT"] = "300000"
-    for look in ("light", "dark"):
+
+    def look_at(look):
         sh("xcrun", "simctl", "ui", udid, "appearance", look)
         flags = ["-e", f"INTERNET={INTERNET['iphone']}", "-e", f"LOOK={look}", "--test-output-dir", str(out / look)]
-        for _ in range(2):  # a later try's screens sort after the first's, so they're the ones shown
-            if sh("maestro", "test", *flags, str(E2E / "ipad" / "screens.yaml"), timeout=1800).returncode == 0:
-                break
+        return sh("maestro", "test", *flags, str(E2E / "ipad" / "screens.yaml"), timeout=1800).returncode == 0
+
+    # Both looks before either again, so a light one tried twice doesn't leave the dark one no time. A later try's
+    # screens sort after the first's, so they're the ones shown.
+    for look in [look for look in ("light", "dark") if not look_at(look)]:
+        look_at(look)
     return 0
 
 
@@ -623,6 +636,7 @@ def report(folder, videos, baseline, out):
         results, shots = load(here / "results.json"), screens(here)
         entry = {"ran": bool(results.get("parts")), "parts": results.get("parts", [])}
         entry.update(recording=results.get("recording", ""), filmed_again=results.get("filmed_again", False))
+        entry["offline"] = results.get("offline", 0)
         entry["video"] = check_video(platform, videos, shots, results.get("shots", {}))
         before = baseline / platform
         changed, new = [], []
@@ -727,10 +741,13 @@ def summary(out):
             )
         for p in failed:
             second = (p.get("again") or {}).get("error") or ""
-            notes.append(
-                f"- {phone}, {PARTS.get(p['name'], p['name'])}: {p['error']}"
-                + (f" Again on a fresh install: {second}" if second and second != p["error"] else " The same again.")
-            )
+            if p.get("late"):
+                then = " There was no time left to try it again."
+            else:
+                then = f" Again on a fresh install: {second}" if second and second != p["error"] else " The same again."
+            notes.append(f"- {phone}, {PARTS.get(p['name'], p['name'])}: {p['error']}{then}")
+        if e.get("offline"):
+            notes.append(f"- {phone}'s Wi-Fi wasn't online {e['offline']} times the test checked, so downloads waited.")
         for p in again:
             notes.append(
                 f"- {phone}, {PARTS.get(p['name'], p['name'])}, passed on a second try. The first: {p['error']}"
@@ -776,8 +793,8 @@ def summary(out):
         "a real piece of Protomaps' world map, and the directions a made-up town's roads.",
         "",
         "To try a build, which uses the real internet: unzip the iPhone one and drag TinfoilKit.app onto a simulator "
-        "on a Mac; open the Android one on a phone to install it. In Settings, tap This phone seven times for the "
-        "testing menu.",
+        "on a Mac; open the Android one on a phone to install it. For the testing menu, tap the numbers on the card "
+        "atop Settings seven times.",
         "",
     ]
     for platform, phone in PHONES.items():

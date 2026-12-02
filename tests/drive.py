@@ -485,9 +485,10 @@ def status_bar(log, *how):
 
 def first_change(log):
     """When the iPhone's video begins. The simulator's recorder writes a frame only when the screen changes, and its
-    video begins at the first: so once it's recording, the status bar's clock goes from 9:40 to 9:41."""
+    video begins at the first: so once it's recording, the status bar's clock goes from 9:40 to 9:41. On a busy runner
+    the recorder has taken over 10 s to start, and a change before then would leave the video's clock seconds out."""
     began, ready = time.time(), b""
-    while b"Recording started" not in ready and time.time() < began + 10:
+    while b"Recording started" not in ready and time.time() < began + 60:
         time.sleep(0.2)
         ready = Path(log.name).read_bytes()
     status_bar(log, "--time", "9:41")

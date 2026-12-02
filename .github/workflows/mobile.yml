@@ -106,10 +106,14 @@ jobs:
     needs: check
     if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90 # a part that fails runs again, and a broken recording means the whole test again
+    # A part that fails runs again, up to three times when the emulator drops off adb, and a broken recording means the
+    # whole test again: none of it starts after 105 minutes, so the job ends with its video (the iPhone's takes longer)
+    timeout-minutes: 130
     outputs:
       build: ${{ steps.try.outputs.artifact-url }}
     steps:
+      - name: Set when the test stops trying again
+        run: echo "QA_UNTIL=$(($(date +%s) + 105 * 60))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -341,12 +345,14 @@ jobs:
     needs: check
     if: ${{ github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork) }}
     runs-on: macos-26
-    # A full build takes about 30 minutes, less once its compiled files are kept; then the test, which with a part tried
-    # again on a fresh install has taken 80, and the iPad, which stops at 25
-    timeout-minutes: 150
+    # A full build takes about 30 minutes, less once its compiled files are kept; then the test, which with parts tried
+    # again on a fresh install has taken 92 and starts nothing again after 120, and the iPad, which stops at 35
+    timeout-minutes: 180
     outputs:
       build: ${{ steps.try.outputs.artifact-url }}
     steps:
+      - name: Set when the test stops trying again
+        run: echo "QA_UNTIL=$(($(date +%s) + 120 * 60))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -534,7 +540,7 @@ jobs:
       - name: Look at it on an iPad
         if: ${{ !cancelled() && steps.installed.outcome == 'success' }} # not when the build failed
         continue-on-error: true
-        timeout-minutes: 25 # screens to look at, not the test: never what runs the job out of time
+        timeout-minutes: 35 # each look takes about 10 and can go again: never what runs the job out of time
         run: python3 mobile/e2e/qa.py ipad mobile/ios/build/Build/Products/Release-iphonesimulator/TinfoilKit.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
