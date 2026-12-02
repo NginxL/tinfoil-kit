@@ -31,7 +31,7 @@ test("three slides: what to know, get it now, it all still works; then Ask, with
   expect(store.get().items).toEqual({}); // Ask next, with the download guide's card
 });
 
-test("again, from Ask's ? button: the same slides, which Done or the close button leave, and nothing changes", async () => {
+test("again, from How it works in Ask's More menu: the same slides, which Done or the close button leave, and nothing changes", async () => {
   const back = jest.spyOn(router, "back").mockImplementation(() => {});
   const before = store.get();
   await render(<Welcome again />);
