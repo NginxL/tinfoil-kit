@@ -16,7 +16,7 @@ body:
     id: build
     attributes:
       label: Build
-      description: In Settings, tap This phone seven times to open the testing menu, and copy its first row. If it won't open, say where you got the app and when.
+      description: In Settings, tap the numbers on the card at the top seven times in a row to open the testing menu, and copy the first row under This build. If it won't open, say where you got the app and when.
       placeholder: Tinfoil Kit 0.1.0, from commit 1a2b3c4, on ios 26.1
     validations:
       required: true
@@ -34,7 +34,7 @@ body:
       label: Steps
       description: What you did, one step per line, from opening the app.
       placeholder: |
-        1. Opened a book in Library
+        1. Opened a book in Reading
         2. Searched it for "water"
     validations:
       required: true
