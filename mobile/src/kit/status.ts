@@ -97,7 +97,9 @@ export function together(
       ? Math.floor((100 * received) / total)
       : undefined;
   if (failed) return { place: d.place, kicker: "Stopped", tone: "stopped", line, failed: m ? "map" : "roads" };
-  if (offline || d.waiting === "internet") return { place: d.place, kicker: "Paused", tone: "paused", line, value };
+  // Preparing is the phone's own work, which goes on offline
+  if ((offline && !preparing) || d.waiting === "internet")
+    return { place: d.place, kicker: "Paused", tone: "paused", line, value };
   if (!m && (r?.status === "queued" || r?.waiting))
     return { place: d.place, kicker: "Waiting", tone: "paused", line, value };
   return {
@@ -185,7 +187,7 @@ export function timeLeft(key: string, received: number, total: number, at = Date
 
 // The downloads under way as one, from when the first starts till the last is in: each kept with its title and size,
 // so one that's in still counts toward how far along they all are. The map's road data is a part of its own.
-type Part = { title: string; received: number; total: number; done: boolean };
+type Part = { title: string; received: number; total: number; done: boolean; preparing?: boolean };
 const batch = new Map<string, Part>();
 
 export function keepBatch(state: State) {
@@ -213,6 +215,7 @@ export function keepBatch(state: State) {
       received: r.received,
       total: r.total || roadsBytes(rp),
       done: false,
+      preparing: r.status === "preparing",
     });
   if (!going.size) return batch.clear();
   for (const [key, part] of batch) if (!going.has(key)) batch.set(key, { ...part, received: part.total, done: true }); // in, or stopped
@@ -226,12 +229,15 @@ export type Overall = {
   total: number;
   left?: string; // "about 10 min", once the speed is known
   parts: (Part & { key: string })[];
+  preparing: boolean; // all in, and directions being prepared on the phone: no more to download
 };
 
-// How far along the downloads under way are, all together: undefined when none are
-export function overall(at = Date.now()): Overall | undefined {
-  if (!batch.size) return undefined;
-  const parts = [...batch].map(([key, p]) => ({ key, ...p }));
+// How far along the downloads under way are, all together: undefined when none are. Without the map (map false), what
+// Ask waits for: books, and the AI where the app downloads it. Ask doesn't wait for the map or its directions, so they
+// don't hold up its card or band once the rest is in; the Map tab shows their own.
+export function overall(at = Date.now(), map = true): Overall | undefined {
+  const parts = [...batch].map(([key, p]) => ({ key, ...p })).filter((p) => map || (p.key !== MAP && p.key !== ROADS));
+  if (parts.every((p) => p.done)) return undefined; // none, or only those left out still to come
   const received = parts.reduce((sum, p) => sum + p.received, 0);
   const total = Math.max(
     received,
@@ -245,16 +251,17 @@ export function overall(at = Date.now()): Overall | undefined {
     total,
     left: rate > 0 && total > received ? duration(total - received, rate) : undefined,
     parts,
+    preparing: parts.every((p) => p.done || p.preparing),
   };
 }
 
 // The same, for a screen, from the state it shows: kept up to date here too, so it never lags the screen
-export function useOverall(): Overall | undefined {
+export function useOverall(map = true): Overall | undefined {
   "use no memo";
-  // redrawn as the downloads change, not with the rest of the state
+  // redrawn as the downloads it counts change, not with the rest of the state
   useKit((s) => s.items);
-  useKit((s) => s.mapDownload);
-  useKit((s) => s.roadsDownload);
+  useKit((s) => (map ? s.mapDownload : undefined));
+  useKit((s) => (map ? s.roadsDownload : undefined));
   keepBatch(store.get());
-  return overall();
+  return overall(undefined, map);
 }

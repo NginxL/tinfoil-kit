@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMetered } from "../../modules/kit-files";
 import { Icon, type icons } from "@/components/icon";
 import { useFakes } from "@/kit/qa";
+import { usePreparing } from "@/kit/roads";
 import { useOverall } from "@/kit/status";
 import { useKit } from "@/kit/store";
 import { ios26, radius, space, useColors } from "@/theme";
@@ -63,26 +64,36 @@ export function NoInternet({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-// At the top of each part of the app while anything downloads: how many, how far along all together, and what it's
-// waiting for, if anything. A tap opens Downloads. The Map tab has its own, for the map and its directions (map.tsx).
-export function DownloadBand({ style }: { style?: StyleProp<ViewStyle> }) {
-  const going = useOverall();
+// At the top of Settings, and of a chat in Ask, while anything downloads: how many, how far along all together, and
+// what it's waiting for, if anything, or that directions are being prepared once all's in. A tap opens Downloads. Ask's
+// leaves out the map and its directions (map false), which it doesn't wait for; the Map tab has its own band for them.
+export function DownloadBand({ map = true, style }: { map?: boolean; style?: StyleProp<ViewStyle> }) {
+  const going = useOverall(map);
   const offline = useOffline();
   const onWifi = useOnWifi();
   const cellular = useKit((s) => s.cellular);
+  const done = usePreparing(!!going?.preparing); // how far, 0 to 1, as the Map tab shows it
   if (!going) return null;
-  const title = offline
-    ? "Waiting for the internet"
-    : !onWifi && !cellular
-      ? "Waiting for Wi-Fi"
-      : going.count > 1
-        ? `Downloading ${Math.min(going.count, going.done + 1)} of ${going.count}`
-        : "Downloading";
+  const title = going.preparing
+    ? "Preparing directions"
+    : offline
+      ? "Waiting for the internet"
+      : !onWifi && !cellular
+        ? "Waiting for Wi-Fi"
+        : going.count > 1
+          ? `Downloading ${Math.min(going.count, going.done + 1)} of ${going.count}`
+          : "Downloading";
   return (
     <Band
       testID="download-band"
       title={title}
-      value={going.total ? Math.floor((100 * going.received) / going.total) : 0}
+      value={
+        going.preparing
+          ? Math.floor(100 * (done ?? 0))
+          : going.total
+            ? Math.floor((100 * going.received) / going.total)
+            : 0
+      }
       hint="Opens Downloads"
       onPress={() => router.push("/downloads")}
       style={style}

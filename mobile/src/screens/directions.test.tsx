@@ -191,7 +191,7 @@ test("the map on the phone without directions offers them, then shows their down
   expect(mockPush).toHaveBeenLastCalledWith("/map/places");
   await user.press(screen.getByTestId("map-search"));
   expect(mockPush).not.toHaveBeenCalledWith("/map/search");
-  expect(screen.getByText("Search and directions work once they finish downloading.")).toBeOnTheScreen();
+  expect(screen.getByText("Search and directions work once they're ready.")).toBeOnTheScreen();
   // Stopping a new place's map stops its directions
   await act(() => store.getMap("us/rhode-island"));
   expect(store.get().roadsDownload?.place).toBe("us/rhode-island");

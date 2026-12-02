@@ -384,7 +384,7 @@ export function Ask() {
       >
         <AskPanel />
         <NoInternet />
-        {chat ? <DownloadBand /> : null /* before the first question, the card that leads Ask shows them */}
+        {chat ? <DownloadBand map={false} /> : null /* before the first question, the card that leads Ask shows them */}
         {chat ? (
           // The last question at the top, its answer written under it, as the newest chat apps do: it's read from the
           // start while it's written. It's at least the screen's height, so it can always rise that far.
@@ -458,7 +458,7 @@ function Start({
   onAsk(question: string): void;
 }) {
   const c = useColors();
-  const going = useOverall();
+  const going = useOverall(false); // books and the AI: the map's download doesn't hold up Ask
   // Where the AI can't answer, the reason takes the place of the question, so nothing promises what it can't do. While
   // downloads go, their card takes the question's place, and the reason stays under it unless it's the AI the app
   // downloads, which the card shows with the rest.
@@ -519,8 +519,9 @@ function Start({
   );
 }
 
-// While downloads go: how far along they all are, on the guide's card, with them coming in on its phone, the last one in
-// above the one coming in now
+// While books or the AI download: how far along they all are, on the guide's card, with them coming in on its phone,
+// the last one in above the one coming in now. Once they're in, it gives way to the question, though the map may still
+// be on its way.
 function GettingReady({ going, asking }: { going: Overall; asking?: string }) {
   const offline = useOffline();
   const onWifi = useOnWifi();

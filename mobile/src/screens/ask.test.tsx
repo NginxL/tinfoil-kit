@@ -177,6 +177,19 @@ test("the app opens on Ask, which offers the download guide first, then shows ho
   expect(mockNavigate).toHaveBeenCalledWith("/downloads");
 });
 
+test("once the books are in, the card gives way to the question, though the map is still on its way", async () => {
+  await render(<Ask />);
+  await act(async () => {
+    store.queue(starter[0].id);
+    store.getMap("us/rhode-island");
+  });
+  expect(screen.getByTestId("ask-getting")).toBeOnTheScreen();
+  await act(async () => store.update(starter[0].id, { status: "ready", file: "survival.zim" }));
+  expect(screen.queryByTestId("ask-getting")).toBeNull();
+  expect(screen.getByText("What do you need to know?")).toBeOnTheScreen();
+  expect(store.get().mapDownload).toMatchObject({ status: "queued" }); // on the Map tab, with its own band
+});
+
 test("before the first question, a notice: for when there's no other help, and it can be wrong; Ask waits for it", async () => {
   await act(async () => store.startOver(false));
   await withBook("water");

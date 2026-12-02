@@ -152,6 +152,32 @@ test("the downloads under way, as one: each one in still counts, till they all a
   expect(overall()).toBeUndefined();
 });
 
+test("what Ask waits for: books and the AI, never the map or its directions, which say when they're being prepared", () => {
+  const place = "us/rhode-island";
+  const state = (book: number, mapDownload?: MapDownload, roadsDownload?: RoadsDownload): State => ({
+    welcomed: true,
+    cellular: false,
+    items: { a: { status: book < 100 ? "downloading" : "ready", received: book, total: 100 } },
+    mapDownload,
+    roadsDownload,
+  });
+  const m: MapDownload = { place, status: "downloading", received: 1e8, total: 2e8 };
+  const r: RoadsDownload = { place, status: "queued", received: 0, total: 1e8, waiting: "map" };
+  keepBatch(state(50, m, r));
+  expect(overall()).toMatchObject({ count: 3, done: 0, preparing: false });
+  expect(overall(undefined, false)).toMatchObject({ count: 1, done: 0, received: 50, total: 100, preparing: false });
+  // The book in: nothing left for Ask, though the map goes on
+  keepBatch(state(100, m, r));
+  expect(overall(undefined, false)).toBeUndefined();
+  expect(overall()).toMatchObject({ count: 3, done: 1, preparing: false });
+  // All in, and directions being prepared on the phone: nothing more to download
+  keepBatch(state(100, undefined, { ...r, status: "preparing", waiting: undefined, received: 1e8 }));
+  expect(overall()).toMatchObject({ count: 3, done: 2, preparing: true });
+  expect(overall(undefined, false)).toBeUndefined();
+  keepBatch(state(100));
+  expect(overall()).toBeUndefined();
+});
+
 test("the map and its directions as one download: their sizes add up, and the map's still counts once it's in", () => {
   const at = 1_000_000;
   const place = "us/rhode-island";
@@ -200,6 +226,7 @@ test("the map and its directions as one download: their sizes add up, and the ma
     line: "Preparing · 45%",
     value: 45,
   });
+  expect(together(undefined, preparing, true, 0.456, at)?.kicker).toBe("Preparing directions"); // offline too
   keepBatch(state());
   expect(together(undefined, undefined, false)).toBeUndefined();
 

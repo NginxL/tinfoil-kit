@@ -237,7 +237,7 @@ function Picker({
   );
 }
 
-const SOON = "Search and directions work once they finish downloading.";
+const SOON = "Search and directions work once they're ready.";
 
 // The map and its directions as one download (useMapGoing), as a book's looks in Reading: one bar for both, and one
 // Stop
@@ -280,12 +280,12 @@ function MapBand({ g, style }: { g: MapGoing; style: StyleProp<ViewStyle> }) {
   const offline = useOffline();
   const title = g.failed
     ? "Stopped. Tap to try again."
-    : offline || g.kicker === "Paused"
-      ? "Waiting for the internet"
-      : g.line.startsWith("Waiting for Wi-Fi")
-        ? "Waiting for Wi-Fi"
-        : g.kicker === "Preparing directions"
-          ? "Preparing directions"
+    : g.kicker === "Preparing directions" // the phone's own work, offline too
+      ? "Preparing directions"
+      : offline || g.kicker === "Paused"
+        ? "Waiting for the internet"
+        : g.line.startsWith("Waiting for Wi-Fi")
+          ? "Waiting for Wi-Fi"
           : m
             ? "Downloading the map"
             : g.kicker === "Waiting"

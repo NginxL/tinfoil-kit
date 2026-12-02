@@ -38,7 +38,7 @@ jest.mock("@/kit/downloads", () => ({
   },
 }));
 jest.mock("@/kit/maps", () => ({ mapsPath: () => "/docs/maps" }));
-jest.mock("@/kit/roads", () => ({ roadsPath: () => "/docs/roads" }));
+jest.mock("@/kit/roads", () => ({ roadsPath: () => "/docs/roads", usePreparing: () => 0.42 }));
 jest.mock("expo-file-system", () => ({
   Paths: { cache: { uri: "file:///caches/" }, totalDiskSpace: 128e9 },
   Directory: class {
@@ -91,6 +91,13 @@ test("the card at the top: not ready, then getting ready, then ready, with the r
   expect(screen.getByText("Ready for when the internet goes down")).toBeOnTheScreen();
   expect(screen.getByText(`${size(5e8 * ESSENTIALS.length)} of books and maps`)).toBeOnTheScreen();
   expect(screen.queryByTestId("download-band")).toBeNull();
+  // Directions being prepared on the phone, all else in: the band says so, not a full bar that looks stuck
+  await act(async () => {
+    store.getRoads("us/rhode-island");
+    store.updateRoads({ status: "preparing", received: 1e8, total: 1e8 });
+  });
+  expect(screen.getByRole("button", { name: "Preparing directions, 42%" })).toBeOnTheScreen();
+  await act(async () => store.stopRoads());
   await userEvent.setup().press(screen.getByText("Add more"));
   expect(router.push).toHaveBeenLastCalledWith("/downloads");
 
