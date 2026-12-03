@@ -14,16 +14,17 @@ appId: com.tinfoilkit.app
       id: "dictation-download"
 - tapOn:
     id: "dictation-download"
+# Far down a long menu, which the iPhone took over 20 s to scroll to; read, not tapped, so on screen is enough
 - scrollUntilVisible:
-    centerElement: true
     element:
       text: "This build sends nothing to Sentry."
+    timeout: 60000
 - runFlow: steps/settings.yaml
 - tapOn:
     id: "feedback"
 - extendedWaitUntil:
     visible: "Tap to let your phone turn what you say into text. It downloads what it needs, once."
-    timeout: 10000
+    timeout: 30000
 - takeScreenshot: feedback-download
 # The pretend download takes 3 s, and Maestro, waiting after the tap for its spinner to stop, can miss the words under
 # it: so only its end is waited for

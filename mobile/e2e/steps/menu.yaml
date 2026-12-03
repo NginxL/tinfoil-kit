@@ -1,16 +1,23 @@
 # The hidden testing menu: seven taps on the numbers on the card at the top of Settings, each within 3 s of the last. A
-# slow iPad can space them further (store run 46790075177), so they go again if the menu doesn't open.
+# slow iPad can space them further (store run 46790075177), so they go again if the menu doesn't open: after 30 s, and
+# only while it hasn't, as a busy iPhone took over 10 s to open it and seven more taps opened another over it (phone
+# run 46888028125).
 appId: com.tinfoilkit.app
 ---
 - runFlow: settings.yaml
 - retry:
     maxRetries: 2
     commands:
-      - tapOn:
-          id: "this-phone"
-          repeat: 7
-          delay: 150
+      - runFlow:
+          when:
+            notVisible:
+              id: "testing-build"
+          commands:
+            - tapOn:
+                id: "this-phone"
+                repeat: 7
+                delay: 150
       - extendedWaitUntil:
           visible:
             id: "testing-build"
-          timeout: 10000
+          timeout: 30000
